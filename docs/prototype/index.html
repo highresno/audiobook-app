@@ -1,0 +1,755 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Audiobook app prototype</title>
+<meta name="claude:search" content="Clickable prototype of a calm Android app for audiobooks and podcasts. Browse a cover library, play with a sleep timer, speed and bookmarks, import books with suggested metadata, keep books in Google Drive and follow podcasts. Dark and light theme inside a phone frame.">
+<script src="kit/theme.js"></script>
+<script>try{ if(!localStorage.getItem('rf-accent')) RF.setAccent('blue'); }catch(e){}</script>
+<link rel="stylesheet" href="kit/tokens.css">
+<link rel="stylesheet" href="kit/bundle.css">
+<style>
+/* VOICE: quiet, premium listening app; one thing at a time.
+   IDEA: the cover is the room; everything else steps back.
+   PICTURE: the phone itself, with an ambient glow from the playing cover.
+   COLOUR and TYPE: Refined Futurism tokens, Geist, a pale blue accent used sparingly.
+   LAYOUT: large titles, generous air, few visible controls, details in sheets. */
+html,body{margin:0}
+body{min-height:100vh}
+.stage{min-height:100vh;display:flex;align-items:center;justify-content:center;gap:var(--space-16);padding:var(--space-12) var(--space-6)}
+.notes{width:260px;display:flex;flex-direction:column;gap:var(--space-4)}
+.notes h1{margin:0}
+.notes ul{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:var(--space-3)}
+.notes li{display:flex;gap:var(--space-2);color:var(--text-muted)}
+.notes li .rf-icon{color:var(--text-muted);margin-top:2px}
+.phone{width:390px;height:844px;flex:none;border-radius:48px;border:1px solid var(--border);background:var(--bg);box-shadow:var(--shadow-lg);position:relative;overflow:hidden;display:flex;flex-direction:column;isolation:isolate}
+@media (max-width:760px){.notes{display:none}.stage{padding:0}}
+@media (max-width:430px){body > .rf-corner{display:none}.phone{width:100vw;height:100vh;height:100dvh;border-radius:0;border:0}}
+.scr{flex:1;--fade-edge:16px;padding:0 var(--space-5) 160px}
+.hdr{display:flex;align-items:center;gap:var(--space-2);padding:var(--space-10) var(--space-5) var(--space-4)}
+.hdr h2{margin:0;flex:1;font:600 30px/36px var(--font-sans);letter-spacing:-.02em}
+.hdr.sub{padding-top:var(--space-8);padding-bottom:var(--space-2)}
+.ib{all:unset;cursor:pointer;width:40px;height:40px;display:grid;place-items:center;border-radius:50%;color:var(--text);flex:none}
+.ib:hover{background:var(--rf-wash)}
+.ib:focus-visible{outline:2px solid var(--focus-ring)}
+.ib .rf-icon{width:22px;height:22px}
+.muted{color:var(--text-muted)}
+.cov{position:relative;aspect-ratio:1;border-radius:var(--radius-md);overflow:hidden;background:var(--surface-raised);box-shadow:var(--shadow-sm)}
+.cov::after{content:"";position:absolute;inset:0;border-radius:inherit;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--text) 8%,transparent);pointer-events:none}
+.cov svg{display:block;width:100%;height:100%}
+.cov.off svg{opacity:.45;filter:saturate(.3)}
+.bar{height:3px;border-radius:3px;background:var(--rf-wash-strong);overflow:hidden}
+.bar span{display:block;height:100%;background:var(--text);opacity:.85;border-radius:inherit}
+.bar.acc span{background:var(--accent);opacity:1}
+.cont{display:flex;gap:var(--space-4);align-items:center;margin-top:var(--space-2)}
+.cont .cov{width:112px;flex:none;border-radius:var(--radius-lg)}
+.cont .info{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.kicker{font:500 12px/16px var(--font-sans);color:var(--text-muted)}
+.ell{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.glassplay{all:unset;cursor:pointer;display:grid;place-items:center;border-radius:50%;background:color-mix(in srgb,var(--text) 12%,transparent);border:1px solid color-mix(in srgb,var(--text) 16%,transparent);color:var(--text);flex:none;transition:transform var(--duration-micro) var(--easing-out),background-color var(--duration-micro) var(--easing-out)}
+.glassplay:hover{background:color-mix(in srgb,var(--text) 18%,transparent)}
+.glassplay:active{transform:scale(.96)}
+.glassplay:focus-visible{outline:2px solid var(--focus-ring);outline-offset:3px}
+.glassplay.sm{width:44px;height:44px}
+.glassplay.sm .rf-icon{width:20px;height:20px}
+.filter{display:flex;align-items:center;justify-content:space-between;margin:var(--space-8) 0 var(--space-4)}
+.filterbtn{all:unset;cursor:pointer;display:inline-flex;align-items:center;gap:4px;font:600 17px/24px var(--font-sans);letter-spacing:-.01em;border-radius:var(--radius-sm)}
+.filterbtn:focus-visible{outline:2px solid var(--focus-ring)}
+.filterbtn .rf-icon{width:16px;height:16px;color:var(--text-muted)}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--space-6) var(--space-4)}
+.tile{all:unset;cursor:pointer;display:flex;flex-direction:column;gap:var(--space-2);min-width:0;border-radius:var(--radius-md)}
+.tile:focus-visible{outline:2px solid var(--focus-ring);outline-offset:4px}
+.tile .t{font:500 14px/18px var(--font-sans);display:-webkit-box;-webkit-line-clamp:1;-webkit-box-orient:vertical;overflow:hidden}
+.tile .m{font:400 12px/16px var(--font-sans);color:var(--text-muted);display:flex;align-items:center;gap:4px;margin-top:-4px}
+.tile .m .rf-icon{width:13px;height:13px}
+.add{all:unset;box-sizing:border-box;width:100%;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:var(--space-2);height:48px;margin-top:var(--space-8);border-radius:var(--radius-lg);color:var(--text-muted);font:500 14px/20px var(--font-sans);border:1px dashed var(--border-control)}
+.add:hover{color:var(--text);border-color:var(--text-muted)}
+.add:focus-visible{outline:2px solid var(--focus-ring)}
+.ghosttile .gcov{aspect-ratio:1;border-radius:var(--radius-md);border:1.5px dashed var(--border-control);display:grid;place-items:center;color:var(--text-muted);transition:border-color var(--duration-micro) var(--easing-out),color var(--duration-micro) var(--easing-out),background-color var(--duration-micro) var(--easing-out)}
+.ghosttile .gcov .rf-icon{width:28px;height:28px}
+.ghosttile:hover .gcov{border-color:var(--text-muted);color:var(--text);background:var(--rf-wash)}
+.hscroll{display:grid;grid-auto-flow:column;grid-auto-columns:132px;gap:var(--space-4);overflow-x:auto;scrollbar-width:none;margin:0 calc(var(--space-5) * -1);padding:0 var(--space-5)}
+.hscroll::-webkit-scrollbar{display:none}
+.grouphead{display:flex;align-items:baseline;justify-content:space-between;margin:var(--space-8) 0 var(--space-3)}
+.grouphead h3{margin:0;font:600 17px/24px var(--font-sans);letter-spacing:-.01em}
+.nav{position:absolute;left:0;right:0;bottom:0;height:78px;display:grid;grid-template-columns:repeat(3,1fr);padding:0 var(--space-8) 14px;z-index:20;background:color-mix(in srgb,var(--bg) 82%,transparent);-webkit-backdrop-filter:blur(var(--blur-glass));backdrop-filter:blur(var(--blur-glass));border-top:1px solid var(--border)}
+.nav button{all:unset;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font:500 11px/14px var(--font-sans);color:var(--text-muted);transition:color var(--duration-micro) var(--easing-out)}
+.nav button:focus-visible{outline:2px solid var(--focus-ring);outline-offset:-4px;border-radius:var(--radius-md)}
+.nav button[aria-current="page"]{color:var(--accent)}
+.nav .rf-icon{width:24px;height:24px}
+.mini{position:absolute;left:var(--space-3);right:var(--space-3);bottom:88px;height:60px;z-index:19;display:flex;align-items:center;gap:var(--space-3);padding:6px var(--space-2) 6px 6px;border-radius:var(--radius-lg);background:var(--rf-glass);-webkit-backdrop-filter:blur(var(--blur-glass));backdrop-filter:blur(var(--blur-glass));border:1px solid var(--rf-glass-edge);box-shadow:var(--shadow-md);overflow:hidden;cursor:pointer}
+.mini:focus-visible{outline:2px solid var(--focus-ring)}
+.mini .cov{width:48px;flex:none;border-radius:var(--radius-sm)}
+.mini .info{flex:1;min-width:0}
+.mini .line{position:absolute;left:12px;right:12px;bottom:0;height:2px;background:var(--rf-wash-strong);border-radius:2px;overflow:hidden}
+.mini .line span{display:block;height:100%;background:var(--text);opacity:.7}
+.mini .ib{width:44px;height:44px}
+.overlay{position:absolute;inset:0;z-index:300;display:flex;align-items:flex-end;background:color-mix(in srgb,#000 40%,transparent);animation:fadein var(--duration-standard) var(--easing-out)}
+.overlay.center{align-items:center;justify-content:center;padding:var(--space-6)}
+.sheet{width:100%;max-height:88%;overflow:auto;scrollbar-width:none;border-radius:28px 28px 0 0;padding:var(--space-2) var(--space-5) var(--space-8);animation:up var(--duration-panel) var(--easing-out);display:flex;flex-direction:column;gap:var(--space-5);background:var(--surface-overlay);border:1px solid var(--rf-glass-edge);border-bottom:0;box-shadow:var(--shadow-lg)}
+.grab{width:36px;height:5px;border-radius:5px;background:var(--border-control);align-self:center;opacity:.5;margin-bottom:var(--space-1)}
+.sheet h3{margin:0;font:600 20px/26px var(--font-sans);letter-spacing:-.015em}
+.shead{display:flex;align-items:center;gap:var(--space-2)}
+.shead h3{flex:1}
+@keyframes up{from{transform:translateY(32px);opacity:0}to{transform:none;opacity:1}}
+@keyframes fadein{from{opacity:0}to{opacity:1}}
+.player{position:absolute;inset:0;z-index:200;background:var(--bg);display:flex;flex-direction:column;align-items:center;padding:var(--space-8) var(--space-6) var(--space-8);overflow:hidden;animation:up var(--duration-spatial) var(--easing-out)}
+.player .amb{position:absolute;left:50%;top:230px;width:420px;height:420px;transform:translate(-50%,-50%);filter:blur(70px) saturate(1.2);opacity:.45;z-index:-1;pointer-events:none}
+[data-theme="light"] .player .amb{opacity:.28}
+.player .amb svg{width:100%;height:100%}
+.ptop{width:100%;display:flex;align-items:center;justify-content:space-between}
+.ptop .kicker{font:500 13px/18px var(--font-sans)}
+.bigcov{width:272px;margin-top:var(--space-8);border-radius:var(--radius-xl);box-shadow:var(--shadow-lg)}
+.ptitle{margin-top:var(--space-8);text-align:center;width:100%;display:flex;flex-direction:column;gap:var(--space-1);align-items:center}
+.ptitle .t{margin:0;font:600 24px/30px var(--font-sans);letter-spacing:-.02em;max-width:100%}
+.pill{display:inline-flex;align-items:center;gap:6px;margin-top:var(--space-3);padding:5px 12px;border-radius:var(--radius-full);background:var(--rf-wash-strong);font:500 12px/16px var(--font-sans);color:var(--text-muted);cursor:pointer;border:0}
+.pill:hover{color:var(--text)}
+.pill:focus-visible{outline:2px solid var(--focus-ring)}
+.scrub{width:100%;margin-top:auto}
+.scrub input{-webkit-appearance:none;appearance:none;width:100%;height:24px;background:transparent;margin:0;cursor:pointer}
+.scrub input::-webkit-slider-runnable-track{height:3px;border-radius:3px;background:linear-gradient(to right,var(--text) var(--f),var(--rf-wash-strong) var(--f))}
+.scrub input::-moz-range-track{height:3px;border-radius:3px;background:var(--rf-wash-strong)}
+.scrub input::-moz-range-progress{height:3px;border-radius:3px;background:var(--text)}
+.scrub input::-webkit-slider-thumb{-webkit-appearance:none;width:13px;height:13px;margin-top:-5px;border-radius:50%;background:var(--accent);box-shadow:0 0 12px var(--accent-glow);transition:transform var(--duration-micro) var(--easing-out)}
+.scrub input::-moz-range-thumb{width:13px;height:13px;border:0;border-radius:50%;background:var(--accent);box-shadow:0 0 12px var(--accent-glow)}
+.scrub input:active::-webkit-slider-thumb{transform:scale(1.35)}
+.scrub input:focus-visible{outline:2px solid var(--focus-ring);outline-offset:4px;border-radius:4px}
+.times{display:flex;justify-content:space-between;font:500 12px/16px var(--font-mono);color:var(--text-muted);margin-top:2px}
+.ctrls{display:flex;align-items:center;justify-content:center;gap:var(--space-8);margin-top:var(--space-6)}
+.skip{all:unset;cursor:pointer;width:58px;height:58px;display:grid;place-items:center;border-radius:50%;border:1px solid var(--border-control);color:var(--text);font:500 15px/1 var(--font-sans);font-variant-numeric:tabular-nums}
+.skip:hover{background:var(--rf-wash)}
+.skip:active{transform:scale(.96)}
+.skip:focus-visible{outline:2px solid var(--focus-ring);outline-offset:3px}
+.bigplay{width:84px;height:84px;box-shadow:0 0 32px color-mix(in srgb,var(--text) 12%,transparent),var(--edge-highlight)}
+.bigplay .rf-icon{width:32px;height:32px}
+.pbottom{width:100%;display:flex;align-items:center;justify-content:space-between;margin-top:var(--space-8)}
+.tbtn{all:unset;cursor:pointer;min-width:44px;height:44px;display:inline-flex;align-items:center;justify-content:center;gap:6px;border-radius:var(--radius-full);padding:0 var(--space-2);color:var(--text-muted);font:500 14px/20px var(--font-sans);font-variant-numeric:tabular-nums}
+.tbtn:hover{color:var(--text)}
+.tbtn:focus-visible{outline:2px solid var(--focus-ring)}
+.tbtn.on{color:var(--accent)}
+.tbtn .rf-icon{width:22px;height:22px}
+.list{display:flex;flex-direction:column}
+.row{all:unset;box-sizing:border-box;display:flex;align-items:center;gap:var(--space-3);min-height:52px;padding:var(--space-2) 0;width:100%;cursor:default}
+button.row,label.row{cursor:pointer}
+button.row:focus-visible,label.row:focus-within{outline:2px solid var(--focus-ring);border-radius:var(--radius-sm)}
+.list>*+.row{border-top:1px solid var(--border)}
+.row .grow{flex:1;min-width:0;display:flex;flex-direction:column}
+.row .rf-icon{color:var(--text-muted)}
+.row .val{color:var(--text-muted);font-variant-numeric:tabular-nums}
+.row.cur .grow>span:first-child{color:var(--accent)}
+.group{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-lg);padding:0 var(--space-4)}
+.glabel{font:500 13px/18px var(--font-sans);color:var(--text-muted);margin:var(--space-8) var(--space-1) var(--space-2)}
+.detailhead{display:flex;flex-direction:column;align-items:center;text-align:center;gap:var(--space-1)}
+.detailhead .cov{width:196px;border-radius:var(--radius-lg);box-shadow:var(--shadow-md);margin-bottom:var(--space-4)}
+.detailhead .t{margin:0;font:600 22px/28px var(--font-sans);letter-spacing:-.015em}
+.cta{width:100%;margin-top:var(--space-5)}
+.cta .rf-btn{width:100%}
+.iconrow{display:flex;justify-content:center;gap:var(--space-6);margin-top:var(--space-4)}
+.iconrow button{all:unset;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:4px;font:500 11px/14px var(--font-sans);color:var(--text-muted);min-width:56px}
+.iconrow button span.c{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;background:var(--rf-wash);color:var(--text)}
+.iconrow button:hover span.c{background:var(--rf-wash-strong)}
+.iconrow button:focus-visible{outline:2px solid var(--focus-ring);border-radius:var(--radius-md)}
+.chips{display:flex;flex-wrap:wrap;gap:var(--space-2)}
+.chip{height:40px;padding:0 var(--space-4);border-radius:var(--radius-full);border:1px solid var(--border-control);background:transparent;color:var(--text);font:500 14px/20px var(--font-sans);cursor:pointer;font-variant-numeric:tabular-nums}
+.chip:hover{background:var(--rf-wash)}
+.chip[aria-pressed="true"]{background:var(--text);color:var(--bg);border-color:var(--text)}
+.chip:focus-visible{outline:2px solid var(--focus-ring);outline-offset:2px}
+.cands{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--space-3)}
+.cand{all:unset;cursor:pointer;display:flex;flex-direction:column;gap:6px;border-radius:var(--radius-md)}
+.cand .cov{outline:2px solid transparent;outline-offset:2px;transition:outline-color var(--duration-micro) var(--easing-out)}
+.cand[aria-pressed="true"] .cov{outline-color:var(--accent)}
+.cand:focus-visible{outline:2px solid var(--focus-ring);outline-offset:4px}
+.cand .m{font:400 11px/14px var(--font-sans);color:var(--text-muted);text-align:center}
+.match{all:unset;box-sizing:border-box;cursor:pointer;display:flex;gap:var(--space-3);align-items:center;padding:var(--space-3) 0;width:100%}
+.match+.match{border-top:1px solid var(--border)}
+.match .cov{width:56px;flex:none;border-radius:var(--radius-sm)}
+.match .chk{width:22px;height:22px;border-radius:50%;border:1.5px solid var(--border-control);display:grid;place-items:center;flex:none}
+.match[aria-pressed="true"] .chk{background:var(--accent);border-color:var(--accent)}
+.match .chk .rf-icon{width:14px;height:14px;color:var(--bg);stroke-width:2.5}
+.match:focus-visible{outline:2px solid var(--focus-ring);border-radius:var(--radius-sm)}
+.ep{display:flex;gap:var(--space-3);align-items:center;padding:var(--space-4) 0}
+.ep+.ep{border-top:1px solid var(--border)}
+.ep .grow{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.ep .t{font:500 15px/20px var(--font-sans)}
+.ep.heard .t{color:var(--text-muted)}
+.ring{width:32px;height:32px;border-radius:50%;display:grid;place-items:center;flex:none}
+.ring i{width:24px;height:24px;border-radius:50%;background:var(--bg);display:grid;place-items:center;font:600 9px/1 var(--font-sans);font-style:normal}
+.bars{display:grid;grid-template-columns:repeat(7,1fr);gap:var(--space-2);align-items:end;height:120px;margin-top:var(--space-4)}
+.bars .b{display:flex;flex-direction:column;align-items:center;gap:6px;height:100%;justify-content:flex-end}
+.bars .b span{width:100%;border-radius:6px;background:var(--rf-wash-strong);min-height:3px}
+.bars .b.today span{background:var(--accent)}
+.bars .b small{font:500 11px/14px var(--font-sans);color:var(--text-muted)}
+.big{font:600 34px/40px var(--font-sans);letter-spacing:-.025em;margin:0}
+.kpis{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--space-4);margin-top:var(--space-5)}
+.kpi b{display:block;font:600 17px/22px var(--font-sans)}
+.kpi small{font:400 12px/16px var(--font-sans);color:var(--text-muted)}
+.empty{display:flex;flex-direction:column;align-items:center;text-align:center;gap:var(--space-3);padding:var(--space-16) var(--space-4) var(--space-8)}
+.empty p{margin:0;color:var(--text-muted);max-width:280px}
+.empty .t{margin:0;font:600 22px/28px var(--font-sans);letter-spacing:-.015em;color:var(--text)}
+.toastwrap{position:absolute;left:0;right:0;bottom:160px;display:flex;justify-content:center;z-index:400;pointer-events:none}
+.toastwrap .rf-toast{pointer-events:auto;animation:up var(--duration-standard) var(--easing-out)}
+.note{display:flex;gap:var(--space-2);align-items:flex-start;color:var(--text-muted);font:400 13px/18px var(--font-sans);margin-top:var(--space-2)}
+.note .rf-icon{width:16px;height:16px;margin-top:1px;color:var(--warning)}
+.widget{display:flex;gap:var(--space-3);align-items:center;padding:var(--space-3);border-radius:var(--radius-xl);background:var(--surface-raised);border:1px solid var(--border);box-shadow:var(--shadow-md)}
+.widget .cov{width:60px;flex:none}
+.demo{font:400 12px/16px var(--font-sans);color:var(--text-muted)}
+.linkbtn{all:unset;cursor:pointer;color:var(--accent);font:500 14px/20px var(--font-sans)}
+.linkbtn:focus-visible{outline:2px solid var(--focus-ring)}
+.seg{display:flex}
+.seg .rf-segmented{width:100%}
+.seg .rf-segmented button{flex:1;height:32px}
+.qrow{display:flex;gap:var(--space-3);align-items:center;padding:var(--space-2) 0}
+.qrow+.qrow{border-top:1px solid var(--border)}
+.qrow .cov{width:44px;flex:none;border-radius:var(--radius-sm)}
+.mono{font-family:var(--font-mono)}
+.phone .rf-btn--primary,.phone .rf-btn--primary:hover{background:var(--text);color:var(--bg);border-color:transparent;box-shadow:none;filter:none}
+.phone .rf-btn--primary:hover{opacity:.9}
+@media (prefers-reduced-motion:reduce){.player,.sheet,.overlay,.toastwrap .rf-toast{animation:none}}
+</style>
+</head>
+<body class="rf-app">
+<div class="rf-corner"><rf-theme-switch label="Theme"></rf-theme-switch></div>
+<main class="stage">
+  <aside class="notes" aria-label="About this prototype">
+    <h1 class="title-lg">Audiobook app</h1>
+    <p class="muted" style="margin:0">Clickable prototype of the Android app. Sample data only, no real files or network.</p>
+    <ul id="tips"></ul>
+  </aside>
+  <div class="phone" id="phone">
+    <div id="screen" class="scr rf-fade"></div>
+    <div id="mini"></div>
+    <nav class="nav" id="nav" aria-label="Main"></nav>
+    <div id="playerHost"></div>
+    <div id="sheetHost"></div>
+    <div class="toastwrap" id="toastHost" role="status" aria-live="polite"></div>
+  </div>
+</main>
+<script src="kit/rf-theme-switch.js"></script>
+<script>
+{
+const IC = {"player-play": {"f": false, "d": "<path d=\"M7 4v16l13 -8l-13 -8\" />"}, "player-pause": {"f": false, "d": "<path d=\"M6 6a1 1 0 0 1 1 -1h2a1 1 0 0 1 1 1v12a1 1 0 0 1 -1 1h-2a1 1 0 0 1 -1 -1l0 -12\" /> <path d=\"M14 6a1 1 0 0 1 1 -1h2a1 1 0 0 1 1 1v12a1 1 0 0 1 -1 1h-2a1 1 0 0 1 -1 -1l0 -12\" />"}, "player-play-filled": {"f": true, "d": "<path d=\"M6 4v16a1 1 0 0 0 1.524 .852l13 -8a1 1 0 0 0 0 -1.704l-13 -8a1 1 0 0 0 -1.524 .852z\" />"}, "player-pause-filled": {"f": true, "d": "<path d=\"M9 4h-2a2 2 0 0 0 -2 2v12a2 2 0 0 0 2 2h2a2 2 0 0 0 2 -2v-12a2 2 0 0 0 -2 -2z\" /> <path d=\"M17 4h-2a2 2 0 0 0 -2 2v12a2 2 0 0 0 2 2h2a2 2 0 0 0 2 -2v-12a2 2 0 0 0 -2 -2z\" />"}, "rewind-backward-15": {"f": false, "d": "<path d=\"M8 20h2a1 1 0 0 0 1 -1v-1a1 1 0 0 0 -1 -1h-2v-3h3\" /> <path d=\"M15 18a6 6 0 1 0 0 -12h-11\" /> <path d=\"M5 14v6\" /> <path d=\"M7 9l-3 -3l3 -3\" />"}, "rewind-forward-30": {"f": false, "d": "<path d=\"M5.007 16.478a6 6 0 0 1 3.993 -10.478h11\" /> <path d=\"M15 15.5v3a1.5 1.5 0 0 0 3 0v-3a1.5 1.5 0 0 0 -3 0\" /> <path d=\"M17 9l3 -3l-3 -3\" /> <path d=\"M9 14h1.5a1.5 1.5 0 0 1 0 3h-.5h.5a1.5 1.5 0 0 1 0 3h-1.5\" />"}, "books": {"f": false, "d": "<path d=\"M5 5a1 1 0 0 1 1 -1h2a1 1 0 0 1 1 1v14a1 1 0 0 1 -1 1h-2a1 1 0 0 1 -1 -1l0 -14\" /> <path d=\"M9 5a1 1 0 0 1 1 -1h2a1 1 0 0 1 1 1v14a1 1 0 0 1 -1 1h-2a1 1 0 0 1 -1 -1l0 -14\" /> <path d=\"M5 8h4\" /> <path d=\"M9 16h4\" /> <path d=\"M13.803 4.56l2.184 -.53c.562 -.135 1.133 .19 1.282 .732l3.695 13.418a1.02 1.02 0 0 1 -.634 1.219l-.133 .041l-2.184 .53c-.562 .135 -1.133 -.19 -1.282 -.732l-3.695 -13.418a1.02 1.02 0 0 1 .634 -1.219l.133 -.041\" /> <path d=\"M14 9l4 -1\" /> <path d=\"M16 16l3.923 -.98\" />"}, "microphone-2": {"f": false, "d": "<path d=\"M15 12.9a5 5 0 1 0 -3.902 -3.9\" /> <path d=\"M15 12.9l-3.902 -3.899l-7.513 8.584a2 2 0 1 0 2.827 2.83l8.588 -7.515\" />"}, "chart-bar": {"f": false, "d": "<path d=\"M3 13a1 1 0 0 1 1 -1h4a1 1 0 0 1 1 1v6a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1l0 -6\" /> <path d=\"M15 9a1 1 0 0 1 1 -1h4a1 1 0 0 1 1 1v10a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1l0 -10\" /> <path d=\"M9 5a1 1 0 0 1 1 -1h4a1 1 0 0 1 1 1v14a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1l0 -14\" /> <path d=\"M4 20h14\" />"}, "settings": {"f": false, "d": "<path d=\"M10.325 4.317c.426 -1.756 2.924 -1.756 3.35 0a1.724 1.724 0 0 0 2.573 1.066c1.543 -.94 3.31 .826 2.37 2.37a1.724 1.724 0 0 0 1.065 2.572c1.756 .426 1.756 2.924 0 3.35a1.724 1.724 0 0 0 -1.066 2.573c.94 1.543 -.826 3.31 -2.37 2.37a1.724 1.724 0 0 0 -2.572 1.065c-.426 1.756 -2.924 1.756 -3.35 0a1.724 1.724 0 0 0 -2.573 -1.066c-1.543 .94 -3.31 -.826 -2.37 -2.37a1.724 1.724 0 0 0 -1.065 -2.572c-1.756 -.426 -1.756 -2.924 0 -3.35a1.724 1.724 0 0 0 1.066 -2.573c-.94 -1.543 .826 -3.31 2.37 -2.37c1 .608 2.296 .07 2.572 -1.065\" /> <path d=\"M9 12a3 3 0 1 0 6 0a3 3 0 0 0 -6 0\" />"}, "search": {"f": false, "d": "<path d=\"M3 10a7 7 0 1 0 14 0a7 7 0 1 0 -14 0\" /> <path d=\"M21 21l-6 -6\" />"}, "plus": {"f": false, "d": "<path d=\"M12 5l0 14\" /> <path d=\"M5 12l14 0\" />"}, "bookmark": {"f": false, "d": "<path d=\"M18 7v14l-6 -4l-6 4v-14a4 4 0 0 1 4 -4h4a4 4 0 0 1 4 4\" />"}, "bookmarks": {"f": false, "d": "<path d=\"M15 10v11l-5 -3l-5 3v-11a3 3 0 0 1 3 -3h4a3 3 0 0 1 3 3\" /> <path d=\"M11 3h5a3 3 0 0 1 3 3v11\" />"}, "moon": {"f": false, "d": "<path d=\"M12 3c.132 0 .263 0 .393 0a7.5 7.5 0 0 0 7.92 12.446a9 9 0 1 1 -8.313 -12.454l0 .008\" />"}, "list": {"f": false, "d": "<path d=\"M9 6l11 0\" /> <path d=\"M9 12l11 0\" /> <path d=\"M9 18l11 0\" /> <path d=\"M5 6l0 .01\" /> <path d=\"M5 12l0 .01\" /> <path d=\"M5 18l0 .01\" />"}, "cloud-download": {"f": false, "d": "<path d=\"M19 18a3.5 3.5 0 0 0 0 -7h-1a5 4.5 0 0 0 -11 -2a4.6 4.4 0 0 0 -2.1 8.4\" /> <path d=\"M12 13l0 9\" /> <path d=\"M9 19l3 3l3 -3\" />"}, "cloud-check": {"f": false, "d": "<path d=\"M11 18.004h-4.343c-2.572 -.004 -4.657 -2.011 -4.657 -4.487c0 -2.475 2.085 -4.482 4.657 -4.482c.393 -1.762 1.794 -3.2 3.675 -3.773c1.88 -.572 3.956 -.193 5.444 1c1.488 1.19 2.162 3.007 1.77 4.769h.99c1.388 0 2.585 .82 3.138 2.007\" /> <path d=\"M15 19l2 2l4 -4\" />"}, "cloud-upload": {"f": false, "d": "<path d=\"M7 18a4.6 4.4 0 0 1 0 -9a5 4.5 0 0 1 11 2h1a3.5 3.5 0 0 1 0 7h-1\" /> <path d=\"M9 15l3 -3l3 3\" /> <path d=\"M12 12l0 9\" />"}, "cloud-off": {"f": false, "d": "<path d=\"M9.58 5.548c.24 -.11 .492 -.207 .752 -.286c1.88 -.572 3.956 -.193 5.444 1c1.488 1.19 2.162 3.007 1.77 4.769h.99c1.913 0 3.464 1.56 3.464 3.486c0 .957 -.383 1.824 -1.003 2.454m-2.997 1.033h-11.343c-2.572 -.004 -4.657 -2.011 -4.657 -4.487c0 -2.475 2.085 -4.482 4.657 -4.482c.13 -.582 .37 -1.128 .7 -1.62\" /> <path d=\"M3 3l18 18\" />"}, "device-mobile": {"f": false, "d": "<path d=\"M6 5a2 2 0 0 1 2 -2h8a2 2 0 0 1 2 2v14a2 2 0 0 1 -2 2h-8a2 2 0 0 1 -2 -2v-14\" /> <path d=\"M11 4h2\" /> <path d=\"M12 17v.01\" />"}, "x": {"f": false, "d": "<path d=\"M18 6l-12 12\" /> <path d=\"M6 6l12 12\" />"}, "chevron-left": {"f": false, "d": "<path d=\"M15 6l-6 6l6 6\" />"}, "chevron-right": {"f": false, "d": "<path d=\"M9 6l6 6l-6 6\" />"}, "chevron-down": {"f": false, "d": "<path d=\"M6 9l6 6l6 -6\" />"}, "pencil": {"f": false, "d": "<path d=\"M4 20h4l10.5 -10.5a2.828 2.828 0 1 0 -4 -4l-10.5 10.5v4\" /> <path d=\"M13.5 6.5l4 4\" />"}, "photo": {"f": false, "d": "<path d=\"M15 8h.01\" /> <path d=\"M3 6a3 3 0 0 1 3 -3h12a3 3 0 0 1 3 3v12a3 3 0 0 1 -3 3h-12a3 3 0 0 1 -3 -3v-12\" /> <path d=\"M3 16l5 -5c.928 -.893 2.072 -.893 3 0l5 5\" /> <path d=\"M14 14l1 -1c.928 -.893 2.072 -.893 3 0l3 3\" />"}, "rss": {"f": false, "d": "<path d=\"M4 19a1 1 0 1 0 2 0a1 1 0 1 0 -2 0\" /> <path d=\"M4 4a16 16 0 0 1 16 16\" /> <path d=\"M4 11a9 9 0 0 1 9 9\" />"}, "download": {"f": false, "d": "<path d=\"M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2 -2v-2\" /> <path d=\"M7 11l5 5l5 -5\" /> <path d=\"M12 4l0 12\" />"}, "check": {"f": false, "d": "<path d=\"M5 12l5 5l10 -10\" />"}, "trash": {"f": false, "d": "<path d=\"M4 7l16 0\" /> <path d=\"M10 11l0 6\" /> <path d=\"M14 11l0 6\" /> <path d=\"M5 7l1 12a2 2 0 0 0 2 2h8a2 2 0 0 0 2 -2l1 -12\" /> <path d=\"M9 7v-3a1 1 0 0 1 1 -1h4a1 1 0 0 1 1 1v3\" />"}, "refresh": {"f": false, "d": "<path d=\"M20 11a8.1 8.1 0 0 0 -15.5 -2m-.5 -4v4h4\" /> <path d=\"M4 13a8.1 8.1 0 0 0 15.5 2m.5 4v-4h-4\" />"}, "bluetooth": {"f": false, "d": "<path d=\"M7 8l10 8l-5 4l0 -16l5 4l-10 8\" />"}, "car": {"f": false, "d": "<path d=\"M5 17a2 2 0 1 0 4 0a2 2 0 1 0 -4 0\" /> <path d=\"M15 17a2 2 0 1 0 4 0a2 2 0 1 0 -4 0\" /> <path d=\"M5 17h-2v-6l2 -5h9l4 5h1a2 2 0 0 1 2 2v4h-2m-4 0h-6m-6 -6h15m-6 0v-5\" />"}, "gauge": {"f": false, "d": "<path d=\"M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0\" /> <path d=\"M11 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0\" /> <path d=\"M13.41 10.59l2.59 -2.59\" /> <path d=\"M7 12a5 5 0 0 1 5 -5\" />"}, "headphones": {"f": false, "d": "<path d=\"M4 15a2 2 0 0 1 2 -2h1a2 2 0 0 1 2 2v3a2 2 0 0 1 -2 2h-1a2 2 0 0 1 -2 -2l0 -3\" /> <path d=\"M15 15a2 2 0 0 1 2 -2h1a2 2 0 0 1 2 2v3a2 2 0 0 1 -2 2h-1a2 2 0 0 1 -2 -2l0 -3\" /> <path d=\"M4 15v-3a8 8 0 0 1 16 0v3\" />"}, "clock": {"f": false, "d": "<path d=\"M3 12a9 9 0 1 0 18 0a9 9 0 0 0 -18 0\" /> <path d=\"M12 7v5l3 3\" />"}, "history": {"f": false, "d": "<path d=\"M12 8l0 4l2 2\" /> <path d=\"M3.05 11a9 9 0 1 1 .5 4m-.5 5v-5h5\" />"}, "arrow-back-up": {"f": false, "d": "<path d=\"M9 14l-4 -4l4 -4\" /> <path d=\"M5 10h11a4 4 0 1 1 0 8h-1\" />"}, "player-skip-forward": {"f": false, "d": "<path d=\"M4 5v14l12 -7l-12 -7\" /> <path d=\"M20 5l0 14\" />"}, "player-skip-back": {"f": false, "d": "<path d=\"M20 5v14l-12 -7l12 -7\" /> <path d=\"M4 5l0 14\" />"}, "dots-vertical": {"f": false, "d": "<path d=\"M11 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0\" /> <path d=\"M11 19a1 1 0 1 0 2 0a1 1 0 1 0 -2 0\" /> <path d=\"M11 5a1 1 0 1 0 2 0a1 1 0 1 0 -2 0\" />"}, "user": {"f": false, "d": "<path d=\"M8 7a4 4 0 1 0 8 0a4 4 0 0 0 -8 0\" /> <path d=\"M6 21v-2a4 4 0 0 1 4 -4h4a4 4 0 0 1 4 4v2\" />"}, "stack-2": {"f": false, "d": "<path d=\"M12 4l-8 4l8 4l8 -4l-8 -4\" /> <path d=\"M4 12l8 4l8 -4\" /> <path d=\"M4 16l8 4l8 -4\" />"}, "circle-check": {"f": false, "d": "<path d=\"M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0\" /> <path d=\"M9 12l2 2l4 -4\" />"}, "folder": {"f": false, "d": "<path d=\"M5 4h4l3 3h7a2 2 0 0 1 2 2v8a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-11a2 2 0 0 1 2 -2\" />"}, "volume": {"f": false, "d": "<path d=\"M15 8a5 5 0 0 1 0 8\" /> <path d=\"M17.7 5a9 9 0 0 1 0 14\" /> <path d=\"M6 15h-2a1 1 0 0 1 -1 -1v-4a1 1 0 0 1 1 -1h2l3.5 -4.5a.8 .8 0 0 1 1.5 .5v14a.8 .8 0 0 1 -1.5 .5l-3.5 -4.5\" />"}, "wave-sine": {"f": false, "d": "<path d=\"M21 12h-2c-.894 0 -1.662 -.857 -1.761 -2c-.296 -3.45 -.749 -6 -2.749 -6s-2.5 3.582 -2.5 8s-.5 8 -2.5 8s-2.452 -2.547 -2.749 -6c-.1 -1.147 -.867 -2 -1.763 -2h-2\" />"}, "brand-google-drive": {"f": false, "d": "<path d=\"M12 10l-6 10l-3 -5l6 -10l3 5\" /> <path d=\"M9 15h12l-3 5h-12\" /> <path d=\"M15 15l-6 -10h6l6 10l-6 0\" />"}, "file-music": {"f": false, "d": "<path d=\"M14 3v4a1 1 0 0 0 1 1h4\" /> <path d=\"M17 21h-10a2 2 0 0 1 -2 -2v-14a2 2 0 0 1 2 -2h7l5 5v11a2 2 0 0 1 -2 2\" /> <path d=\"M10 16a1 1 0 1 0 2 0a1 1 0 1 0 -2 0\" /> <path d=\"M12 16l0 -5l2 1\" />"}, "alert-triangle": {"f": false, "d": "<path d=\"M12 9v4\" /> <path d=\"M10.363 3.591l-8.106 13.534a1.914 1.914 0 0 0 1.636 2.871h16.214a1.914 1.914 0 0 0 1.636 -2.87l-8.106 -13.536a1.914 1.914 0 0 0 -3.274 0\" /> <path d=\"M12 16h.01\" />"}, "wifi-off": {"f": false, "d": "<path d=\"M12 18l.01 0\" /> <path d=\"M9.172 15.172a4 4 0 0 1 5.656 0\" /> <path d=\"M6.343 12.343a7.963 7.963 0 0 1 3.864 -2.14m4.163 .155a7.965 7.965 0 0 1 3.287 2\" /> <path d=\"M3.515 9.515a12 12 0 0 1 3.544 -2.455m3.101 -.92a12 12 0 0 1 10.325 3.374\" /> <path d=\"M3 3l18 18\" />"}, "list-numbers": {"f": false, "d": "<path d=\"M11 6h9\" /> <path d=\"M11 12h9\" /> <path d=\"M12 18h8\" /> <path d=\"M4 16a2 2 0 1 1 4 0c0 .591 -.5 1 -1 1.5l-3 2.5h4\" /> <path d=\"M6 10v-6l-2 2\" />"}, "player-track-next": {"f": false, "d": "<path d=\"M3 5v14l8 -7l-8 -7\" /> <path d=\"M14 5v14l8 -7l-8 -7\" />"}, "playlist": {"f": false, "d": "<path d=\"M11 17a3 3 0 1 0 6 0a3 3 0 1 0 -6 0\" /> <path d=\"M17 17v-13h4\" /> <path d=\"M13 5h-10\" /> <path d=\"M3 9l10 0\" /> <path d=\"M9 13h-6\" />"}, "device-desktop": {"f": false, "d": "<path d=\"M3 5a1 1 0 0 1 1 -1h16a1 1 0 0 1 1 1v10a1 1 0 0 1 -1 1h-16a1 1 0 0 1 -1 -1v-10\" /> <path d=\"M7 20h10\" /> <path d=\"M9 16v4\" /> <path d=\"M15 16v4\" />"}, "sun": {"f": false, "d": "<path d=\"M8 12a4 4 0 1 0 8 0a4 4 0 1 0 -8 0\" /> <path d=\"M3 12h1m8 -9v1m8 8h1m-9 8v1m-6.4 -15.4l.7 .7m12.1 -.7l-.7 .7m0 11.4l.7 .7m-12.1 -.7l-.7 .7\" />"}, "moon-stars": {"f": false, "d": "<path d=\"M12 3c.132 0 .263 0 .393 0a7.5 7.5 0 0 0 7.92 12.446a9 9 0 1 1 -8.313 -12.454l0 .008\" /> <path d=\"M17 4a2 2 0 0 0 2 2a2 2 0 0 0 -2 2a2 2 0 0 0 -2 -2a2 2 0 0 0 2 -2\" /> <path d=\"M19 11h2m-1 -1v2\" />"}, "layout-grid": {"f": false, "d": "<path d=\"M4 5a1 1 0 0 1 1 -1h4a1 1 0 0 1 1 1v4a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1l0 -4\" /> <path d=\"M14 5a1 1 0 0 1 1 -1h4a1 1 0 0 1 1 1v4a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1l0 -4\" /> <path d=\"M4 15a1 1 0 0 1 1 -1h4a1 1 0 0 1 1 1v4a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1l0 -4\" /> <path d=\"M14 15a1 1 0 0 1 1 -1h4a1 1 0 0 1 1 1v4a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1l0 -4\" />"}, "microphone": {"f": false, "d": "<path d=\"M9 5a3 3 0 0 1 3 -3a3 3 0 0 1 3 3v5a3 3 0 0 1 -3 3a3 3 0 0 1 -3 -3l0 -5\" /> <path d=\"M5 10a7 7 0 0 0 14 0\" /> <path d=\"M8 21l8 0\" /> <path d=\"M12 17l0 4\" />"}, "ear": {"f": false, "d": "<path d=\"M6 10a7 7 0 1 1 13 3.6a10 10 0 0 1 -2 2a8 8 0 0 0 -2 3a4.5 4.5 0 0 1 -6.8 1.4\" /> <path d=\"M10 10a3 3 0 1 1 5 2.2\" />"}, "scissors": {"f": false, "d": "<path d=\"M3 7a3 3 0 1 0 6 0a3 3 0 1 0 -6 0\" /> <path d=\"M3 17a3 3 0 1 0 6 0a3 3 0 1 0 -6 0\" /> <path d=\"M8.6 8.6l10.4 10.4\" /> <path d=\"M8.6 15.4l10.4 -10.4\" />"}, "home": {"f": false, "d": "<path d=\"M5 12l-2 0l9 -9l9 9l-2 0\" /> <path d=\"M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2 -2v-7\" /> <path d=\"M9 21v-6a2 2 0 0 1 2 -2h2a2 2 0 0 1 2 2v6\" />"}, "playlist-add": {"f": false, "d": "<path d=\"M19 8h-14\" /> <path d=\"M5 12h9\" /> <path d=\"M11 16h-6\" /> <path d=\"M15 16h6\" /> <path d=\"M18 13v6\" />"}, "arrow-down": {"f": false, "d": "<path d=\"M12 5l0 14\" /> <path d=\"M18 13l-6 6\" /> <path d=\"M6 13l6 6\" />"}, "device-mobile-vibration": {"f": false, "d": "<path d=\"M3 5a2 2 0 0 1 2 -2h8a2 2 0 0 1 2 2v14a2 2 0 0 1 -2 2h-8a2 2 0 0 1 -2 -2l0 -14\" /> <path d=\"M8 4l2 0\" /> <path d=\"M9 17l0 .01\" /> <path d=\"M21 6l-2 3l2 3l-2 3l2 3\" />"}, "grip-vertical": {"f": false, "d": "<path d=\"M8 5a1 1 0 1 0 2 0a1 1 0 1 0 -2 0\" /> <path d=\"M8 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0\" /> <path d=\"M8 19a1 1 0 1 0 2 0a1 1 0 1 0 -2 0\" /> <path d=\"M14 5a1 1 0 1 0 2 0a1 1 0 1 0 -2 0\" /> <path d=\"M14 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0\" /> <path d=\"M14 19a1 1 0 1 0 2 0a1 1 0 1 0 -2 0\" />"}, "hourglass": {"f": false, "d": "<path d=\"M6.5 7h11\" /> <path d=\"M6.5 17h11\" /> <path d=\"M6 20v-2a6 6 0 1 1 12 0v2a1 1 0 0 1 -1 1h-10a1 1 0 0 1 -1 -1\" /> <path d=\"M6 4v2a6 6 0 1 0 12 0v-2a1 1 0 0 0 -1 -1h-10a1 1 0 0 0 -1 1\" />"}, "alarm": {"f": false, "d": "<path d=\"M5 13a7 7 0 1 0 14 0a7 7 0 1 0 -14 0\" /> <path d=\"M12 10l0 3l2 0\" /> <path d=\"M7 4l-2.75 2\" /> <path d=\"M17 4l2.75 2\" />"}, "sparkles": {"f": false, "d": "<path d=\"M16 18a2 2 0 0 1 2 2a2 2 0 0 1 2 -2a2 2 0 0 1 -2 -2a2 2 0 0 1 -2 2m0 -12a2 2 0 0 1 2 2a2 2 0 0 1 2 -2a2 2 0 0 1 -2 -2a2 2 0 0 1 -2 2m-7 12a6 6 0 0 1 6 -6a6 6 0 0 1 -6 -6a6 6 0 0 1 -6 6a6 6 0 0 1 6 6\" />"}, "cast": {"f": false, "d": "<path d=\"M3 19l.01 0\" /> <path d=\"M7 19a4 4 0 0 0 -4 -4\" /> <path d=\"M11 19a8 8 0 0 0 -8 -8\" /> <path d=\"M15 19h3a3 3 0 0 0 3 -3v-8a3 3 0 0 0 -3 -3h-12a3 3 0 0 0 -2.8 2\" />"}, "book": {"f": false, "d": "<path d=\"M3 19a9 9 0 0 1 9 0a9 9 0 0 1 9 0\" /> <path d=\"M3 6a9 9 0 0 1 9 0a9 9 0 0 1 9 0\" /> <path d=\"M3 6l0 13\" /> <path d=\"M12 6l0 13\" /> <path d=\"M21 6l0 13\" />"}, "calendar": {"f": false, "d": "<path d=\"M4 7a2 2 0 0 1 2 -2h12a2 2 0 0 1 2 2v12a2 2 0 0 1 -2 2h-12a2 2 0 0 1 -2 -2v-12\" /> <path d=\"M16 3v4\" /> <path d=\"M8 3v4\" /> <path d=\"M4 11h16\" />"}, "link": {"f": false, "d": "<path d=\"M9 15l6 -6\" /> <path d=\"M11 6l.463 -.536a5 5 0 0 1 7.071 7.072l-.534 .464\" /> <path d=\"M13 18l-.397 .534a5.068 5.068 0 0 1 -7.127 0a4.972 4.972 0 0 1 0 -7.071l.524 -.463\" />"}, "music": {"f": false, "d": "<path d=\"M3 17a3 3 0 1 0 6 0a3 3 0 0 0 -6 0\" /> <path d=\"M13 17a3 3 0 1 0 6 0a3 3 0 0 0 -6 0\" /> <path d=\"M9 17v-13h10v13\" /> <path d=\"M9 8h10\" />"}, "dots": {"f": false, "d": "<path d=\"M4 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0\" /> <path d=\"M11 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0\" /> <path d=\"M18 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0\" />"}, "wifi": {"f": false, "d": "<path d=\"M12 18l.01 0\" /> <path d=\"M9.172 15.172a4 4 0 0 1 5.656 0\" /> <path d=\"M6.343 12.343a8 8 0 0 1 11.314 0\" /> <path d=\"M3.515 9.515c4.686 -4.687 12.284 -4.687 17 0\" />"}};
+const ic = (n, cls='') => { const x = IC[n]; if (!x) return ''; return `<svg class="rf-icon ${cls}" viewBox="0 0 24 24" aria-hidden="true"${x.f?' style="fill:currentColor;stroke:none"':''}>${x.d}</svg>`; };
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const $ = s => document.querySelector(s);
+
+const hm = s => { s = Math.max(0, Math.round(s)); const h = Math.floor(s/3600), m = Math.floor(s%3600/60); return h ? `${h}h ${m}m` : `${m}m`; };
+const clock = s => { s = Math.max(0, Math.round(s)); const h = Math.floor(s/3600), m = Math.floor(s%3600/60), x = s%60; const p = n => String(n).padStart(2,'0'); return h ? `${h}:${p(m)}:${p(x)}` : `${m}:${p(x)}`; };
+const spd = v => { const r = Math.round(v*100)/100; return (Number.isInteger(r*10) ? r.toFixed(1) : r.toFixed(2)) + '×'; };
+
+/* generated artwork stands in for covers fetched from the web */
+function cover(o, variant=0, plain=false){
+  const h = (o.hue + variant*47) % 360, s = (o.shape + variant) % 4;
+  const g = `g${o.id}${variant}${plain?'p':''}`;
+  const shapes = [
+    `<circle cx="72" cy="30" r="30" fill="hsl(${h} 60% 70% / .55)"/>`,
+    `<path d="M0 30 C30 18 60 44 100 26 L100 52 C60 66 30 40 0 54 Z" fill="hsl(${h} 50% 72% / .35)"/>`,
+    `<path d="M0 66 L30 30 L52 52 L68 38 L100 66 Z" fill="hsl(${h} 40% 78% / .35)"/>`,
+    `<circle cx="50" cy="38" r="28" fill="none" stroke="hsl(${h} 60% 80% / .55)" stroke-width="1.2"/><circle cx="50" cy="38" r="18" fill="none" stroke="hsl(${h} 60% 80% / .35)" stroke-width="1.2"/>`
+  ];
+  if (plain) return `<svg viewBox="0 0 100 100" aria-hidden="true"><defs><linearGradient id="${g}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="hsl(${h} 45% 45%)"/><stop offset="1" stop-color="hsl(${(h+30)%360} 50% 22%)"/></linearGradient></defs><rect width="100" height="100" fill="url(#${g})"/>${shapes[s]}</svg>`;
+  const words = (o.custom || o.title || o.name).toUpperCase().split(' ');
+  const lines = []; let cur = '';
+  for (const w of words){ if ((cur+' '+w).trim().length <= 11) cur = (cur+' '+w).trim(); else { if (cur) lines.push(cur); cur = w; } }
+  if (cur) lines.push(cur);
+  const L = lines.slice(0,3), y0 = 52 - (L.length-1)*6;
+  return `<svg viewBox="0 0 100 100" aria-hidden="true"><defs><linearGradient id="${g}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="hsl(${h} 30% 40%)"/><stop offset="1" stop-color="hsl(${(h+30)%360} 35% 12%)"/></linearGradient></defs><rect width="100" height="100" fill="url(#${g})"/>${shapes[s]}${L.map((l,i)=>`<text x="50" y="${y0+i*12}" text-anchor="middle" fill="#fff" font-family="Geist, sans-serif" font-weight="600" font-size="${L.length>2?9:10}" letter-spacing=".6">${esc(l)}</text>`).join('')}<text x="50" y="86" text-anchor="middle" fill="hsl(0 0% 100% / .75)" font-family="Geist, sans-serif" font-size="5.5">${esc(o.author||'')}</text></svg>`;
+}
+
+const chaps = (n, total, named) => { const out = []; let left = total; for (let i = 0; i < n; i++) { const len = i === n-1 ? left : Math.round(total/n * (0.75 + ((i*37)%50)/100)); out.push({ t: named ? named(i) : `Chapter ${i+1}`, len }); left -= len; } return out; };
+const H = 3600;
+const fresh = () => ({
+  books: [
+    { id:'b1', title:'The Snowman', author:'Jo Nesbø', narr:'Robin Sachs', series:'Harry Hole', num:7, hue:205, shape:0, fmt:'M4B', chapters:chaps(38, 15*H+2*60), pos:0.41, speed:1.2, silence:false, boost:false, state:'local', bm:[{at:0.22,note:'First snowman in the garden'},{at:0.39,note:''}] },
+    { id:'b2', title:'The Leopard', author:'Jo Nesbø', narr:'Sean Barrett', series:'Harry Hole', num:8, hue:350, shape:1, fmt:'M4B', chapters:chaps(52, 18*H+40*60), pos:0, speed:1.2, silence:false, boost:false, state:'drive', bm:[] },
+    { id:'b3', title:'The Bell in the Lake', author:'Lars Mytting', narr:'Kristin Atherton', series:'Sister Bells', num:1, hue:28, shape:2, fmt:'MP3', chapters:chaps(24, 13*H), pos:1, speed:1, silence:false, boost:false, state:'drive', done:true, bm:[] },
+    { id:'b4', title:'The Reindeer Hunters', author:'Lars Mytting', narr:'Kristin Atherton', series:'Sister Bells', num:2, hue:15, shape:3, fmt:'MP3', chapters:chaps(26, 14*H+30*60), pos:0.12, speed:1, silence:false, boost:true, state:'local', bm:[] },
+    { id:'b5', title:'The History of Bees', author:'Maja Lunde', narr:'Jennifer Woodward', series:'Climate Quartet', num:1, hue:48, shape:0, fmt:'M4B', chapters:chaps(30, 12*H), pos:1, speed:1.1, silence:false, boost:false, state:'drive', done:true, bm:[] },
+    { id:'b6', title:'Sapiens', author:'Yuval Noah Harari', narr:'Derek Perkins', series:'', num:0, hue:160, shape:2, fmt:'M4B', chapters:chaps(20, 15*H+17*60, i=>`Part ${Math.floor(i/5)+1}: ${['The Cognitive Revolution','The Agricultural Revolution','The Unification of Humankind','The Scientific Revolution'][Math.floor(i/5)]}`), pos:0.63, speed:1.4, silence:true, boost:false, state:'local', bm:[] },
+    { id:'b7', title:'Naive. Super', author:'Erlend Loe', narr:'Unknown', series:'', num:0, hue:280, shape:1, fmt:'MP3', chapters:chaps(18, 5*H+5*60), pos:0, speed:1, silence:false, boost:false, state:'uploading', up:34, bm:[] }
+  ],
+  pods: [
+    { id:'p1', name:'Explained', author:'Daily News', hue:12, shape:3, speed:1.3, intro:0, outro:0, eps:[
+      {id:'e1',t:'Why power prices swing so much this winter',d:'Today',len:27*60,pos:0,dl:'none',isNew:true},
+      {id:'e2',t:'The war that left the headlines',d:'Yesterday',len:31*60,pos:0,dl:'done',isNew:true},
+      {id:'e3',t:'Why schools in Bergen close early',d:'Tue, Dec 8',len:24*60,pos:0.5,dl:'none',isNew:true},
+      {id:'e4',t:'How an app became the world’s biggest store',d:'Mon, Dec 7',len:29*60,pos:1,dl:'none'}]},
+    { id:'p2', name:'The Weekly', author:'Daily News', hue:36, shape:1, speed:1.2, intro:45, outro:30, eps:[
+      {id:'e5',t:'The week: budgets, rows and road tolls',d:'Fri, Dec 4',len:58*60,pos:0.2,dl:'done',isNew:true},
+      {id:'e6',t:'What happens after the US election',d:'Fri, Nov 27',len:61*60,pos:1,dl:'none'}]},
+    { id:'p3', name:'Long Conversations', author:'Independent', hue:240, shape:0, speed:1.5, intro:20, outro:0, eps:[
+      {id:'e7',t:'#481: The future of artificial intelligence',d:'Wed, Dec 2',len:3*H+12*60,pos:0.3,dl:'none'},
+      {id:'e8',t:'#480: A history of spaceflight',d:'Sat, Nov 28',len:2*H+40*60,pos:0,dl:'none'}]}
+  ],
+  catalog: [
+    {id:'c1',name:'Tower of Questions',author:'Public radio',hue:190,shape:3},{id:'c2',name:'Deep History',author:'Independent',hue:8,shape:2},
+    {id:'c3',name:'True Crime Nordic',author:'Independent',hue:330,shape:0},{id:'c4',name:'History Hour',author:'Independent',hue:55,shape:1},
+    {id:'c5',name:'Science Lab',author:'Independent',hue:200,shape:0},{id:'c6',name:'Week in Review',author:'Public radio',hue:120,shape:2}
+  ],
+  queue: [{k:'ep',p:'p1',e:'e1'},{k:'ep',p:'p2',e:'e5'},{k:'book',id:'b6'}],
+  hist: [
+    {w:'23:41',d:'Yesterday',b:'b1',txt:'Sleep timer stopped',at:0.41},
+    {w:'22:58',d:'Yesterday',b:'b1',txt:'Jumped to chapter 15',at:0.38},
+    {w:'08:12',d:'Yesterday',b:'b6',txt:'Started in the car',at:0.61},
+    {w:'21:30',d:'Tue',b:'b1',txt:'Skipped ahead 10 min',at:0.36}
+  ],
+  week: [42,65,0,88,120,35,52],
+  now: {k:'book', id:'b1'},
+  playing: false, pausedAt: 0,
+  sleep: null, shake: true, fade: true,
+  driveOk: true, driveConnected: true, wifiOnly: true,
+  back: 15, fwd: 30, smart: true,
+  bt: [{n:'Car Bluetooth',on:true,ic:'car'},{n:'Sony WH-1000XM5',on:true,ic:'headphones'},{n:'Pixel Buds Pro',on:false,ic:'headphones'}]
+});
+let S = fresh();
+const ui = { tab:'lib', filter:'all', stack:[], sheet:null, player:false };
+
+const book = id => S.books.find(b => b.id === id);
+const pod = id => S.pods.find(p => p.id === id);
+const dur = b => b.chapters.reduce((a,c)=>a+c.len,0);
+const posSec = b => b.pos * dur(b);
+function chapAt(b, sec = posSec(b)){ let acc = 0; for (let i=0;i<b.chapters.length;i++){ const c=b.chapters[i]; if (sec < acc + c.len || i===b.chapters.length-1) return { i, start:acc, len:c.len, t:c.t }; acc += c.len; } }
+function nowItem(){
+  if (!S.now) return null;
+  if (S.now.k === 'book'){ const b = book(S.now.id); if (!b) return null; const c = chapAt(b); return { kind:'book', obj:b, title:b.custom||b.title, by:`${b.author} · Narrated by ${b.narr}`, sub:c.t, art:b, total:dur(b), pos:posSec(b), cStart:c.start, cLen:c.len, speed:b.speed, cIdx:c.i, chapters:b.chapters.length }; }
+  const p = pod(S.now.p); if (!p) return null; const e = p.eps.find(x=>x.id===S.now.e);
+  return { kind:'ep', obj:e, pod:p, title:e.t, by:p.custom||p.name, sub:p.custom||p.name, art:p, total:e.len, pos:e.pos*e.len, cStart:0, cLen:e.len, speed:p.speed };
+}
+function setPos(sec){ const n = nowItem(); if (!n) return; const v = Math.min(Math.max(sec,0), n.total); n.obj.pos = v/n.total; }
+const target = () => { const n = nowItem(); return n.kind==='book' ? n.obj : n.pod; };
+
+let toastT;
+function toast(title, text='', kind='info', undo=null, icon){
+  const icons = {success:'circle-check',warning:'alert-triangle',danger:'alert-triangle',info:icon||'check'};
+  $('#toastHost').innerHTML = `<div class="rf-toast rf-toast--pill rf-toast--${kind} rf-glass">${ic(icons[kind])}<span><span class="rf-toast__title">${esc(title)}</span>${text?` <span class="rf-toast__text" style="display:inline">${esc(text)}</span>`:''}</span>${undo?'<button class="rf-toast__action" data-a="undo">Undo</button>':''}</div>`;
+  ui.undo = undo;
+  clearTimeout(toastT); toastT = setTimeout(()=>{ $('#toastHost').innerHTML=''; ui.undo=null; }, kind==='danger'?7000:4000);
+}
+
+/* ---------- library ---------- */
+function tileMeta(b){
+  if (b.state==='uploading') return `${ic('cloud-upload')}<span data-pt="${b.id}">Uploading ${b.up}%</span>`;
+  if (b.state==='downloading') return `${ic('download')}<span data-pt="${b.id}">Downloading ${b.dl}%</span>`;
+  if (b.state==='drive') return `${ic('brand-google-drive')}In Drive`;
+  if (b.done) return 'Finished';
+  if (b.pos>0) return `${hm(dur(b)-posSec(b))} left`;
+  return hm(dur(b));
+}
+function tile(b, prefix=''){
+  const busy = b.state==='uploading'||b.state==='downloading';
+  return `<button class="tile" data-a="openBook" data-id="${b.id}" aria-label="${esc(b.custom||b.title)} by ${esc(b.author)}">
+    <div class="cov ${b.state==='drive'?'off':''}">${cover(b, b.coverVar||0)}</div>
+    ${busy?`<div class="bar acc" role="progressbar" aria-label="${b.state==='uploading'?'Uploading':'Downloading'}" data-pb="${b.id}"><span style="width:${b.state==='uploading'?b.up:b.dl}%"></span></div>`:b.pos>0&&!b.done&&b.state==='local'?`<div class="bar"><span style="width:${b.pos*100}%"></span></div>`:''}
+    <span class="t">${prefix}${esc(b.custom||b.title)}</span><span class="m">${tileMeta(b)}</span></button>`;
+}
+const FILTERS = {all:'All books', series:'Series', authors:'Authors', done:'Finished'};
+function libScreen(){
+  if (!S.driveConnected || !S.books.length) return firstRun();
+  const nb = S.now && S.now.k==='book' ? book(S.now.id) : null;
+  const cur = nb && nb.state==='local' && !nb.done ? nb : S.books.find(b => b.pos>0 && !b.done && b.state==='local');
+  const isPlaying = S.playing && S.now && cur && S.now.id===cur.id;
+  let body = '', count = '';
+  if (ui.filter==='all'){ const l = S.books.filter(b=>!b.done); count = `${l.length} books`; body = `<div class="grid">${l.map(b=>tile(b)).join('')}<button class="tile ghosttile" data-a="import" aria-label="Import audiobook"><div class="gcov">${ic('plus')}</div><span class="t muted">Import audiobook</span><span class="m">M4B or MP3 folder</span></button></div>`; }
+  else if (ui.filter==='series'){
+    const groups = {}; S.books.filter(b=>b.series).forEach(b=>{ (groups[b.series]=groups[b.series]||[]).push(b); });
+    count = `${Object.keys(groups).length} series`;
+    body = Object.entries(groups).map(([k,v])=>`<div class="grouphead"><h3>${esc(k)}</h3><span class="kicker">${v.length} ${v.length===1?'book':'books'}</span></div><div class="hscroll">${v.sort((a,b)=>a.num-b.num).map(b=>tile(b,`<span class="muted">${b.num}</span>&nbsp; `)).join('')}</div>`).join('');
+  } else if (ui.filter==='authors'){
+    const groups = {}; S.books.forEach(b=>{ (groups[b.author]=groups[b.author]||[]).push(b); });
+    count = `${Object.keys(groups).length} authors`;
+    body = `<div class="list">${Object.entries(groups).sort().map(([a,v])=>`<button class="row" data-a="author" data-n="${esc(a)}"><span class="rf-avatar rf-avatar--quiet" style="width:40px;height:40px;font:600 13px/1 var(--font-sans)">${esc(a.split(' ').map(x=>x[0]).slice(0,2).join(''))}</span><span class="grow"><span>${esc(a)}</span><span class="kicker">${v.length} ${v.length===1?'book':'books'}</span></span>${ic('chevron-right','rf-icon--sm')}</button>`).join('')}</div>`;
+  } else {
+    const done = S.books.filter(b=>b.done); count = `${done.length} books`;
+    body = done.length ? `<div class="grid">${done.map(b=>tile(b)).join('')}</div>` : `<div class="empty"><p>No finished books yet.</p></div>`;
+  }
+  return `<header class="hdr"><h2>Library</h2><button class="ib" aria-label="Search library" title="Search" data-a="todo" data-msg="Search">${ic('search')}</button><button class="ib" aria-label="Import audiobook" title="Import" data-a="import">${ic('plus')}</button></header>
+  ${!S.driveOk?`<div class="note" role="status">${ic('cloud-off')}<span>Can’t reach Google Drive. New books upload when you’re back online.</span></div>`:''}
+  ${cur?`<div class="cont"><div class="cov">${cover(cur,cur.coverVar||0)}</div><div class="info"><span class="kicker">Continue</span><span class="subtitle ell">${esc(cur.custom||cur.title)}</span><span class="caption muted ell">${esc(chapAt(cur).t)} · ${hm(dur(cur)-posSec(cur))} left</span><div class="bar" style="margin-top:var(--space-3)"><span style="width:${cur.pos*100}%"></span></div></div><button class="glassplay sm" data-a="playBook" data-id="${cur.id}" aria-label="${isPlaying?'Pause':'Play'}">${ic(isPlaying?'player-pause-filled':'player-play-filled')}</button></div>`:''}
+  <div class="filter"><button class="filterbtn" data-a="filterSheet" aria-haspopup="dialog">${FILTERS[ui.filter]} ${ic('chevron-down')}</button><span class="kicker">${count}</span></div>
+  ${body}`;
+}
+function firstRun(){
+  return `<header class="hdr"><h2>Library</h2></header>
+  <div class="empty">
+    <div class="cov" style="width:120px;border-radius:var(--radius-lg)">${cover({id:'fr',hue:215,shape:3},0,true)}</div>
+    <p class="t" style="margin-top:var(--space-4)">${S.driveConnected?'Your library is empty':'Welcome'}</p>
+    <p>${S.driveConnected?'Import an audiobook from your phone. A copy goes to your Lydbøker folder in Google Drive, so you can free up space later.':'Connect Google Drive first. Every book you import gets a copy there, so you can remove it from your phone without losing it.'}</p>
+    <div style="display:flex;flex-direction:column;gap:var(--space-2);margin-top:var(--space-4);width:100%;max-width:280px">
+    ${S.driveConnected?`<button class="rf-btn rf-btn--primary rf-btn--lg" data-a="import">Import audiobook</button>`:`<button class="rf-btn rf-btn--primary rf-btn--lg" data-a="connectDrive">${ic('brand-google-drive','rf-icon--sm')} Connect Google Drive</button><button class="rf-btn rf-btn--lg" data-a="skipDrive">Not now</button>`}</div>
+    <p class="caption" style="margin-top:var(--space-2)">The app can only see files it creates.</p>
+  </div>`;
+}
+function bookScreen(id){
+  const b = book(id), d = dur(b), c = chapAt(b), local = b.state==='local';
+  const playLabel = b.state==='drive' ? 'Download' : b.done ? 'Listen again' : b.pos>0 ? 'Resume' : 'Play';
+  const status = local ? 'On this phone and in Drive' : b.state==='drive' ? 'In Google Drive only' : b.state==='uploading' ? `Uploading to Drive ${b.up}%` : `Downloading ${b.dl}%`;
+  return `<header class="hdr sub"><button class="ib" aria-label="Back" data-a="back">${ic('chevron-left')}</button><span style="flex:1"></span><button class="ib" aria-label="More" data-a="bookMore" data-id="${b.id}">${ic('dots')}</button></header>
+  <div class="detailhead"><div class="cov ${b.state==='drive'?'off':''}">${cover(b,b.coverVar||0)}</div><p class="t">${esc(b.custom||b.title)}</p><span class="muted">${esc(b.author)}</span><span class="caption muted">${b.series?`${esc(b.series)}, book ${b.num} · `:''}${hm(d)}</span></div>
+  <div class="cta"><button class="rf-btn rf-btn--primary rf-btn--lg" data-a="${b.state==='drive'?'download':'playBook'}" data-id="${b.id}" ${b.state==='uploading'||b.state==='downloading'?'':''}>${ic(b.state==='drive'?'download':'player-play-filled','rf-icon--sm')} ${playLabel}${b.pos>0&&!b.done&&local?` · ${hm(d-posSec(b))} left`:''}</button></div>
+  <div class="iconrow"><button data-a="queueBook" data-id="${b.id}"><span class="c">${ic('playlist-add')}</span>Up next</button><button data-a="editBook" data-id="${b.id}"><span class="c">${ic('pencil')}</span>Edit</button>${local?`<button data-a="removeLocal" data-id="${b.id}"><span class="c">${ic('device-mobile')}</span>Free up ${size(b)}</button>`:''}</div>
+  <div class="caption muted" style="display:flex;justify-content:center;align-items:center;gap:6px;margin-top:var(--space-5)">${ic(local?'cloud-check':b.state==='drive'?'brand-google-drive':'cloud-upload','rf-icon--sm')}<span ${b.state==='uploading'||b.state==='downloading'?`data-pt2="${b.id}"`:''}>${status}</span></div>
+  <div class="grouphead"><h3>Chapters</h3><button class="linkbtn" data-a="chapSheet" data-id="${b.id}">See all ${b.chapters.length}</button></div>
+  <div class="list">${b.chapters.slice(Math.max(0,c.i-1), c.i+4).map((ch,k)=>{ const i = Math.max(0,c.i-1)+k; const cur = i===c.i&&b.pos>0&&!b.done; return `<button class="row ${cur?'cur':''}" data-a="jump" data-id="${b.id}" data-i="${i}"><span class="grow"><span>${esc(ch.t)}</span>${cur?'<span class="kicker">Now playing</span>':''}</span><span class="val mono caption">${clock(ch.len)}</span></button>`; }).join('')}</div>
+  ${b.bm.length?`<div class="grouphead"><h3>Bookmarks</h3></div><div class="list">${b.bm.map((m,i)=>`<button class="row" data-a="bmJump" data-id="${b.id}" data-i="${i}">${ic('bookmark')}<span class="grow"><span class="${m.note?'':'muted'}">${esc(m.note||'No note')}</span><span class="kicker">${esc(chapAt(b,m.at*d).t)} · ${clock(m.at*d)}</span></span></button>`).join('')}</div>`:''}
+  <div style="height:var(--space-8)"></div>`;
+}
+
+/* ---------- podcasts ---------- */
+function podsScreen(){
+  const qn = S.queue.length;
+  return `<header class="hdr"><h2>Podcasts</h2><button class="ib" aria-label="Add podcast" title="Add podcast" data-a="addPod">${ic('plus')}</button></header>
+  <div class="list"><button class="row" data-a="queueSheet">${ic('playlist')}<span class="grow"><span>Up next</span><span class="kicker">${qn?`${qn} items, books and episodes`:'Nothing queued'}</span></span>${ic('chevron-right','rf-icon--sm')}</button>
+  ${S.pods.map(p=>{ const n = p.eps.filter(e=>e.isNew).length; return `<button class="row" style="min-height:84px" data-a="openPod" data-id="${p.id}"><span class="cov" style="width:64px;flex:none">${cover(p,p.coverVar||0)}</span><span class="grow"><span class="body-strong ell">${esc(p.custom||p.name)}</span><span class="kicker ell">${esc(p.author)}</span></span>${n?`<span class="caption" style="color:var(--accent)">${n} new</span>`:''}${ic('chevron-right','rf-icon--sm')}</button>`; }).join('')}
+  <button class="row ghosttile" style="min-height:84px" data-a="addPod"><span class="gcov" style="width:64px;flex:none">${ic('plus')}</span><span class="grow"><span class="muted">Add podcast</span><span class="kicker">Search or paste an RSS link</span></span></button></div>`;
+}
+function queueItem(q){
+  if (q.k==='book'){ const b = book(q.id); return { art:b, t:b.custom||b.title, s:`Audiobook · ${hm(dur(b)-posSec(b))} left` }; }
+  const p = pod(q.p), e = p.eps.find(x=>x.id===q.e); return { art:p, t:e.t, s:`${p.custom||p.name} · ${hm(e.len*(1-e.pos))}` };
+}
+function queueView(){
+  if (!S.queue.length) return `<p class="muted" style="margin:0">Your queue is empty. Add books or episodes with Up next.</p>`;
+  return `<div>${S.queue.map((q,i)=>{ const x = queueItem(q); return `<div class="qrow"><span class="cov">${cover(x.art,x.art.coverVar||0)}</span><span style="flex:1;min-width:0;display:flex;flex-direction:column"><span class="ell">${esc(x.t)}</span><span class="kicker ell">${esc(x.s)}</span></span><button class="ib" aria-label="Play now" data-a="playQ" data-i="${i}">${ic('player-play')}</button><button class="ib" aria-label="Remove from queue" data-a="rmQ" data-i="${i}">${ic('x')}</button></div>`; }).join('')}</div>`;
+}
+function podScreen(id){
+  const p = pod(id);
+  return `<header class="hdr sub"><button class="ib" aria-label="Back" data-a="back">${ic('chevron-left')}</button><span style="flex:1"></span><button class="ib" aria-label="More" data-a="podSettings" data-id="${p.id}">${ic('dots')}</button></header>
+  <div class="detailhead"><div class="cov" style="width:168px">${cover(p,p.coverVar||0)}</div><p class="t">${esc(p.custom||p.name)}</p><span class="muted">${esc(p.author)}</span><span class="caption muted">${spd(p.speed)}${p.intro?` · skips ${p.intro}s intro`:''}${p.outro?` · ${p.outro}s outro`:''}</span></div>
+  <div class="iconrow"><button data-a="podSettings" data-id="${p.id}"><span class="c">${ic('settings')}</span>Settings</button><button data-a="editPod" data-id="${p.id}"><span class="c">${ic('pencil')}</span>Edit</button></div>
+  <div class="grouphead"><h3>Episodes</h3></div>
+  <div>${p.eps.map(e=>{
+    const dl = e.dl==='done' ? `<span class="ring" title="Downloaded" style="color:var(--text-muted)">${ic('circle-check','rf-icon--sm')}</span>` : e.dl==='dl' ? `<span class="ring" role="progressbar" aria-label="Downloading" data-ep="${e.id}" style="background:conic-gradient(var(--accent) ${e.dlp}%, var(--rf-wash-strong) 0)"><i class="rf-tnum">${e.dlp}</i></span>` : `<button class="ib" aria-label="Download episode" title="Download" data-a="dlEp" data-p="${p.id}" data-e="${e.id}">${ic('download')}</button>`;
+    const playingThis = S.playing && S.now && S.now.e===e.id;
+    return `<div class="ep ${e.pos>=1?'heard':''}"><div class="grow"><span class="kicker">${esc(e.d)}</span><span class="t">${esc(e.t)}</span><span class="kicker">${e.pos>=1?'Played':e.pos>0?hm(e.len*(1-e.pos))+' left':hm(e.len)}</span></div>${dl}<button class="ib" aria-label="Add to Up next" title="Up next" data-a="queueEp" data-p="${p.id}" data-e="${e.id}">${ic('playlist-add')}</button><button class="glassplay sm" aria-label="${playingThis?'Pause':'Play'}" data-a="playEp" data-p="${p.id}" data-e="${e.id}">${ic(playingThis?'player-pause-filled':'player-play-filled')}</button></div>`; }).join('')}</div>
+  <div style="height:var(--space-8)"></div>`;
+}
+
+/* ---------- you: stats, history, settings ---------- */
+function toggleRow(icon, label, hint, attrs, on){ return `<label class="row">${icon?ic(icon):''}<span class="grow"><span>${label}</span>${hint?`<span class="kicker">${hint}</span>`:''}</span><span class="rf-toggle"><input type="checkbox" ${attrs} ${on?'checked':''}><span class="rf-toggle__track"></span></span></label>`; }
+function youScreen(){
+  const days = ['F','S','S','M','T','W','T'], max = Math.max(...S.week), tot = S.week.reduce((a,b)=>a+b,0);
+  const cur = nowItem();
+  return `<header class="hdr"><h2>You</h2></header>
+  <span class="kicker">Last 7 days</span><p class="big rf-tnum">${hm(tot*60)}</p>
+  <div class="bars" role="img" aria-label="Minutes listened per day this week">${S.week.map((m,i)=>`<div class="b ${i===6?'today':''}"><span style="height:${Math.max(2,m/max*100)}%" title="${Math.round(m)} min"></span><small>${days[i]}</small></div>`).join('')}</div>
+  <div class="kpis"><div class="kpi"><b class="rf-tnum">7</b><small>Books finished in 2026</small></div><div class="kpi"><b class="rf-tnum">12 days</b><small>Listening streak</small></div><div class="kpi"><b class="rf-tnum">${hm(tot*60*0.28)}</b><small>Podcasts this week</small></div><div class="kpi"><b class="rf-tnum">${hm(tot*60*0.19)}</b><small>Saved by speed and silence</small></div></div>
+  <div class="glabel">History</div>
+  <div class="group list">${S.hist.map((h,i)=>{ const b = book(h.b); return `<div class="row"><span class="mono caption muted" style="width:44px">${h.w}</span><span class="grow"><span class="ell">${esc(h.txt)}</span><span class="kicker ell">${esc(b.custom||b.title)} · ${h.d}</span></span><button class="rf-btn rf-btn--sm" data-a="histGo" data-i="${i}">Go back</button></div>`; }).join('')}</div>
+  <div class="glabel">Google Drive</div>
+  <div class="group list">
+    <div class="row">${ic('brand-google-drive')}<span class="grow"><span>${S.driveConnected?'Connected':'Not connected'}</span><span class="kicker">${S.driveConnected?'Lydbøker folder · 9.8 GB':'Books stay on this phone only'}</span></span>${S.driveConnected?'':`<button class="rf-btn rf-btn--sm" data-a="connectDrive">Connect</button>`}</div>
+    <button class="row" data-a="backup">${ic('history')}<span class="grow"><span>Back up library</span><span class="kicker" style="${S.driveOk?'':'color:var(--warning)'}">${S.driveOk?'Positions, bookmarks and covers · 23:52':'Waiting for connection · 3 changes'}</span></span>${ic('chevron-right','rf-icon--sm')}</button>
+    ${toggleRow('wifi','Upload on Wi‑Fi only','Audiobooks are often over 1 GB','data-a="set" data-k="wifiOnly"',S.wifiOnly)}
+  </div>
+  <div class="glabel">Playback</div>
+  <div class="group list">
+    <div class="row">${ic('rewind-backward-15')}<span class="grow">Skip back</span><div class="rf-segmented">${[10,15,30].map(v=>`<button aria-pressed="${S.back===v}" data-a="setBack" data-v="${v}">${v}s</button>`).join('')}</div></div>
+    <div class="row">${ic('rewind-forward-30')}<span class="grow">Skip forward</span><div class="rf-segmented">${[15,30,60].map(v=>`<button aria-pressed="${S.fwd===v}" data-a="setFwd" data-v="${v}">${v}s</button>`).join('')}</div></div>
+    ${toggleRow('arrow-back-up','Smart rewind','3s after a short pause, up to 30s after a night','data-a="set" data-k="smart"',S.smart)}
+  </div>
+  <div class="glabel">Resume when connected</div>
+  <div class="group list">${S.bt.map((d,i)=>toggleRow(d.ic, esc(d.n), d.on?'Resumes your last book':'', `data-a="bt" data-i="${i}"`, d.on)).join('')}
+    <button class="row" data-a="todo" data-msg="Choose a Bluetooth device">${ic('plus')}<span class="grow" style="color:var(--accent)">Add device</span></button></div>
+  ${cur?`<div class="glabel">Home screen widget</div><div class="widget"><div class="cov">${cover(cur.art,cur.art.coverVar||0)}</div><div style="flex:1;min-width:0"><div class="body-strong ell">${esc(cur.title)}</div><div class="kicker ell">${esc(cur.sub)}</div></div><button class="ib" aria-label="Sleep timer" data-a="sleepSheet">${ic('moon')}</button><button class="glassplay sm" aria-label="Play or pause" data-a="toggle">${ic(S.playing?'player-pause-filled':'player-play-filled')}</button></div>`:''}
+  <div class="glabel">Appearance</div>
+  <rf-theme-switch variant="labeled" label="Theme"></rf-theme-switch>
+  <div class="glabel">About</div>
+  <div class="group list"><div class="row">${ic('car')}<span class="grow"><span>Android Auto</span><span class="kicker">Library, podcasts and Up next in your car</span></span></div><button class="row" data-a="todo" data-msg="Checking for updates">${ic('refresh')}<span class="grow"><span>Version 0.1.0</span><span class="kicker">Updates from GitHub</span></span><span class="val caption">Check</span></button></div>
+  <div class="glabel">Prototype only</div>
+  <div class="group list">
+    ${toggleRow('','Simulate Drive offline','','data-a="driveFail"',!S.driveOk)}
+    <button class="row" data-a="firstRun"><span class="grow">Show first launch</span>${ic('chevron-right','rf-icon--sm')}</button>
+    <button class="row" data-a="reset"><span class="grow">Reset sample data</span>${ic('chevron-right','rf-icon--sm')}</button>
+  </div><div style="height:var(--space-8)"></div>`;
+}
+
+/* ---------- player ---------- */
+function playerView(){
+  const n = nowItem(); if (!n) return '';
+  const cpos = n.pos - n.cStart, f = n.cLen ? cpos/n.cLen*100 : 0, sl = S.sleep;
+  return `<div class="player" role="dialog" aria-modal="true" aria-label="Now playing">
+    <div class="amb">${cover(n.art,n.art.coverVar||0,true)}</div>
+    <div class="ptop"><button class="ib" aria-label="Close player" data-a="closePlayer">${ic('chevron-down')}</button><span class="kicker">${n.kind==='book'?'Audiobook':'Podcast'}</span><button class="ib" aria-label="More options" data-a="moreSheet">${ic('dots')}</button></div>
+    <div class="cov bigcov">${cover(n.art,n.art.coverVar||0)}</div>
+    <div class="ptitle"><p class="t ell">${esc(n.title)}</p><span class="muted ell" style="max-width:100%">${esc(n.by)}</span>
+      ${n.kind==='book'?`<button class="pill rf-tnum" data-a="chapSheet" data-id="${n.obj.id}" aria-label="Chapters">${esc(n.sub)} · <span data-live="cposlong">${clock(cpos)}</span> / ${clock(n.cLen)}</button>`:`<span class="pill">${esc(n.obj.d)}</span>`}</div>
+    <div class="scrub"><input type="range" min="0" max="1000" value="${Math.round(f*10)}" style="--f:${f}%" aria-label="Position" data-live="scrub"><div class="times"><span data-live="cpos">${clock(cpos)}</span><span data-live="cleft">-${clock((n.cLen-cpos)/n.speed)}</span></div></div>
+    <div class="ctrls"><button class="skip" aria-label="Skip back ${S.back} seconds" data-a="rew">-${S.back}</button><button class="glassplay bigplay" aria-label="${S.playing?'Pause':'Play'}" data-a="toggle">${ic(S.playing?'player-pause-filled':'player-play-filled')}</button><button class="skip" aria-label="Skip forward ${S.fwd} seconds" data-a="fwd">+${S.fwd}</button></div>
+    <div class="pbottom"><button class="tbtn" data-a="speedSheet" aria-label="Playback speed ${spd(n.speed)}">${spd(n.speed)}</button><button class="tbtn" data-a="todo" data-msg="Choose output: phone, headphones or car" aria-label="Audio output">${ic('cast')}</button><button class="tbtn ${sl?'on':''}" data-a="sleepSheet" aria-label="Sleep timer">${ic('moon')}${sl?`<span data-live="sleep">${sl.mode==='chapter'?'End of chapter':clock(sl.left)}</span>`:''}</button></div>
+  </div>`;
+}
+function miniView(){
+  const n = nowItem(); if (!n || ui.player || !S.driveConnected || !S.books.length) return '';
+  return `<div class="mini" data-a="openPlayer" role="button" tabindex="0" aria-label="Open player"><div class="cov">${cover(n.art,n.art.coverVar||0)}</div><div class="info"><div class="body-strong ell">${esc(n.title)}</div><div class="kicker ell">${S.sleep?`<span style="color:var(--accent)"><span data-live="sleep">${S.sleep.mode==='chapter'?'End of chapter':clock(S.sleep.left)}</span></span> · `:''}${esc(n.sub)}</div></div><button class="ib" aria-label="${S.playing?'Pause':'Play'}" data-a="toggle">${ic(S.playing?'player-pause-filled':'player-play-filled')}</button><div class="line"><span data-live="mini" style="width:${n.pos/n.total*100}%"></span></div></div>`;
+}
+
+/* ---------- sheets ---------- */
+function sheet(inner, label){ return `<div class="overlay" data-a="closeSheet"><div class="sheet" role="dialog" aria-modal="true" aria-label="${esc(label)}" data-stop><div class="grab"></div>${inner}</div></div>`; }
+function dialog(title, text, actions){ return `<div class="overlay center" data-a="closeSheet"><div class="rf-glass rf-dialog" role="dialog" aria-modal="true" aria-labelledby="dlgT" data-stop><div class="rf-dialog__head"><h3 class="rf-dialog__title" id="dlgT">${esc(title)}</h3><p class="rf-dialog__text">${text}</p></div><div class="rf-dialog__foot">${actions}</div></div></div>`; }
+const size = b => b.fmt==='M4B' ? '1.1 GB' : '780 MB';
+function sheetView(){
+  const s = ui.sheet; if (!s) return '';
+  const n = nowItem();
+  if (s.t==='filter') return sheet(`<h3>Show</h3><div class="list">${Object.entries(FILTERS).map(([k,l])=>`<button class="row" data-a="setFilter" data-k="${k}"><span class="grow" style="${ui.filter===k?'color:var(--accent)':''}">${l}</span>${ui.filter===k?ic('check'):''}</button>`).join('')}</div>`, 'Show');
+  if (s.t==='more'){
+    const t = target(), b = n.kind==='book' ? n.obj : null;
+    return sheet(`<div class="list">
+      ${b?`<button class="row" data-a="addBm">${ic('bookmark')}<span class="grow">Add bookmark</span></button><button class="row" data-a="chapSheet" data-id="${b.id}">${ic('list')}<span class="grow">Chapters</span><span class="val caption">${n.cIdx+1} of ${n.chapters}</span></button>`:''}
+      <button class="row" data-a="queueSheet">${ic('playlist')}<span class="grow">Up next</span><span class="val caption">${S.queue.length}</span></button>
+      ${toggleRow('scissors','Skip silence','Saves 5 to 10 percent of the time','data-a="nset" data-k="silence"',t.silence)}
+      ${toggleRow('volume','Voice boost','Clearer voices in the car or on the bus','data-a="nset" data-k="boost"',t.boost)}
+      ${b?`<button class="row" data-a="editBook" data-id="${b.id}">${ic('pencil')}<span class="grow">Edit title and cover</span></button>`:`<button class="row" data-a="editPod" data-id="${n.pod.id}">${ic('pencil')}<span class="grow">Edit name and image</span></button>`}
+    </div><p class="kicker" style="margin:0">Speed and sound are remembered for ${esc(t.custom||t.title||t.name)}.</p>`, 'More');
+  }
+  if (s.t==='bookMore'){ const b = book(s.id); return sheet(`<div class="list"><button class="row" data-a="editBook" data-id="${b.id}">${ic('pencil')}<span class="grow">Edit title and cover</span></button><button class="row" data-a="speedSheet" data-id="${b.id}">${ic('gauge')}<span class="grow">Playback speed</span><span class="val">${spd(b.speed)}</span></button><button class="row" data-a="chapSheet" data-id="${b.id}">${ic('list')}<span class="grow">${b.fmt==='MP3'?'Chapters, found automatically':'Chapters'}</span></button>${b.state==='local'?`<button class="row" data-a="removeLocal" data-id="${b.id}"><span style="color:var(--danger);display:flex">${ic('device-mobile')}</span><span class="grow" style="color:var(--danger)">Remove from phone</span><span class="val caption">${size(b)}</span></button>`:''}</div>`, 'More'); }
+  if (s.t==='sleep'){
+    const sl = S.sleep;
+    return sheet(`<div class="shead"><h3>Sleep timer</h3>${sl?`<button class="rf-btn rf-btn--sm" data-a="sleepOff">Turn off</button>`:''}</div>
+    ${sl?`<div style="text-align:center"><p class="big rf-tnum" data-live="sleep">${sl.mode==='chapter'?'End of chapter':clock(sl.left)}</p><span class="kicker">${sl.fading?'Fading out':S.fade?'Fades out in the last minute':'Stops without fading'}</span></div>`:''}
+    <div class="chips">${[5,10,15,30,45,60].map(m=>`<button class="chip" aria-pressed="${!!(sl&&sl.mode==='min'&&sl.set===m)}" data-a="sleepSet" data-v="${m}">${m} min</button>`).join('')}<button class="chip" aria-pressed="${!!(sl&&sl.mode==='chapter')}" data-a="sleepChap">End of chapter</button></div>
+    <div class="list">${toggleRow('device-mobile-vibration','Shake for 10 more minutes','Works with the screen off','data-a="set" data-k="shake"',S.shake)}${toggleRow('volume','Fade out','Lowers the volume over the last minute','data-a="set" data-k="fade"',S.fade)}</div>
+    ${sl?`<div class="rf-row"><span class="demo">Demo</span><button class="rf-btn rf-btn--sm rf-btn--secondary" data-a="shake">Shake phone</button>${sl.mode==='min'?`<button class="rf-btn rf-btn--sm" data-a="sleepSkip">Jump to last minute</button>`:''}</div>`:''}`, 'Sleep timer');
+  }
+  if (s.t==='speed'){
+    const tgt = s.id ? (book(s.id)||pod(s.id)) : target(), v = tgt.speed;
+    return sheet(`<h3>Speed</h3><p class="big rf-tnum" style="text-align:center" data-live="spd">${spd(v)}</p>
+    <input class="rf-slider" type="range" min="50" max="300" step="5" value="${Math.round(v*100)}" style="--rf-fill:${(v-0.5)/2.5*100}%" data-a="speedIn" aria-label="Speed">
+    <div class="chips" style="justify-content:center">${[0.8,1,1.2,1.5,1.75,2].map(x=>`<button class="chip" aria-pressed="${Math.abs(v-x)<0.001}" data-a="speedSet" data-v="${x}">${spd(x)}</button>`).join('')}</div>
+    <p class="kicker" style="margin:0;text-align:center">Remembered for ${esc(tgt.custom||tgt.title||tgt.name)}.</p>`, 'Speed');
+  }
+  if (s.t==='chapters'){
+    const b = book(s.id), c = chapAt(b);
+    return sheet(`<div class="shead"><h3>Chapters</h3>${b.fmt==='MP3'?`<button class="rf-btn rf-btn--sm" data-a="todo" data-msg="Rename chapters">Rename</button>`:''}</div>${b.fmt==='MP3'?'<p class="kicker" style="margin:0">Split automatically at file changes and long pauses.</p>':''}<div class="list">${b.chapters.map((ch,i)=>`<button class="row ${i===c.i?'cur':''}" data-a="jump" data-id="${b.id}" data-i="${i}"><span class="grow"><span>${esc(ch.t)}</span></span><span class="val mono caption">${clock(ch.len)}</span></button>`).join('')}</div>`, 'Chapters');
+  }
+  if (s.t==='bm') return sheet(`<h3>Bookmark added</h3><p class="muted" style="margin:0">${esc(s.ch)} · <span class="mono">${clock(s.at)}</span></p><div class="rf-field"><label class="rf-label" for="bmNote">Note (optional)</label><textarea id="bmNote" class="rf-textarea" rows="3" placeholder="What do you want to remember?"></textarea></div><div class="rf-row" style="justify-content:flex-end"><button class="rf-btn" data-a="closeSheet">Skip</button><button class="rf-btn rf-btn--primary" data-a="bmSave">Save note</button></div>`, 'Bookmark');
+  if (s.t==='queue') return sheet(`<h3>Up next</h3>${queueView()}`, 'Up next');
+  if (s.t==='podSettings'){ const p = pod(s.id); return sheet(`<h3>${esc(p.custom||p.name)}</h3><div class="list">
+      <button class="row" data-a="speedSheet" data-id="${p.id}">${ic('gauge')}<span class="grow">Speed</span><span class="val">${spd(p.speed)}</span>${ic('chevron-right','rf-icon--sm')}</button>
+      <div class="row" style="flex-wrap:wrap">${ic('player-skip-forward')}<span class="grow"><span>Skip intro</span><span class="kicker">Start each episode after</span></span><div class="rf-segmented" style="width:100%">${[0,15,30,45,60].map(v=>`<button aria-pressed="${p.intro===v}" data-a="podIntro" data-id="${p.id}" data-v="${v}" style="flex:1">${v?v+'s':'Off'}</button>`).join('')}</div></div>
+      <div class="row" style="flex-wrap:wrap">${ic('player-track-next')}<span class="grow"><span>Skip outro</span><span class="kicker">Move on to Up next</span></span><div class="rf-segmented" style="width:100%">${[0,30,60].map(v=>`<button aria-pressed="${p.outro===v}" data-a="podOutro" data-id="${p.id}" data-v="${v}" style="flex:1">${v?v+'s':'Off'}</button>`).join('')}</div></div>
+      <button class="row" data-a="editPod" data-id="${p.id}">${ic('pencil')}<span class="grow">Edit name and image</span></button>
+      <button class="row" data-a="unsub" data-id="${p.id}"><span class="grow" style="color:var(--danger)">Unsubscribe</span></button></div>`, 'Podcast settings'); }
+  if (s.t==='edit'){
+    const o = s.kind==='book' ? book(s.id) : pod(s.id);
+    const srcs = s.kind==='book' ? ['Google Books','iTunes','Open Library','Google Books','iTunes','Open Library'] : ['From RSS','iTunes','iTunes','From RSS','Episode art','Episode art'];
+    return sheet(`<div class="shead"><button class="rf-btn" data-a="closeSheet">Cancel</button><h3 style="text-align:center">Edit</h3><button class="rf-btn" style="color:var(--accent)" data-a="saveEdit">Save</button></div>
+      <div class="cands">${srcs.map((src,i)=>`<button class="cand" aria-pressed="${(s.pick??(o.coverVar||0))===i}" data-a="pickCover" data-i="${i}" aria-label="Cover from ${src}"><span class="cov">${cover(o,i)}</span><span class="m">${src}</span></button>`).join('')}</div>
+      <div class="rf-row" style="justify-content:center"><button class="rf-btn rf-btn--sm rf-btn--secondary" data-a="todo" data-msg="Image search">${ic('search','rf-icon--sm')} Search the web</button><button class="rf-btn rf-btn--sm rf-btn--secondary" data-a="todo" data-msg="Pick from photos">${ic('photo','rf-icon--sm')} From phone</button></div>
+      <div class="rf-field"><label class="rf-label" for="edName">${s.kind==='book'?'Title':'Name'}</label><input id="edName" class="rf-input" value="${esc(o.custom||o.title||o.name)}"></div>
+      ${s.kind==='book'?`<div class="rf-field"><label class="rf-label" for="edAuth">Author</label><input id="edAuth" class="rf-input" value="${esc(o.author)}"></div><div style="display:grid;grid-template-columns:1fr 80px;gap:var(--space-3)"><div class="rf-field"><label class="rf-label" for="edSeries">Series</label><input id="edSeries" class="rf-input" value="${esc(o.series)}"></div><div class="rf-field"><label class="rf-label" for="edNum">Number</label><input id="edNum" class="rf-input rf-tnum" inputmode="numeric" value="${o.num||''}"></div></div>`:''}`, 'Edit');
+  }
+  if (s.t==='import'){
+    if (s.step===1) return sheet(`<h3>Import audiobook</h3><p class="muted" style="margin:0">Pick an M4B file or a folder of MP3 files. The book is copied into the app and uploaded to Drive.</p>
+      <button class="rf-btn rf-btn--primary rf-btn--lg" data-a="impPick">${ic('folder','rf-icon--sm')} Choose from phone</button>
+      <div class="glabel" style="margin:var(--space-2) 0 0">Recent downloads</div>
+      <div class="list"><button class="row" data-a="impPick">${ic('folder')}<span class="grow"><span class="ell">Mannen_som_elsket_Yngve</span><span class="kicker">18 MP3 files · 412 MB</span></span></button><button class="row" data-a="impPick" data-f="m4b">${ic('file-music')}<span class="grow"><span>Doppler.m4b</span><span class="kicker">1 file · 290 MB</span></span></button></div>`, 'Import');
+    if (s.step===2) return sheet(`<h3>Finding details</h3><div class="rf-row"><span class="rf-spinner" role="status" aria-label="Searching"></span><span class="muted">Searching Google Books, iTunes and Open Library for “${esc(s.q)}”</span></div><div style="height:120px"></div>`, 'Import');
+    if (s.step===3) return sheet(`<h3>Is this the right book?</h3><p class="kicker" style="margin:0">From file names and tags: “${esc(s.q)}”. ${s.chapters} chapters found.</p>
+      <div>${s.cands.map((x,i)=>`<button class="match" aria-pressed="${s.pick===i}" data-a="impChoose" data-i="${i}"><span class="cov">${cover(x,0)}</span><span style="flex:1;min-width:0;display:flex;flex-direction:column"><span class="body-strong">${esc(x.title)}</span><span class="kicker">${esc(x.author)}${x.series?' · '+esc(x.series)+' '+x.num:''} · ${x.year}</span><span class="kicker">${x.src}</span></span><span class="chk">${s.pick===i?ic('check'):''}</span></button>`).join('')}</div>
+      <button class="linkbtn" data-a="todo" data-msg="Enter details yourself">None of these, enter it myself</button>
+      <button class="rf-btn rf-btn--primary rf-btn--lg" data-a="impDone">Add to library</button>`, 'Import');
+  }
+  if (s.t==='addPod'){
+    const q = (s.q||'').toLowerCase(), mode = s.mode||'search';
+    const res = q ? S.catalog.filter(c=>c.name.toLowerCase().includes(q)||c.author.toLowerCase().includes(q)) : S.catalog.slice(0,4);
+    return sheet(`<h3>Add podcast</h3><div class="seg"><div class="rf-segmented">${[['search','Search'],['rss','RSS link']].map(([k,l])=>`<button aria-pressed="${mode===k}" data-a="podMode" data-k="${k}">${l}</button>`).join('')}</div></div>
+    ${mode==='search'?`<div class="rf-field"><label class="rf-sr-only" for="podQ">Search podcasts</label><input id="podQ" class="rf-input rf-input--pill" placeholder="Search by name or host" value="${esc(s.q||'')}" data-a="podQ" autocomplete="off"></div>
+      <div class="list">${res.map(c=>{ const subbed = S.pods.some(p=>p.id===c.id); return `<div class="row"><span class="cov" style="width:48px;flex:none">${cover(c)}</span><span class="grow"><span class="ell">${esc(c.name)}</span><span class="kicker">${esc(c.author)}</span></span>${subbed?`<span class="kicker">Following</span>`:`<button class="rf-btn rf-btn--sm rf-btn--secondary" data-a="sub" data-id="${c.id}">Follow</button>`}</div>`; }).join('')||'<p class="muted">No results. Try another word, or paste the RSS link.</p>'}</div>`
+    : `<div class="rf-field"><label class="rf-label" for="rssIn">RSS link</label><input id="rssIn" class="rf-input" placeholder="https://example.com/feed.xml" value="${esc(s.url||'')}" inputmode="url">${s.err?`<span class="rf-error" role="alert">${ic('alert-triangle','rf-icon--sm')} ${esc(s.err)}</span>`:'<span class="rf-hint">Private feeds with a sign-in link work too.</span>'}</div>
+      ${s.preview?`<div class="row"><span class="cov" style="width:48px;flex:none">${cover(s.preview)}</span><span class="grow"><span>${esc(s.preview.name)}</span><span class="kicker">${s.preview.n} episodes · image from the feed</span></span><button class="rf-btn rf-btn--sm rf-btn--primary" data-a="subRss">Follow</button></div>`:''}
+      <button class="rf-btn rf-btn--secondary rf-btn--lg ${s.loading?'is-loading':''}" data-a="rssFetch" ${s.loading?'aria-busy="true"':''}>Fetch</button>
+      <p class="demo" style="margin:0">Demo: links containing feed, rss or .xml work. Anything else shows the error.</p>`}`, 'Add podcast');
+  }
+  if (s.t==='confirmRemove'){ const b = book(s.id); return dialog('Remove from phone?', `${esc(b.custom||b.title)} is safe in Google Drive (checksum verified). This frees ${size(b)}. Your position and bookmarks stay, and you can download it again any time.`, `<button class="rf-btn" data-a="closeSheet">Cancel</button><button class="rf-btn rf-btn--danger" data-a="doRemove" data-id="${b.id}">Remove</button>`); }
+  if (s.t==='needDl'){ const b = book(s.id); return dialog('This book is in Drive', `Download ${esc(b.custom||b.title)} (${size(b)}) to listen.`, `<button class="rf-btn" data-a="closeSheet">Cancel</button><button class="rf-btn rf-btn--primary" data-a="download" data-id="${b.id}">Download</button>`); }
+  if (s.t==='unsub'){ const p = pod(s.id); return dialog('Unsubscribe?', `Downloaded episodes of ${esc(p.custom||p.name)} will be deleted from this phone.`, `<button class="rf-btn" data-a="closeSheet">Cancel</button><button class="rf-btn rf-btn--danger" data-a="doUnsub" data-id="${p.id}">Unsubscribe</button>`); }
+  return '';
+}
+
+/* ---------- render ---------- */
+function render(){
+  const top = ui.stack[ui.stack.length-1];
+  const html = top && top.v==='book' ? bookScreen(top.id) : top && top.v==='pod' ? podScreen(top.id) : ui.tab==='lib' ? libScreen() : ui.tab==='pods' ? podsScreen() : youScreen();
+  const sc = $('#screen'), keep = ui.keepScroll ? sc.scrollTop : 0;
+  sc.innerHTML = html; sc.scrollTop = keep; ui.keepScroll = false;
+  $('#nav').innerHTML = [['lib','Library','books'],['pods','Podcasts','microphone-2'],['you','You','user']].map(([k,l,i])=>`<button data-a="tab" data-k="${k}" ${ui.tab===k?'aria-current="page"':''}>${ic(i)}<span>${l}</span></button>`).join('');
+  $('#mini').innerHTML = miniView();
+  const hadP = !!$('#playerHost').firstElementChild;
+  $('#playerHost').innerHTML = ui.player ? playerView() : '';
+  if (hadP && ui.player) $('#playerHost .player').style.animation = 'none';
+  const sh = $('#sheetHost'), had = sh.firstElementChild;
+  sh.innerHTML = sheetView();
+  if (had && sh.firstElementChild){ const o = sh.querySelector('.overlay'), x = sh.querySelector('.sheet,.rf-dialog'); if (o) o.style.animation='none'; if (x) x.style.animation='none'; }
+  if (ui.focus){ const el = document.getElementById(ui.focus); if (el){ el.focus(); const v = el.value; el.value=''; el.value=v; } ui.focus=null; }
+}
+const rr = () => { ui.keepScroll = true; render(); };
+function live(){
+  const n = nowItem(); if (!n) return;
+  const cpos = n.pos - n.cStart;
+  document.querySelectorAll('[data-live]').forEach(el=>{
+    const k = el.dataset.live;
+    if (k==='cpos'||k==='cposlong') el.textContent = clock(cpos);
+    else if (k==='cleft') el.textContent = '-' + clock((n.cLen-cpos)/n.speed);
+    else if (k==='scrub' && document.activeElement!==el){ const f = cpos/n.cLen*100; el.value = Math.round(f*10); el.style.setProperty('--f', f+'%'); }
+    else if (k==='mini') el.style.width = (n.pos/n.total*100)+'%';
+    else if (k==='sleep' && S.sleep) el.textContent = S.sleep.mode==='chapter' ? 'End of chapter' : clock(S.sleep.left);
+  });
+}
+function prog(){
+  S.books.forEach(b=>{ if (b.state!=='uploading' && b.state!=='downloading') return; const v = b.state==='uploading'?b.up:b.dl;
+    document.querySelectorAll(`[data-pb="${b.id}"] span`).forEach(el=>el.style.width = v+'%');
+    document.querySelectorAll(`[data-pt="${b.id}"]`).forEach(el=>el.textContent = (b.state==='uploading'?'Uploading ':'Downloading ')+v+'%');
+    document.querySelectorAll(`[data-pt2="${b.id}"]`).forEach(el=>el.textContent = (b.state==='uploading'?'Uploading to Drive ':'Downloading ')+v+'%'); });
+  S.pods.forEach(p=>p.eps.forEach(e=>{ if (e.dl!=='dl') return; const el = document.querySelector(`[data-ep="${e.id}"]`); if (el){ el.style.background = `conic-gradient(var(--accent) ${e.dlp}%, var(--rf-wash-strong) 0)`; el.firstElementChild.textContent = e.dlp; } }));
+}
+
+/* ---------- playback simulation ---------- */
+function play(){
+  if (S.playing) return;
+  const n = nowItem(); if (!n) return;
+  if (n.kind==='book' && n.obj.state==='drive'){ ui.sheet = {t:'needDl', id:n.obj.id}; return rr(); }
+  if (S.smart && S.pausedAt){
+    const gap = (Date.now() - S.pausedAt)/1000; // demo: one second of pause stands for one minute
+    const back = gap < 3 ? 0 : gap < 10 ? 3 : gap < 60 ? 10 : 30;
+    if (back){ setPos(n.pos - back); toast(`Rewound ${back}s`, 'after the pause', 'info', null, 'arrow-back-up'); }
+  }
+  S.playing = true; rr();
+}
+function pause(){ if (!S.playing) return; S.playing = false; S.pausedAt = Date.now(); rr(); }
+setInterval(()=>{
+  let dirty = false;
+  if (S.playing){
+    const n = nowItem();
+    if (n){
+      if (n.kind==='ep' && n.pod.intro && n.pos < n.pod.intro){ setPos(n.pod.intro); toast(`Skipped ${n.pod.intro}s intro`); }
+      const prevCh = n.cIdx;
+      setPos(n.pos + n.speed * (target().silence ? 1.08 : 1));
+      S.week[6] += 1/60;
+      if (S.sleep && S.sleep.mode==='chapter' && n.kind==='book' && chapAt(n.obj).i !== prevCh){ S.playing=false; S.sleep=null; S.pausedAt=Date.now(); toast('Sleep timer', 'stopped at the end of the chapter', 'info', null, 'moon'); dirty = true; }
+    }
+    if (S.sleep && S.sleep.mode==='min'){
+      S.sleep.left -= 1;
+      if (S.sleep.left <= 60 && S.fade && !S.sleep.fading){ S.sleep.fading = true; dirty = true; }
+      if (S.sleep.left <= 0){ S.playing = false; S.sleep = null; S.pausedAt = Date.now(); toast('Sleep timer', 'playback stopped. Shake to continue.', 'info', null, 'moon'); dirty = true; }
+    }
+  }
+  S.books.forEach(b=>{
+    if (b.state==='uploading' && S.driveOk){ b.up = Math.min(100, b.up + 3); if (b.up>=100){ b.state='local'; toast('Uploaded to Drive', b.custom||b.title, 'success'); dirty = true; } }
+    if (b.state==='downloading'){ if (!S.driveOk){ b.state='drive'; toast('Couldn’t reach Google Drive', 'Check your connection and try again.', 'danger'); dirty = true; return; } b.dl = Math.min(100, b.dl + 9); if (b.dl>=100){ b.state='local'; toast('Downloaded', b.custom||b.title, 'success'); dirty = true; } }
+  });
+  S.pods.forEach(p=>p.eps.forEach(e=>{ if (e.dl==='dl'){ e.dlp = Math.min(100, e.dlp + 12); if (e.dlp>=100){ e.dl='done'; dirty = true; } } }));
+  if (dirty && !document.activeElement?.matches('input,textarea')) rr(); else { live(); prog(); }
+}, 1000);
+
+/* ---------- actions ---------- */
+const sheetTo = o => { ui.sheet = o; rr(); };
+const A = {
+  tab: d => { ui.tab = d.k; ui.stack = []; render(); },
+  filterSheet: () => sheetTo({t:'filter'}),
+  setFilter: d => { ui.filter = d.k; ui.sheet = null; rr(); },
+  back: () => { ui.stack.pop(); render(); },
+  openBook: d => { ui.stack.push({v:'book', id:d.id}); render(); },
+  openPod: d => { ui.stack.push({v:'pod', id:d.id}); render(); },
+  author: d => toast(`Books by ${d.n}`, 'opens a filtered list in the app'),
+  playBook: d => { const b = book(d.id); if (S.now && S.now.k==='book' && S.now.id===d.id && S.playing){ pause(); return; } if (b.state==='drive') return sheetTo({t:'needDl',id:b.id}); if (b.done){ b.done=false; b.pos=0; } S.playing=false; S.now = {k:'book', id:d.id}; play(); ui.player = true; rr(); },
+  playEp: d => { if (S.now && S.now.e===d.e && S.playing){ pause(); return; } S.playing=false; S.now = {k:'ep', p:d.p, e:d.e}; const e = pod(d.p).eps.find(x=>x.id===d.e); e.isNew=false; if (e.pos>=1) e.pos=0; play(); ui.player = true; rr(); },
+  openPlayer: () => { ui.player = true; rr(); },
+  closePlayer: () => { ui.player = false; rr(); },
+  toggle: () => S.playing ? pause() : play(),
+  rew: () => { setPos(nowItem().pos - S.back); live(); },
+  fwd: () => { setPos(nowItem().pos + S.fwd); live(); },
+  moreSheet: () => sheetTo({t:'more'}),
+  bookMore: d => sheetTo({t:'bookMore', id:d.id}),
+  sleepSheet: () => sheetTo({t:'sleep'}),
+  sleepSet: d => { S.sleep = {mode:'min', left:+d.v*60, set:+d.v}; if (!S.playing) play(); rr(); },
+  sleepChap: () => { S.sleep = {mode:'chapter'}; rr(); },
+  sleepOff: () => { S.sleep = null; rr(); },
+  sleepSkip: () => { if (S.sleep) S.sleep.left = 64; rr(); },
+  shake: () => { if (!S.shake){ toast('Shake is off'); return; } if (S.sleep && S.sleep.mode==='min'){ S.sleep.left += 600; S.sleep.fading=false; } else S.sleep = {mode:'min', left:600, set:10}; toast('10 more minutes', '', 'info', null, 'moon'); rr(); },
+  speedSheet: d => sheetTo({t:'speed', id:d.id||null}),
+  speedSet: d => { const t = ui.sheet.id ? (book(ui.sheet.id)||pod(ui.sheet.id)) : target(); t.speed = +d.v; rr(); },
+  chapSheet: d => sheetTo({t:'chapters', id:d.id}),
+  jump: d => { const b = book(d.id); let acc = 0; for (let i=0;i<+d.i;i++) acc += b.chapters[i].len; const old = b.pos; b.pos = (acc+1)/dur(b); b.done=false; ui.sheet = null; toast(b.chapters[+d.i].t, '', 'info', ()=>{ b.pos = old; }); rr(); },
+  bmJump: d => { const b = book(d.id), m = b.bm[+d.i], old = b.pos; b.pos = m.at; toast('Jumped to bookmark', '', 'info', ()=>{ b.pos = old; }); rr(); },
+  addBm: () => { const n = nowItem(); n.obj.bm.push({at:n.obj.pos, note:''}); ui.focus='bmNote'; sheetTo({t:'bm', at:n.pos, ch:n.sub}); },
+  bmSave: () => { const n = nowItem(), v = $('#bmNote').value.trim(); n.obj.bm[n.obj.bm.length-1].note = v; ui.sheet = null; toast('Bookmark saved', v ? '“'+v+'”' : ''); rr(); },
+  queueSheet: () => sheetTo({t:'queue'}),
+  queueBook: d => { S.queue.push({k:'book', id:d.id}); toast('Added to Up next'); rr(); },
+  queueEp: d => { S.queue.push({k:'ep', p:d.p, e:d.e}); toast('Added to Up next'); rr(); },
+  playQ: d => { const q = S.queue.splice(+d.i,1)[0]; S.playing=false; S.now = q.k==='book' ? {k:'book', id:q.id} : {k:'ep', p:q.p, e:q.e}; ui.sheet=null; play(); ui.player = true; rr(); },
+  rmQ: d => { const i = +d.i, q = S.queue.splice(i,1)[0]; toast('Removed from Up next', '', 'info', ()=>{ S.queue.splice(i,0,q); }); rr(); },
+  podSettings: d => sheetTo({t:'podSettings', id:d.id}),
+  editBook: d => sheetTo({t:'edit', kind:'book', id:d.id}),
+  editPod: d => sheetTo({t:'edit', kind:'pod', id:d.id}),
+  pickCover: d => { const ids = ['edName','edAuth','edSeries','edNum'], keep = ids.map(i=>$('#'+i)?.value); ui.sheet.pick = +d.i; rr(); ids.forEach((i,k)=>{ const el = $('#'+i); if (el && keep[k]!=null) el.value = keep[k]; }); },
+  saveEdit: () => { const s = ui.sheet, o = s.kind==='book' ? book(s.id) : pod(s.id), nm = $('#edName').value.trim(); if (!nm){ toast('Name can’t be empty', 'Type a name to save.', 'danger'); return; } o.custom = nm===(o.title||o.name) ? undefined : nm; if (s.kind==='book'){ o.series = $('#edSeries').value.trim(); o.num = parseInt($('#edNum').value)||0; o.author = $('#edAuth').value.trim()||o.author; } if (s.pick!=null) o.coverVar = s.pick; ui.sheet = null; toast('Saved', 'and included in the Drive backup', 'success'); rr(); },
+  removeLocal: d => { if (!S.driveOk){ ui.sheet=null; toast('Can’t remove yet', 'The Drive copy must be verified first. Try again when you’re online.', 'danger'); rr(); return; } sheetTo({t:'confirmRemove', id:d.id}); },
+  doRemove: d => { const b = book(d.id); b.state='drive'; if (S.now && S.now.id===b.id) S.playing=false; ui.sheet=null; toast('Removed from phone', 'still in Drive', 'info', ()=>{ b.state='local'; }, 'cloud-check'); rr(); },
+  download: d => { const b = book(d.id); ui.sheet=null; if (!S.driveOk){ toast('Couldn’t reach Google Drive', 'Check your connection and try again.', 'danger'); rr(); return; } b.state='downloading'; b.dl=0; rr(); },
+  dlEp: d => { const e = pod(d.p).eps.find(x=>x.id===d.e); e.dl='dl'; e.dlp=0; rr(); },
+  podIntro: d => { pod(d.id).intro = +d.v; rr(); },
+  podOutro: d => { pod(d.id).outro = +d.v; rr(); },
+  unsub: d => sheetTo({t:'unsub', id:d.id}),
+  doUnsub: d => { S.pods = S.pods.filter(p=>p.id!==d.id); S.queue = S.queue.filter(q=>q.p!==d.id); if (S.now && S.now.p===d.id){ S.now={k:'book',id:'b1'}; S.playing=false; } ui.sheet=null; ui.stack.pop(); render(); },
+  addPod: () => { ui.focus='podQ'; sheetTo({t:'addPod', mode:'search'}); },
+  podMode: d => { ui.sheet.mode = d.k; ui.sheet.err=null; ui.focus = d.k==='rss'?'rssIn':'podQ'; rr(); },
+  sub: d => { const c = S.catalog.find(x=>x.id===d.id); S.pods.push({ ...c, speed:1, intro:0, outro:0, eps:[{id:d.id+'e1',t:'Latest episode',d:'Today',len:42*60,pos:0,dl:'none',isNew:true},{id:d.id+'e2',t:'Previous episode',d:'Last week',len:51*60,pos:0,dl:'none'}] }); toast('Following', c.name, 'success'); rr(); },
+  rssFetch: () => { const s = ui.sheet; s.url = $('#rssIn').value.trim(); s.err = null; s.preview = null; if (!s.url){ s.err = 'Paste a link first.'; return rr(); } s.loading = true; rr(); setTimeout(()=>{ s.loading=false; if (/feed|rss|\.xml/i.test(s.url)) s.preview = {id:'r'+Date.now(), name:'Private podcast', author:'From RSS', hue:300, shape:2, n:24}; else s.err = 'No podcast found at this address. Check that the link points to an RSS feed.'; if (ui.sheet===s) rr(); }, 900); },
+  subRss: () => { const p = ui.sheet.preview; S.pods.push({ ...p, speed:1, intro:0, outro:0, eps:[{id:p.id+'e',t:'Episode 24',d:'Today',len:38*60,pos:0,dl:'none',isNew:true}] }); ui.sheet = null; toast('Following', p.name, 'success'); rr(); },
+  import: () => sheetTo({t:'import', step:1}),
+  impPick: d => { const m4b = d.f==='m4b'; sheetTo({t:'import', step:2, q: m4b ? 'Doppler' : 'Mannen som elsket Yngve', m4b}); setTimeout(()=>{ const s = ui.sheet; if (!s || s.t!=='import') return; s.step=3; s.pick=0; s.chapters = m4b?14:18;
+      s.cands = m4b ? [{id:'x1',title:'Doppler',author:'Erlend Loe',series:'',num:0,year:2004,hue:120,shape:2,src:'Google Books'},{id:'x2',title:'Doppler',author:'Erlend Loe',series:'',num:0,year:2019,hue:150,shape:3,src:'iTunes'},{id:'x3',title:'Doppler',author:'Erlend Loe',series:'',num:0,year:2012,hue:95,shape:0,src:'Open Library'}]
+      : [{id:'x1',title:'Mannen som elsket Yngve',author:'Tore Renberg',series:'Jarle Klepp',num:1,year:2003,hue:265,shape:1,src:'Google Books'},{id:'x2',title:'Mannen som elsket Yngve',author:'Tore Renberg',series:'Jarle Klepp',num:1,year:2021,hue:310,shape:3,src:'iTunes'},{id:'x3',title:'Mannen som elsket Yngve',author:'Tore Renberg',series:'',num:0,year:2008,hue:290,shape:0,src:'Open Library'}];
+      rr(); }, 1400); },
+  impChoose: d => { ui.sheet.pick = +d.i; rr(); },
+  impDone: () => { const s = ui.sheet, c = s.cands[s.pick], id = 'n'+Date.now(); S.books.unshift({ id, title:c.title, author:c.author, narr:'Unknown', series:c.series, num:c.num, hue:c.hue, shape:c.shape, fmt:s.m4b?'M4B':'MP3', chapters:chaps(s.chapters, (s.m4b?6:7)*H), pos:0, speed:1, silence:false, boost:false, state:S.driveConnected?'uploading':'local', up:0, bm:[] }); if (!S.now) S.now = {k:'book', id}; ui.sheet = null; ui.tab='lib'; ui.stack=[]; ui.filter='all'; toast('Added to library', S.driveConnected?(S.wifiOnly?'uploads to Drive on Wi‑Fi':'uploading to Drive'):'', 'success'); render(); },
+  set: (d, el) => { S[d.k] = el.checked; rr(); },
+  nset: (d, el) => { target()[d.k] = el.checked; rr(); },
+  bt: (d, el) => { S.bt[+d.i].on = el.checked; toast(el.checked?`Resumes when ${S.bt[+d.i].n} connects`:'Auto-resume off'); rr(); },
+  setBack: d => { S.back = +d.v; rr(); },
+  setFwd: d => { S.fwd = +d.v; rr(); },
+  backup: () => S.driveOk ? toast('Library backed up', 'Lydbøker/library.json', 'success') : toast('Couldn’t reach Google Drive', 'The backup runs when you’re online.', 'danger'),
+  histGo: d => { const h = S.hist[+d.i], b = book(h.b), old = b.pos; b.pos = h.at; S.now = {k:'book', id:b.id}; toast('Back to '+clock(h.at*dur(b)), b.title, 'info', ()=>{ b.pos = old; }); rr(); },
+  driveFail: (d, el) => { S.driveOk = !el.checked; rr(); },
+  firstRun: () => { S = fresh(); S.books = []; S.driveConnected = false; S.now = null; S.queue = []; ui.tab='lib'; ui.stack=[]; ui.player=false; render(); },
+  connectDrive: () => { const btn = document.querySelector('[data-a="connectDrive"]'); if (btn){ btn.classList.add('is-loading'); btn.setAttribute('aria-busy','true'); } setTimeout(()=>{ S.driveConnected = true; toast('Google Drive connected', 'Lydbøker folder is ready', 'success'); render(); }, 1100); },
+  skipDrive: () => { S.driveConnected = true; toast('Phone only', 'Connect Drive any time under You'); render(); },
+  reset: () => { S = fresh(); ui.stack=[]; ui.player=false; ui.sheet=null; toast('Sample data reset'); render(); },
+  todo: d => toast(d.msg || 'In the app', 'not in this prototype'),
+  undo: () => { if (ui.undo){ ui.undo(); ui.undo=null; $('#toastHost').innerHTML=''; rr(); } },
+  closeSheet: () => { ui.sheet = null; rr(); }
+};
+const phone = $('#phone');
+phone.addEventListener('click', e => {
+  const el = e.target.closest('[data-a]'); if (!el || el.matches('input')) return;
+  if (el.dataset.a==='closeSheet' && el.classList.contains('overlay') && e.target.closest('[data-stop]')) return;
+  if (el.classList.contains('mini') && e.target.closest('button')) return;
+  const fn = A[el.dataset.a]; if (fn){ e.preventDefault(); fn(el.dataset, el); }
+});
+phone.addEventListener('change', e => { const el = e.target; if (el.matches('input[type=checkbox][data-a]')) A[el.dataset.a](el.dataset, el); });
+phone.addEventListener('input', e => {
+  const el = e.target;
+  if (el.dataset.live==='scrub'){ const n = nowItem(), f = el.value/1000; el.style.setProperty('--f', f*100+'%'); setPos(n.cStart + f*n.cLen); live(); }
+  if (el.dataset.a==='speedIn'){ const t = ui.sheet.id ? (book(ui.sheet.id)||pod(ui.sheet.id)) : target(); t.speed = el.value/100; el.style.setProperty('--rf-fill', (t.speed-0.5)/2.5*100+'%'); const o = document.querySelector('[data-live="spd"]'); if (o) o.textContent = spd(t.speed); document.querySelectorAll('.chips .chip').forEach(c=>c.setAttribute('aria-pressed', Math.abs(+c.dataset.v - t.speed)<0.001)); live(); }
+  if (el.dataset.a==='podQ'){ ui.sheet.q = el.value; ui.focus = 'podQ'; rr(); }
+});
+document.addEventListener('keydown', e => {
+  if (e.key==='Escape'){ if (ui.sheet){ ui.sheet=null; rr(); } else if (ui.player){ ui.player=false; rr(); } }
+  if ((e.key==='Enter'||e.key===' ') && e.target.classList && e.target.classList.contains('mini')){ e.preventDefault(); A.openPlayer(); }
+  if (e.key==='Enter' && e.target.id==='rssIn') A.rssFetch();
+});
+$('#toastHost').addEventListener('click', e => { if (e.target.closest('[data-a="undo"]')) A.undo(); });
+
+$('#tips').innerHTML = [
+  ['player-play','Tap Continue or the mini player to open the player.'],
+  ['moon','Sleep timer with minutes, end of chapter, shake and fade.'],
+  ['dots','The more button in the player holds bookmarks, chapters, Up next and sound.'],
+  ['plus','Import a book and pick from suggested details.'],
+  ['brand-google-drive','Open a book to free it up from the phone, or download one that only lives in Drive.'],
+  ['microphone-2','Search podcasts, paste RSS, download episodes.'],
+  ['user','You has stats, history and settings, plus first launch and Drive errors to try.']
+].map(([i,t])=>`<li>${ic(i,'rf-icon--sm')}<span>${t}</span></li>`).join('');
+render();
+}
+</script>
+</body>
+</html>
