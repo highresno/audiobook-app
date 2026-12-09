@@ -13,12 +13,12 @@ import no.highres.audiobook.R
 val Geist = FontFamily(
     Font(R.font.geist_regular, FontWeight.Normal),
     Font(R.font.geist_medium, FontWeight.Medium),
-    Font(R.font.geist_semibold, FontWeight.SemiBold),
+    Font(R.font.geist_semibold, FontWeight.SemiBold)
 )
 
 val GeistMono = FontFamily(
     Font(R.font.geist_mono_regular, FontWeight.Normal),
-    Font(R.font.geist_mono_medium, FontWeight.Medium),
+    Font(R.font.geist_mono_medium, FontWeight.Medium)
 )
 
 /** Type scale from tokens.css. Largest is titleLg (22 sp). */
@@ -29,36 +29,36 @@ data class TypeTokens(
         fontSize = 22.sp,
         lineHeight = 28.sp,
         fontWeight = FontWeight.SemiBold,
-        letterSpacing = (-0.01).em,
+        letterSpacing = (-0.01).em
     ),
     val titleMd: TextStyle = TextStyle(
         fontFamily = Geist,
         fontSize = 18.sp,
         lineHeight = 24.sp,
-        fontWeight = FontWeight.SemiBold,
+        fontWeight = FontWeight.SemiBold
     ),
     val titleSm: TextStyle = TextStyle(
         fontFamily = Geist,
         fontSize = 15.sp,
         lineHeight = 22.sp,
-        fontWeight = FontWeight.SemiBold,
+        fontWeight = FontWeight.SemiBold
     ),
     val body: TextStyle = TextStyle(fontFamily = Geist, fontSize = 14.sp, lineHeight = 20.sp),
     val bodyStrong: TextStyle = TextStyle(
         fontFamily = Geist,
         fontSize = 14.sp,
         lineHeight = 20.sp,
-        fontWeight = FontWeight.Medium,
+        fontWeight = FontWeight.Medium
     ),
     val small: TextStyle = TextStyle(fontFamily = Geist, fontSize = 13.sp, lineHeight = 18.sp),
     val label: TextStyle = TextStyle(
         fontFamily = Geist,
         fontSize = 12.sp,
         lineHeight = 16.sp,
-        fontWeight = FontWeight.Medium,
+        fontWeight = FontWeight.Medium
     ),
     val caption: TextStyle = TextStyle(fontFamily = Geist, fontSize = 12.sp, lineHeight = 16.sp),
-    val mono: TextStyle = TextStyle(fontFamily = GeistMono, fontSize = 13.sp, lineHeight = 20.sp),
+    val mono: TextStyle = TextStyle(fontFamily = GeistMono, fontSize = 13.sp, lineHeight = 20.sp)
 )
 
 val LocalType = staticCompositionLocalOf { TypeTokens() }

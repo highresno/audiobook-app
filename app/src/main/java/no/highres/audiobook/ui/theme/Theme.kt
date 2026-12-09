@@ -24,7 +24,7 @@ fun AudiobookTheme(dark: Boolean = isSystemInDarkTheme(), content: @Composable (
             onSurfaceVariant = c.textMuted,
             outline = c.borderControl,
             outlineVariant = c.border,
-            error = c.danger,
+            error = c.danger
         )
     } else {
         lightColorScheme(
@@ -37,7 +37,7 @@ fun AudiobookTheme(dark: Boolean = isSystemInDarkTheme(), content: @Composable (
             onSurfaceVariant = c.textMuted,
             outline = c.borderControl,
             outlineVariant = c.border,
-            error = c.danger,
+            error = c.danger
         )
     }
     CompositionLocalProvider(LocalColors provides c, LocalType provides TypeTokens()) {

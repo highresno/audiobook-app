@@ -79,3 +79,8 @@ dependencies {
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
 }
+
+ktlint {
+    version.set("1.8.0")
+    android.set(true)
+}

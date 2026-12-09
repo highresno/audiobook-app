@@ -12,7 +12,7 @@ One row per concept. Code names are generic and stable. UI names can change.
 | Item | `PlayableItem` | player/PlayableItem.kt | A book or an episode, whatever the player holds. |
 | Library | `library` | ui/library/ | Tab with books. |
 | Continue | `continueItem` | ui/library/ | The hero card for the last played book. |
-| Import audiobook | `import` | import/ | Pick M4B or MP3 folder, copy, read tags, confirm metadata. |
+| Import audiobook | `importer` | importer/ | Pick M4B or MP3 folder, copy, read tags, confirm metadata. |
 | Metadata match | `metadataMatch` | metadata/ | Proposal from Google Books, iTunes or Open Library. |
 | Cover | `cover` | | Custom image wins over fetched image. |
 | Player | `player` | ui/player/ | Full-screen player. |

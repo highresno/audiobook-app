@@ -22,13 +22,13 @@ fun LibraryScreen() {
             stringResource(R.string.tab_library),
             style = Theme.type.titleLg,
             color = Theme.colors.text,
-            modifier = Modifier.fillMaxWidth().padding(bottom = Space.s5),
+            modifier = Modifier.fillMaxWidth().padding(bottom = Space.s5)
         )
         GhostTile(
             title = stringResource(R.string.import_audiobook),
             hint = stringResource(R.string.import_hint),
             onClick = { },
-            modifier = Modifier.width(150.dp),
+            modifier = Modifier.width(150.dp)
         )
     }
 }

@@ -19,7 +19,7 @@ fun YouScreen() {
             stringResource(R.string.coming_later),
             style = Theme.type.body,
             color = Theme.colors.textMuted,
-            modifier = Modifier.padding(top = Space.s2),
+            modifier = Modifier.padding(top = Space.s2)
         )
     }
 }

@@ -23,7 +23,7 @@ data class ColorTokens(
     val warning: Color,
     val danger: Color,
     val info: Color,
-    val isDark: Boolean,
+    val isDark: Boolean
 )
 
 val DarkColors = ColorTokens(
@@ -42,7 +42,7 @@ val DarkColors = ColorTokens(
     warning = Color(0xFFF2B84B),
     danger = Color(0xFFFF8F66),
     info = Color(0xFF6CB8F0),
-    isDark = true,
+    isDark = true
 )
 
 val LightColors = ColorTokens(
@@ -61,7 +61,7 @@ val LightColors = ColorTokens(
     warning = Color(0xFF8A5A00),
     danger = Color(0xFFB93C00),
     info = Color(0xFF0B63A8),
-    isDark = false,
+    isDark = false
 )
 
 object Space {

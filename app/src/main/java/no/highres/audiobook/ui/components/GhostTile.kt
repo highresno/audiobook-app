@@ -41,18 +41,18 @@ fun GhostCover(modifier: Modifier = Modifier) {
                     cornerRadius = CornerRadius(r, r),
                     style = Stroke(
                         width = 1.5.dp.toPx(),
-                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 5.dp.toPx())),
-                    ),
+                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 5.dp.toPx()))
+                    )
                 )
                 drawContent()
             },
-        contentAlignment = Alignment.Center,
+        contentAlignment = Alignment.Center
     ) {
         Icon(
             painterResource(R.drawable.ic_plus),
             contentDescription = null,
             tint = Theme.colors.textMuted,
-            modifier = Modifier.size(24.dp),
+            modifier = Modifier.size(24.dp)
         )
     }
 }
@@ -64,11 +64,10 @@ fun GhostTile(title: String, hint: String, onClick: () -> Unit, modifier: Modifi
         modifier
             .clip(RoundedCornerShape(Radius.md))
             .clickable(role = Role.Button, onClick = onClick),
-        verticalArrangement = Arrangement.spacedBy(Space.s1),
+        verticalArrangement = Arrangement.spacedBy(Space.s1)
     ) {
         GhostCover(Modifier.fillMaxWidth())
         Text(title, style = Theme.type.bodyStrong, color = Theme.colors.textMuted)
         Text(hint, style = Theme.type.caption, color = Theme.colors.textMuted)
     }
 }
-

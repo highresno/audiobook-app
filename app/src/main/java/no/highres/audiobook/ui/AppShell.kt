@@ -31,7 +31,7 @@ import no.highres.audiobook.ui.you.YouScreen
 enum class Tab(@StringRes val label: Int, @DrawableRes val icon: Int) {
     Library(R.string.tab_library, R.drawable.ic_books),
     Podcasts(R.string.tab_podcasts, R.drawable.ic_microphone_2),
-    You(R.string.tab_you, R.drawable.ic_user),
+    You(R.string.tab_you, R.drawable.ic_user)
 }
 
 @Composable
@@ -53,12 +53,12 @@ fun AppShell() {
                             selectedTextColor = c.accent,
                             unselectedIconColor = c.textMuted,
                             unselectedTextColor = c.textMuted,
-                            indicatorColor = Color.Transparent,
-                        ),
+                            indicatorColor = Color.Transparent
+                        )
                     )
                 }
             }
-        },
+        }
     ) { inner ->
         Box(Modifier.fillMaxSize().background(c.bg).padding(inner)) {
             Column(Modifier.fillMaxSize()) {
