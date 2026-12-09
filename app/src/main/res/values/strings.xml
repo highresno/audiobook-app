@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Audiobook</string>
+
+    <string name="tab_library">Library</string>
+    <string name="tab_podcasts">Podcasts</string>
+    <string name="tab_you">You</string>
+
+    <string name="import_audiobook">Import audiobook</string>
+    <string name="import_hint">M4B or MP3 folder</string>
+
+    <string name="coming_later">Coming in a later update.</string>
+</resources>
