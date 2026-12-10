@@ -61,21 +61,68 @@ class DriveSync(
     private val context: Context,
     private val db: AppDatabase,
     private val settings: AppSettings,
-    val auth: DriveAuth
+    val auth: DriveAuth,
+    private val scope: CoroutineScope
 ) {
-    val api = DriveApi({ auth.tokenOrNull() ?: throw DriveAuthException() })
+    val api = DriveApi({ auth.token() })
     private val work get() = WorkManager.getInstance(context)
+    private val connectLock = Mutex()
+    private val _connectState = MutableStateFlow<ConnectState>(ConnectState.Idle)
+    val connectState: StateFlow<ConnectState> = _connectState.asStateFlow()
 
-    /** Call after Google granted access. Returns how many books were restored from Drive. */
-    suspend fun onConnected(): Int = withContext(Dispatchers.IO) {
+    /**
+     * Call after Google granted access. Runs in the app scope so leaving the screen does not cancel it.
+     * Books in library.json that this phone does not have are restored before the app is marked connected,
+     * so a backup can never overwrite library.json with a smaller library.
+     */
+    fun finishConnect() {
+        if (connectLock.isLocked) return
+        _connectState.value = ConnectState.Working
+        scope.launch {
+            connectLock.withLock {
+                _connectState.value = try {
+                    ConnectState.Done(connectNow())
+                } catch (e: Exception) {
+                    ConnectState.Failed(e.message ?: e.javaClass.simpleName)
+                }
+            }
+        }
+    }
+
+    fun connectFailed(message: String) {
+        _connectState.value = ConnectState.Failed(message)
+    }
+
+    fun connectStarted() {
+        _connectState.value = ConnectState.Working
+    }
+
+    private suspend fun connectNow(): Int = withContext(Dispatchers.IO) {
         val root = api.findOrCreateFolder(ROOT_FOLDER, null)
+        val restored = restoreMissingBooks(root.id)
         settings.setConnected(root.id)
-        val restored = restoreLibraryIfEmpty(root.id)
-        db.books().all()
-            .filter { it.storage == StorageState.LOCAL || it.storage == StorageState.UPLOADING }
-            .forEach { enqueueUpload(it.id) }
+        requeuePending()
         scheduleBackup()
         restored
+    }
+
+    /** Queues uploads and downloads that never finished, for example after the app was closed or a failure. */
+    suspend fun requeuePending() {
+        val drive = settings.driveNow()
+        if (!drive.connected) return
+        db.books().all().forEach { b ->
+            when (b.storage) {
+                StorageState.LOCAL, StorageState.UPLOADING -> enqueueUpload(b.id)
+
+                StorageState.DOWNLOADING -> work.enqueueUniqueWork(
+                    downloadName(b.id),
+                    ExistingWorkPolicy.KEEP,
+                    transfer<DownloadBookWorker>(b.id, drive.wifiOnly)
+                )
+
+                else -> Unit
+            }
+        }
     }
 
     suspend fun enqueueUpload(bookId: String) {
