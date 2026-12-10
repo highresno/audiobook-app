@@ -1,13 +1,13 @@
 package no.highres.audiobook
 
-import androidx.annotation.OptIn
-import androidx.media3.common.util.UnstableApi
 import android.content.ComponentName
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.annotation.OptIn
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.google.common.util.concurrent.ListenableFuture

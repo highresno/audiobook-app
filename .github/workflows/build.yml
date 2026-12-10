@@ -22,7 +22,7 @@ jobs:
           java-version: 17
       - uses: gradle/actions/setup-gradle@v4
       - name: Check
-        run: ./gradlew ktlintCheck lintDebug testDebugUnitTest --stacktrace
+        run: ./gradlew ktlintCheck lintDebug testDebugUnitTest --continue
       - name: Show lint and test problems
         if: failure()
         run: |
