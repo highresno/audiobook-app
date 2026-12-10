@@ -6,6 +6,8 @@ import androidx.annotation.OptIn
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
+import com.google.common.util.concurrent.ListenableFuture
+import kotlinx.coroutines.guava.future
 import no.highres.audiobook.AudiobookApp
 import no.highres.audiobook.MainActivity
 
@@ -16,15 +18,27 @@ class PlaybackService : MediaSessionService() {
 
     override fun onCreate() {
         super.onCreate()
-        val engine = (application as AudiobookApp).container.engine
+        val container = (application as AudiobookApp).container
+        val engine = container.engine
         val open = PendingIntent.getActivity(
             this,
             0,
             Intent(this, MainActivity::class.java),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
-        session = MediaSession.Builder(this, engine.player)
+        session = MediaSession.Builder(this, engine.sessionPlayer)
             .setSessionActivity(open)
+            .setCallback(
+                object : MediaSession.Callback {
+                    // A headset or car pressed play while nothing was loaded: continue the last book.
+                    override fun onPlaybackResumption(
+                        mediaSession: MediaSession,
+                        controller: MediaSession.ControllerInfo
+                    ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> = container.appScope.future {
+                        engine.prepareForResumption() ?: throw UnsupportedOperationException("Nothing to resume")
+                    }
+                }
+            )
             .build()
     }
 

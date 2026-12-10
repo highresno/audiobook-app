@@ -145,9 +145,9 @@ fun SleepSheet(now: NowPlaying, onDismiss: () -> Unit) {
         }
         ListRow(
             stringResource(R.string.sleep_end_of_chapter),
-            highlighted = now.sleepMode == SleepTimerMode.EndOfChapter,
+            highlighted = now.sleepMode is SleepTimerMode.EndOfChapter,
             onClick = {
-                engine.setSleep(SleepTimerMode.EndOfChapter)
+                engine.setSleepEndOfChapter()
                 onDismiss()
             }
         )
@@ -279,6 +279,15 @@ fun BookmarksSheet(now: NowPlaying, onDismiss: () -> Unit) {
                     editing = null
                 },
                 modifier = Modifier.fillMaxWidth().padding(horizontal = Space.s5, vertical = Space.s3)
+            )
+            ListRow(
+                stringResource(R.string.delete_bookmark),
+                icon = R.drawable.ic_trash,
+                titleColor = c.danger,
+                onClick = {
+                    editing?.let { id -> scope.launch { dao.delete(id) } }
+                    editing = null
+                }
             )
         }
     }

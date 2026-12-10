@@ -35,7 +35,7 @@ sealed interface ImportOutcome {
 
 /** Copies picked audio into app storage, reads tags and chapters, and stores a new [Book]. */
 class BookImporter(private val context: Context, private val books: BookDao) {
-    private data class Picked(val uri: Uri, val name: String, val size: Long)
+    private data class Picked(val uri: Uri, val name: String, val size: Long, val path: String = name)
 
     private val resolver: ContentResolver get() = context.contentResolver
 
@@ -45,7 +45,7 @@ class BookImporter(private val context: Context, private val books: BookDao) {
             val picked = when (source) {
                 is ImportSource.SingleFile -> listOfNotNull(describe(source.uri))
                 is ImportSource.Folder -> listFolder(source.treeUri)
-            }.filter { isAudio(it.name) }.sortedWith { a, b -> NaturalOrder.compare(a.name, b.name) }
+            }.filter { isAudio(it.name) }.sortedWith { a, b -> NaturalOrder.compare(a.path, b.path) }
             if (picked.isEmpty()) return@withContext ImportOutcome.NoAudio
 
             val key = sourceKey(picked)
@@ -110,6 +110,14 @@ class BookImporter(private val context: Context, private val books: BookDao) {
             }
         }
 
+    /** Deletes book folders left behind by an import that never finished (for example the app was killed). */
+    suspend fun removeUnfinishedImports(importRunning: Boolean) = withContext(Dispatchers.IO) {
+        if (importRunning) return@withContext
+        val known = books.allIds().toSet()
+        File(context.filesDir, "books").listFiles()?.filter { it.isDirectory && it.name !in known }
+            ?.forEach { it.deleteRecursively() }
+    }
+
     private fun describe(uri: Uri): Picked? = resolver.query(
         uri,
         arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE),
@@ -121,7 +129,7 @@ class BookImporter(private val context: Context, private val books: BookDao) {
     private fun listFolder(treeUri: Uri): List<Picked> {
         val out = mutableListOf<Picked>()
         val rootDoc = DocumentsContract.getTreeDocumentId(treeUri)
-        fun walk(docId: String, depth: Int) {
+        fun walk(docId: String, depth: Int, prefix: String) {
             val children = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, docId)
             resolver.query(
                 children,
@@ -139,14 +147,19 @@ class BookImporter(private val context: Context, private val books: BookDao) {
                     val id = c.getString(0)
                     val name = c.getString(1) ?: continue
                     if (c.getString(2) == DocumentsContract.Document.MIME_TYPE_DIR) {
-                        if (depth < 2) walk(id, depth + 1)
+                        if (depth < 2) walk(id, depth + 1, "$prefix$name/")
                     } else {
-                        out += Picked(DocumentsContract.buildDocumentUriUsingTree(treeUri, id), name, c.getLong(3))
+                        out += Picked(
+                            DocumentsContract.buildDocumentUriUsingTree(treeUri, id),
+                            name,
+                            c.getLong(3),
+                            "$prefix$name"
+                        )
                     }
                 }
             }
         }
-        walk(rootDoc, 0)
+        walk(rootDoc, 0, "")
         return out
     }
 

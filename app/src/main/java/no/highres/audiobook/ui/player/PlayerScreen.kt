@@ -59,10 +59,14 @@ fun PlayerScreen(now: NowPlaying, onClose: () -> Unit) {
     val c = Theme.colors
     var sheet by rememberSaveable { mutableStateOf<PlayerSheet?>(null) }
     var dragging by remember { mutableStateOf<Float?>(null) }
+    // Chapter start and length frozen when a drag begins, so crossing a chapter mid-drag can't shift the seek.
+    var dragChapter by remember { mutableStateOf<Pair<Long, Long>?>(null) }
 
     val chapter = now.chapter
-    val start = chapter?.startMs ?: 0L
-    val length = ((chapter?.endMs ?: now.durationMs) - start).coerceAtLeast(1L)
+    val liveStart = chapter?.startMs ?: 0L
+    val liveLength = ((chapter?.endMs ?: now.durationMs) - liveStart).coerceAtLeast(1L)
+    val start = dragChapter?.first ?: liveStart
+    val length = dragChapter?.second ?: liveLength
     val inChapter = (now.positionMs - start).coerceIn(0L, length)
     val fraction = dragging ?: (inChapter.toFloat() / length)
     val shownPos = (fraction * length).toLong()
@@ -124,10 +128,15 @@ fun PlayerScreen(now: NowPlaying, onClose: () -> Unit) {
         }
         Slider(
             value = fraction,
-            onValueChange = { dragging = it },
+            onValueChange = {
+                if (dragChapter == null) dragChapter = liveStart to liveLength
+                dragging = it
+            },
             onValueChangeFinished = {
-                dragging?.let { engine.seekTo(start + (it * length).toLong()) }
+                val frozen = dragChapter
+                dragging?.let { f -> frozen?.let { (s0, len) -> engine.seekTo(s0 + (f * len).toLong()) } }
                 dragging = null
+                dragChapter = null
             },
             colors = SliderDefaults.colors(
                 thumbColor = c.accent,
@@ -165,7 +174,7 @@ fun PlayerScreen(now: NowPlaying, onClose: () -> Unit) {
             BottomPill(speedLabel(now.speed), active = now.speed != 1f) { sheet = PlayerSheet.SPEED }
             BottomPill(
                 text = when {
-                    now.sleepMode == SleepTimerMode.EndOfChapter -> stringResource(R.string.sleep_end_of_chapter)
+                    now.sleepMode is SleepTimerMode.EndOfChapter -> stringResource(R.string.sleep_end_of_chapter)
                     now.sleepRemainingMs != null -> clock(now.sleepRemainingMs)
                     else -> null
                 },
@@ -254,7 +263,7 @@ fun MiniPlayer(now: NowPlaying, onOpen: () -> Unit) {
                 Text(
                     listOfNotNull(
                         now.sleepRemainingMs?.let {
-                            if (now.sleepMode == SleepTimerMode.EndOfChapter) {
+                            if (now.sleepMode is SleepTimerMode.EndOfChapter) {
                                 stringResource(R.string.sleep_end_of_chapter)
                             } else {
                                 clock(it)

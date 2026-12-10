@@ -45,6 +45,8 @@ class ImportController(private val importer: BookImporter, private val scope: Co
         }
     }
 
+    fun isRunning(): Boolean = job?.isActive == true
+
     fun cancel() {
         job?.cancel()
         _state.value = ImportState.Idle

@@ -1,25 +1,35 @@
 package no.highres.audiobook.player
 
-/** What the sleep timer is set to. */
+/** What the sleep timer is set to. Time only counts down while audio plays. */
 sealed interface SleepTimerMode {
     data object Off : SleepTimerMode
 
-    /** Stops when [endsAtElapsedMs] (SystemClock.elapsedRealtime base) is reached. */
-    data class Minutes(val endsAtElapsedMs: Long) : SleepTimerMode
+    /** Playing time left before the timer stops playback. */
+    data class Minutes(val remainingMs: Long) : SleepTimerMode
 
-    data object EndOfChapter : SleepTimerMode
+    /** Stops when the book position reaches [endBookMs], the end of the chapter that was playing when set. */
+    data class EndOfChapter(val endBookMs: Long) : SleepTimerMode
 }
 
-/** Pure sleep timer logic. The service feeds it time and chapter info and applies the returned volume. */
+/** Pure sleep timer logic. The engine feeds it play time and position and applies the returned volume. */
 object SleepTimerLogic {
     const val FADE_MS = 10_000L
     const val SHAKE_EXTEND_MS = 10 * 60_000L
 
-    /** Milliseconds left, or null when the timer is off. */
-    fun remainingMs(mode: SleepTimerMode, nowElapsedMs: Long, msToChapterEnd: Long): Long? = when (mode) {
+    /** Real milliseconds left, or null when the timer is off. */
+    fun remainingMs(mode: SleepTimerMode, positionMs: Long, speed: Float): Long? = when (mode) {
         SleepTimerMode.Off -> null
-        is SleepTimerMode.Minutes -> (mode.endsAtElapsedMs - nowElapsedMs).coerceAtLeast(0)
-        SleepTimerMode.EndOfChapter -> msToChapterEnd.coerceAtLeast(0)
+
+        is SleepTimerMode.Minutes -> mode.remainingMs.coerceAtLeast(0)
+
+        is SleepTimerMode.EndOfChapter -> ((mode.endBookMs - positionMs) / speed.coerceAtLeast(0.1f)).toLong()
+            .coerceAtLeast(0)
+    }
+
+    /** Counts down [playedMs] of real playing time. */
+    fun advance(mode: SleepTimerMode, playedMs: Long): SleepTimerMode = when (mode) {
+        is SleepTimerMode.Minutes -> SleepTimerMode.Minutes(mode.remainingMs - playedMs.coerceAtLeast(0))
+        else -> mode
     }
 
     /** Volume 0..1 for the fade-out over the last [FADE_MS]. */
@@ -32,13 +42,8 @@ object SleepTimerLogic {
     fun shouldStop(remainingMs: Long?): Boolean = remainingMs != null && remainingMs <= 0
 
     /** Shaking adds ten minutes. End of chapter turns into minutes counted from now. */
-    fun extend(mode: SleepTimerMode, nowElapsedMs: Long, msToChapterEnd: Long): SleepTimerMode = when (mode) {
+    fun extend(mode: SleepTimerMode, positionMs: Long, speed: Float): SleepTimerMode = when (mode) {
         SleepTimerMode.Off -> mode
-
-        is SleepTimerMode.Minutes -> SleepTimerMode.Minutes(
-            maxOf(mode.endsAtElapsedMs, nowElapsedMs) + SHAKE_EXTEND_MS
-        )
-
-        SleepTimerMode.EndOfChapter -> SleepTimerMode.Minutes(nowElapsedMs + msToChapterEnd + SHAKE_EXTEND_MS)
+        else -> SleepTimerMode.Minutes((remainingMs(mode, positionMs, speed) ?: 0L) + SHAKE_EXTEND_MS)
     }
 }

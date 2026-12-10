@@ -68,6 +68,7 @@
     <string name="no_note">No note</string>
     <string name="note">Note</string>
     <string name="edit_note">Edit note</string>
+    <string name="delete_bookmark">Delete bookmark</string>
     <string name="add_bookmark">Add bookmark</string>
     <string name="delete_book">Delete book</string>
     <string name="delete_title">Delete “%1$s”?</string>

@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -22,11 +23,19 @@ import no.highres.audiobook.ui.theme.Theme
 /** Bottom sheet in the app's style: raised surface, xl top corners, small grab handle, optional title. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun Sheet(onDismiss: () -> Unit, title: String? = null, content: @Composable ColumnScope.() -> Unit) {
+fun Sheet(
+    onDismiss: () -> Unit,
+    title: String? = null,
+    dismissible: Boolean = true,
+    content: @Composable ColumnScope.() -> Unit
+) {
     val c = Theme.colors
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        sheetState = rememberModalBottomSheetState(
+            skipPartiallyExpanded = true,
+            confirmValueChange = { dismissible || it != SheetValue.Hidden }
+        ),
         containerColor = c.surfaceRaised,
         contentColor = c.text,
         shape = RoundedCornerShape(topStart = Radius.xl, topEnd = Radius.xl),

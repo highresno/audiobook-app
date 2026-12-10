@@ -72,6 +72,7 @@ fun AppShell() {
 
     LaunchedEffect(Unit) {
         // Show the last book in the mini player after a restart, without playing.
+        container.importer.removeUnfinishedImports(container.imports.isRunning())
         if (container.engine.state.value == null) {
             container.db.books().lastPlayed()?.let { container.engine.load(it.id, play = false) }
         }
@@ -138,7 +139,7 @@ fun AppShell() {
                         bookId = book,
                         onBack = { openBook = null },
                         onPlay = { id ->
-                            play(id)
+                            scope.launch { container.engine.load(id, play = true) }
                             playerOpen = true
                         },
                         onDeleted = { openBook = null }
@@ -192,6 +193,7 @@ fun AppShell() {
     when (val s = importState) {
         is ImportState.Copying -> Sheet(
             onDismiss = {},
+            dismissible = false,
             title = stringResource(R.string.importing)
         ) {
             ProgressLine(

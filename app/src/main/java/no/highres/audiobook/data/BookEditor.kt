@@ -11,13 +11,12 @@ import no.highres.audiobook.importer.BookImporter
 class BookEditor(private val context: Context, private val books: BookDao) {
     suspend fun saveDetails(id: String, title: String, author: String, series: String?, seriesIndex: Double?) {
         val b = books.get(id) ?: return
-        books.update(
-            b.copy(
-                title = title.trim().ifEmpty { b.title },
-                author = author.trim(),
-                series = series?.trim()?.ifEmpty { null },
-                seriesIndex = seriesIndex
-            )
+        books.setDetails(
+            id,
+            title.trim().ifEmpty { b.title },
+            author.trim(),
+            series?.trim()?.ifEmpty { null },
+            seriesIndex
         )
     }
 
@@ -29,7 +28,7 @@ class BookEditor(private val context: Context, private val books: BookDao) {
         context.contentResolver.openInputStream(uri)?.use { input -> target.outputStream().use { input.copyTo(it) } }
             ?: return@withContext
         b.coverPath?.let { old -> if (old.startsWith(dir.absolutePath)) File(old).delete() }
-        books.update(b.copy(coverPath = target.absolutePath))
+        books.setCover(id, target.absolutePath)
     }
 
     /** Saves downloaded image bytes as the cover. */
@@ -38,19 +37,18 @@ class BookEditor(private val context: Context, private val books: BookDao) {
         val dir = BookImporter.bookDir(context, id).apply { mkdirs() }
         val target = File(dir, "cover-${System.currentTimeMillis()}.jpg").apply { writeBytes(bytes) }
         b.coverPath?.let { old -> if (old.startsWith(dir.absolutePath)) File(old).delete() }
-        books.update(b.copy(coverPath = target.absolutePath))
+        books.setCover(id, target.absolutePath)
     }
 
     suspend fun setFinished(id: String, finished: Boolean) {
         val b = books.get(id) ?: return
-        books.update(
-            b.copy(
-                status = when {
-                    finished -> BookStatus.FINISHED
-                    b.positionMs > 0 -> BookStatus.IN_PROGRESS
-                    else -> BookStatus.NOT_STARTED
-                }
-            )
+        books.setStatus(
+            id,
+            when {
+                finished -> BookStatus.FINISHED
+                b.positionMs > 0 -> BookStatus.IN_PROGRESS
+                else -> BookStatus.NOT_STARTED
+            }
         )
     }
 

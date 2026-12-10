@@ -68,6 +68,21 @@ interface BookDao {
     @Query("UPDATE books SET speed = :speed, skipSilence = :skipSilence, voiceBoost = :voiceBoost WHERE id = :id")
     suspend fun saveAudio(id: String, speed: Float, skipSilence: Boolean, voiceBoost: Boolean)
 
+    @Query("UPDATE books SET status = :status WHERE id = :id")
+    suspend fun setStatus(id: String, status: BookStatus)
+
+    @Query("UPDATE books SET coverPath = :path WHERE id = :id")
+    suspend fun setCover(id: String, path: String?)
+
+    @Query(
+        "UPDATE books SET title = :title, author = :author, series = :series, seriesIndex = :seriesIndex " +
+            "WHERE id = :id"
+    )
+    suspend fun setDetails(id: String, title: String, author: String, series: String?, seriesIndex: Double?)
+
+    @Query("SELECT id FROM books")
+    suspend fun allIds(): List<String>
+
     @Query("DELETE FROM books WHERE id = :id")
     suspend fun delete(id: String)
 }
