@@ -16,6 +16,7 @@ One row per concept. Code names are generic and stable. UI names can change.
 | Metadata match | `metadataMatch` | metadata/ | Proposal from Google Books, iTunes or Open Library. |
 | Cover | `cover` | | Custom image wins over fetched image. |
 | Player | `player` | ui/player/ | Full-screen player. |
+| (none) | `sessionPlayer` | player/PlaybackEngine.kt | What lock screen, notification, headphones and car control. Maps previous/next to skip back/forward. |
 | Mini player | `miniPlayer` | ui/player/ | Bar above the tabs. |
 | Speed | `speed` | | Saved per book and per podcast. |
 | Skip silence | `skipSilence` | | Saved per book and per podcast. |
