@@ -80,6 +80,32 @@ interface BookDao {
     )
     suspend fun setDetails(id: String, title: String, author: String, series: String?, seriesIndex: Double?)
 
+    @Query("SELECT * FROM books")
+    suspend fun all(): List<Book>
+
+    @Query("SELECT * FROM books WHERE storage = 'LOCAL'")
+    suspend fun localOnly(): List<Book>
+
+    @Query("UPDATE books SET storage = :storage WHERE id = :id")
+    suspend fun setStorage(id: String, storage: StorageState)
+
+    @Query("UPDATE books SET driveFolderId = :folderId WHERE id = :id")
+    suspend fun setDriveFolder(id: String, folderId: String)
+
+    @Query("UPDATE books SET coverDriveId = :driveId, coverDrivePath = :path WHERE id = :id")
+    suspend fun setCoverDrive(id: String, driveId: String?, path: String?)
+
+    @Query("UPDATE book_files SET md5 = :md5 WHERE bookId = :bookId AND `index` = :index")
+    suspend fun setFileMd5(bookId: String, index: Int, md5: String)
+
+    @Query("UPDATE book_files SET uploadSessionUri = :uri WHERE bookId = :bookId AND `index` = :index")
+    suspend fun setUploadSession(bookId: String, index: Int, uri: String?)
+
+    @Query(
+        "UPDATE book_files SET driveFileId = :driveId, uploadSessionUri = NULL WHERE bookId = :bookId AND `index` = :index"
+    )
+    suspend fun setFileDriveId(bookId: String, index: Int, driveId: String)
+
     @Query("SELECT id FROM books")
     suspend fun allIds(): List<String>
 

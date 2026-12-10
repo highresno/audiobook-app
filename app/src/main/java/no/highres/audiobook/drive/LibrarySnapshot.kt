@@ -1,0 +1,68 @@
+package no.highres.audiobook.drive
+
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+
+/** Everything needed to rebuild the library from Drive. Stored as `library.json` in the Lydbøker folder. */
+@Serializable
+data class LibrarySnapshot(
+    val version: Int = 1,
+    val savedAt: Long,
+    val books: List<SnapshotBook>
+)
+
+@Serializable
+data class SnapshotBook(
+    val id: String,
+    val title: String,
+    val author: String,
+    val series: String? = null,
+    val seriesIndex: Double? = null,
+    val durationMs: Long,
+    val positionMs: Long,
+    val speed: Float,
+    val skipSilence: Boolean,
+    val voiceBoost: Boolean,
+    val status: String,
+    val addedAt: Long,
+    val lastPlayedAt: Long? = null,
+    val driveFolderId: String? = null,
+    val coverDriveId: String? = null,
+    val sourceKey: String = "",
+    val files: List<SnapshotFile>,
+    val chapters: List<SnapshotChapter>,
+    val bookmarks: List<SnapshotBookmark> = emptyList()
+)
+
+@Serializable
+data class SnapshotFile(
+    val index: Int,
+    val name: String,
+    val sizeBytes: Long,
+    val durationMs: Long,
+    val md5: String? = null,
+    val driveFileId: String? = null
+)
+
+@Serializable
+data class SnapshotChapter(val index: Int, val title: String, val startMs: Long, val endMs: Long, val fileIndex: Int)
+
+@Serializable
+data class SnapshotBookmark(val positionMs: Long, val note: String, val createdAt: Long)
+
+object LibrarySnapshotJson {
+    private val json = Json {
+        ignoreUnknownKeys = true
+        encodeDefaults = true
+        prettyPrint = true
+    }
+
+    fun encode(snapshot: LibrarySnapshot): String = json.encodeToString(LibrarySnapshot.serializer(), snapshot)
+
+    fun decode(text: String): LibrarySnapshot? =
+        runCatching { json.decodeFromString(LibrarySnapshot.serializer(), text) }.getOrNull()
+
+    /** Only books whose audio is fully in Drive can be restored. */
+    fun restorable(snapshot: LibrarySnapshot): List<SnapshotBook> =
+        snapshot.books.filter { b -> b.files.isNotEmpty() && b.files.all { it.driveFileId != null && it.md5 != null } }
+}

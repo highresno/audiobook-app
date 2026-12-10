@@ -22,7 +22,11 @@ sealed interface ImportState {
 }
 
 /** Runs one import at a time and keeps its progress across screen changes. */
-class ImportController(private val importer: BookImporter, private val scope: CoroutineScope) {
+class ImportController(
+    private val importer: BookImporter,
+    private val scope: CoroutineScope,
+    private val onImported: (String) -> Unit
+) {
     private val _state = MutableStateFlow<ImportState>(ImportState.Idle)
     val state: StateFlow<ImportState> = _state.asStateFlow()
     private var job: Job? = null
@@ -33,8 +37,13 @@ class ImportController(private val importer: BookImporter, private val scope: Co
         job = scope.launch {
             _state.value = try {
                 when (val r = importer.import(source) { p -> _state.value = ImportState.Copying(p) }) {
-                    is ImportOutcome.Imported -> ImportState.Done(r.bookId, existing = false)
+                    is ImportOutcome.Imported -> {
+                        onImported(r.bookId)
+                        ImportState.Done(r.bookId, existing = false)
+                    }
+
                     is ImportOutcome.AlreadyInLibrary -> ImportState.Done(r.bookId, existing = true)
+
                     ImportOutcome.NoAudio -> ImportState.Failed(ImportState.Reason.NO_AUDIO)
                 }
             } catch (e: CancellationException) {

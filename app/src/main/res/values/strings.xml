@@ -72,7 +72,7 @@
     <string name="add_bookmark">Add bookmark</string>
     <string name="delete_book">Delete book</string>
     <string name="delete_title">Delete “%1$s”?</string>
-    <string name="delete_body">The audio, position and bookmarks are removed from this phone.</string>
+    <string name="delete_body">The audio, position and bookmarks are removed from this phone. The copy in Google Drive stays.</string>
     <string name="edit_book">Edit book</string>
     <string name="change_cover">Change cover</string>
     <string name="change_cover_hint">Pick an image from your phone</string>
@@ -104,4 +104,42 @@
     <string name="sleep_end_of_chapter">End of chapter</string>
     <string name="sleep_hint">Fades out at the end. Shake the phone for 10 more minutes.</string>
     <string name="minutes">%1$d minutes</string>
+
+    <!-- Google Drive -->
+    <string name="google_drive">Google Drive</string>
+    <string name="welcome_title">Welcome</string>
+    <string name="welcome_body">Connect Google Drive first. Every book you import gets a copy in your Lydbøker folder, so you can remove it from your phone without losing it.</string>
+    <string name="connect_drive">Connect Google Drive</string>
+    <string name="connecting">Connecting…</string>
+    <string name="not_now">Not now</string>
+    <string name="reconnect">Reconnect</string>
+    <string name="connect_failed">Couldn’t connect to Google Drive. Check your internet connection and try again.</string>
+    <string name="drive_scope_hint">The app can only see files it creates.</string>
+    <string name="drive_not_connected">Books stay on this phone only until you connect.</string>
+    <string name="drive_needs_reconnect">Google Drive access has expired. Reconnect to keep backing up.</string>
+    <string name="drive_connected">Connected to the Lydbøker folder</string>
+    <string name="last_backup">Library backed up %1$s</string>
+    <string name="no_backup_yet">Library not backed up yet</string>
+    <string name="back_up_now">Back up now</string>
+    <string name="restored_books">Restored %1$d books from Google Drive.</string>
+    <string name="wifi_only">Upload on Wi-Fi only</string>
+    <string name="wifi_only_hint">Also applies to downloads from Drive</string>
+    <string name="storage_both">On this phone and in Google Drive</string>
+    <string name="storage_drive_only">In Google Drive only</string>
+    <string name="storage_phone_only">On this phone only</string>
+    <string name="uploading_pct">Uploading to Drive %1$d%%</string>
+    <string name="waiting_to_upload">Waiting to upload</string>
+    <string name="downloading_pct">Downloading %1$d%%</string>
+    <string name="waiting_to_download">Waiting to download</string>
+    <string name="download_size">Download · %1$s</string>
+    <string name="free_up_size">Free up %1$s</string>
+    <string name="free_up_title">Free up space</string>
+    <string name="free_up_body">Removes %1$s of audio from this phone. Your position, bookmarks and the copy in Google Drive stay, and you can download it again any time.</string>
+    <string name="free_up_confirm">Remove from phone</string>
+    <string name="free_up_not_backed_up">This book isn’t fully in Google Drive yet, so it stays on the phone.</string>
+    <string name="free_up_changed">The copy in Google Drive doesn’t match this phone’s copy, so nothing was removed. It’s being uploaded again.</string>
+    <string name="free_up_offline">Couldn’t check Google Drive. Connect to the internet and try again.</string>
+    <string name="uploading_book">Uploading “%1$s”</string>
+    <string name="downloading_book">Downloading “%1$s”</string>
+    <string name="channel_drive">Google Drive transfers</string>
 </resources>

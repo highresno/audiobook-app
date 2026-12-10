@@ -24,6 +24,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -39,6 +40,8 @@ import androidx.compose.ui.unit.dp
 import no.highres.audiobook.R
 import no.highres.audiobook.data.Book
 import no.highres.audiobook.data.BookStatus
+import no.highres.audiobook.data.StorageState
+import no.highres.audiobook.drive.TransferState
 import no.highres.audiobook.player.NowPlaying
 import no.highres.audiobook.ui.LocalContainer
 import no.highres.audiobook.ui.components.CoverImage
@@ -49,6 +52,8 @@ import no.highres.audiobook.ui.components.PlayButton
 import no.highres.audiobook.ui.components.PrimaryButton
 import no.highres.audiobook.ui.components.ProgressLine
 import no.highres.audiobook.ui.components.Sheet
+import no.highres.audiobook.ui.drive.WelcomeScreen
+import no.highres.audiobook.ui.drive.rememberDriveConnector
 import no.highres.audiobook.ui.format.hoursMinutes
 import no.highres.audiobook.ui.theme.Radius
 import no.highres.audiobook.ui.theme.Space
@@ -72,14 +77,20 @@ fun LibraryScreen(onImport: () -> Unit, onOpenBook: (String) -> Unit, onPlay: (S
     var showFilter by rememberSaveable { mutableStateOf(false) }
     var author by rememberSaveable { mutableStateOf<String?>(null) }
 
+    val drive by container.settings.drive.collectAsState(initial = null)
     val all = books ?: return
+    val driveState = drive ?: return
+    if (all.isEmpty() && !driveState.connected && !driveState.skipped) {
+        WelcomeScreen()
+        return
+    }
     if (all.isEmpty()) {
         EmptyLibrary(onImport)
         return
     }
     val continueBook = (now?.book?.takeIf { it.status != BookStatus.FINISHED })
         ?.let { playing -> all.firstOrNull { it.id == playing.id } }
-        ?: all.firstOrNull { it.status == BookStatus.IN_PROGRESS }
+        ?: all.firstOrNull { it.status == BookStatus.IN_PROGRESS && it.storage.hasAudio() }
 
     val shown: List<Book> = when (filter) {
         LibraryFilter.ALL -> all.filter { it.status != BookStatus.FINISHED }
@@ -109,6 +120,9 @@ fun LibraryScreen(onImport: () -> Unit, onOpenBook: (String) -> Unit, onPlay: (S
     ) {
         item(span = { GridItemSpan(maxLineSpan) }) {
             Header(onImport)
+        }
+        if (driveState.needsReconnect) {
+            item(span = { GridItemSpan(maxLineSpan) }) { ReconnectNote() }
         }
         if (continueBook != null) {
             item(span = { GridItemSpan(maxLineSpan) }) {
@@ -307,10 +321,25 @@ private fun BookTile(book: Book, active: Boolean, onClick: () -> Unit) {
         verticalArrangement = Arrangement.spacedBy(Space.s1)
     ) {
         Box {
-            CoverImage(book.coverPath, book.title, Modifier.fillMaxWidth())
+            CoverImage(book.coverPath, book.title, Modifier.fillMaxWidth(), dimmed = book.storage == StorageState.FREED)
         }
-        if (book.status == BookStatus.IN_PROGRESS) {
-            ProgressLine(book.progress, active = active, modifier = Modifier.padding(top = Space.s1))
+        val container = LocalContainer.current
+        val transfer by remember(book.id, book.storage) {
+            if (book.storage == StorageState.DOWNLOADING) {
+                container.drive.downloadState(book.id)
+            } else {
+                container.drive.transferState(book.id)
+            }
+        }.collectAsState(initial = TransferState.None)
+        when {
+            transfer is TransferState.Running && book.storage != StorageState.BACKED_UP -> ProgressLine(
+                (transfer as TransferState.Running).fraction,
+                active = true,
+                modifier = Modifier.padding(top = Space.s1)
+            )
+
+            book.status == BookStatus.IN_PROGRESS ->
+                ProgressLine(book.progress, active = active, modifier = Modifier.padding(top = Space.s1))
         }
         Text(
             buildString {
@@ -344,6 +373,33 @@ private fun BookTile(book: Book, active: Boolean, onClick: () -> Unit) {
         )
     }
 }
+
+@Composable
+private fun ReconnectNote() {
+    val c = Theme.colors
+    val connector = rememberDriveConnector()
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(Radius.md))
+            .background(c.surface)
+            .clickable(role = Role.Button, onClick = connector.connect)
+            .padding(Space.s3),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(Space.s3)
+    ) {
+        Icon(painterResource(R.drawable.ic_cloud_off), null, tint = c.warning, modifier = Modifier.size(20.dp))
+        Text(
+            stringResource(R.string.drive_needs_reconnect),
+            style = Theme.type.small,
+            color = c.text,
+            modifier = Modifier.weight(1f)
+        )
+        Text(stringResource(R.string.reconnect), style = Theme.type.bodyStrong, color = c.accent)
+    }
+}
+
+private fun StorageState.hasAudio() = this != StorageState.FREED && this != StorageState.DOWNLOADING
 
 @Composable
 private fun EmptyLibrary(onImport: () -> Unit) {

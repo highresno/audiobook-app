@@ -33,6 +33,7 @@ import no.highres.audiobook.data.Book
 import no.highres.audiobook.data.BookDao
 import no.highres.audiobook.data.BookStatus
 import no.highres.audiobook.data.Chapter
+import no.highres.audiobook.data.StorageState
 
 /** What the UI shows about the loaded book. Positions are in the whole book. */
 data class NowPlaying(
@@ -276,6 +277,8 @@ class PlaybackEngine(
 
     private suspend fun prepare(bookId: String): Prepared? {
         val b = books.get(bookId) ?: return null
+        // A freed or downloading book has no audio on the phone yet.
+        if (b.storage == StorageState.FREED || b.storage == StorageState.DOWNLOADING) return null
         val files = books.files(bookId)
         if (files.isEmpty()) return null
         val timeline = BookTimeline(files.map { it.durationMs })

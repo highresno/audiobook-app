@@ -20,6 +20,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -35,7 +36,11 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import no.highres.audiobook.R
 import no.highres.audiobook.data.BookStatus
+import no.highres.audiobook.data.StorageState
+import no.highres.audiobook.drive.FreeUpResult
+import no.highres.audiobook.drive.TransferState
 import no.highres.audiobook.player.chapterAt
+import no.highres.audiobook.settings.DriveSettings
 import no.highres.audiobook.ui.LocalContainer
 import no.highres.audiobook.ui.components.CoverImage
 import no.highres.audiobook.ui.components.IconAction
@@ -43,6 +48,7 @@ import no.highres.audiobook.ui.components.ListRow
 import no.highres.audiobook.ui.components.PrimaryButton
 import no.highres.audiobook.ui.components.Sheet
 import no.highres.audiobook.ui.format.clock
+import no.highres.audiobook.ui.format.fileSize
 import no.highres.audiobook.ui.format.hoursMinutes
 import no.highres.audiobook.ui.library.formatIndex
 import no.highres.audiobook.ui.player.ChaptersSheet
@@ -63,6 +69,18 @@ fun BookScreen(bookId: String, onBack: () -> Unit, onPlay: (String) -> Unit, onD
     var showMore by rememberSaveable { mutableStateOf(false) }
     var showChapters by rememberSaveable { mutableStateOf(false) }
     var confirmDelete by rememberSaveable { mutableStateOf(false) }
+    var confirmFreeUp by rememberSaveable { mutableStateOf(false) }
+    var freeUpMessage by rememberSaveable { mutableStateOf<Int?>(null) }
+    val drive by container.settings.drive.collectAsState(initial = DriveSettings())
+    val upload by remember(bookId) {
+        container.drive.transferState(bookId)
+    }.collectAsState(initial = TransferState.None)
+    val download by remember(bookId) {
+        container.drive.downloadState(bookId)
+    }.collectAsState(initial = TransferState.None)
+    val sizeBytes by produceState(0L, bookId, book?.storage) {
+        value = dao.files(bookId).sumOf { it.sizeBytes }
+    }
 
     val b = book ?: return
     val c = Theme.colors
@@ -94,7 +112,13 @@ fun BookScreen(bookId: String, onBack: () -> Unit, onPlay: (String) -> Unit, onD
                 Modifier.fillMaxWidth().padding(horizontal = Space.s6),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                CoverImage(b.coverPath, b.title, Modifier.size(200.dp), corner = Radius.lg)
+                CoverImage(
+                    b.coverPath,
+                    b.title,
+                    Modifier.size(200.dp),
+                    corner = Radius.lg,
+                    dimmed = b.storage == StorageState.FREED
+                )
                 Text(
                     b.title,
                     style = Theme.type.titleMd,
@@ -114,15 +138,35 @@ fun BookScreen(bookId: String, onBack: () -> Unit, onPlay: (String) -> Unit, onD
                     color = c.textMuted,
                     modifier = Modifier.padding(top = Space.s1)
                 )
+                val freed = b.storage == StorageState.FREED
+                val downloading = b.storage == StorageState.DOWNLOADING
                 PrimaryButton(
                     text = when {
+                        downloading -> when (val t = download) {
+                            is TransferState.Running -> stringResource(
+                                R.string.downloading_pct,
+                                (t.fraction * 100).toInt()
+                            )
+
+                            else -> stringResource(R.string.waiting_to_download)
+                        }
+
+                        freed -> stringResource(R.string.download_size, fileSize(sizeBytes))
+
                         b.status == BookStatus.FINISHED -> stringResource(R.string.listen_again)
+
                         started -> stringResource(R.string.resume_left, hoursMinutes(b.durationMs - position))
+
                         else -> stringResource(R.string.play)
                     },
-                    icon = R.drawable.ic_player_play_filled,
+                    icon = if (freed || downloading) R.drawable.ic_download else R.drawable.ic_player_play_filled,
+                    enabled = !downloading,
                     onClick = {
-                        if (b.status == BookStatus.FINISHED) playAt(0) else onPlay(b.id)
+                        when {
+                            freed -> scope.launch { container.drive.enqueueDownload(b.id) }
+                            b.status == BookStatus.FINISHED -> playAt(0)
+                            else -> onPlay(b.id)
+                        }
                     },
                     modifier = Modifier.fillMaxWidth().padding(top = Space.s5)
                 )
@@ -131,6 +175,12 @@ fun BookScreen(bookId: String, onBack: () -> Unit, onPlay: (String) -> Unit, onD
                     horizontalArrangement = Arrangement.SpaceEvenly
                 ) {
                     RoundAction(R.drawable.ic_pencil, stringResource(R.string.edit)) { showEdit = true }
+                    if (b.storage == StorageState.BACKED_UP) {
+                        RoundAction(
+                            R.drawable.ic_device_mobile,
+                            stringResource(R.string.free_up_size, fileSize(sizeBytes))
+                        ) { confirmFreeUp = true }
+                    }
                     RoundAction(
                         R.drawable.ic_circle_check,
                         stringResource(
@@ -140,6 +190,18 @@ fun BookScreen(bookId: String, onBack: () -> Unit, onPlay: (String) -> Unit, onD
                         scope.launch { container.editor.setFinished(b.id, b.status != BookStatus.FINISHED) }
                     }
                 }
+            }
+        }
+        item {
+            StorageLine(b.storage, upload, download, drive.connected)
+            freeUpMessage?.let {
+                Text(
+                    stringResource(it),
+                    style = Theme.type.caption,
+                    color = c.danger,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = Space.s6, vertical = Space.s1)
+                )
             }
         }
         if (chapters.isNotEmpty()) {
@@ -201,6 +263,30 @@ fun BookScreen(bookId: String, onBack: () -> Unit, onPlay: (String) -> Unit, onD
             })
         }
     }
+    if (confirmFreeUp) {
+        Sheet(onDismiss = { confirmFreeUp = false }, title = stringResource(R.string.free_up_title)) {
+            Text(
+                stringResource(R.string.free_up_body, fileSize(sizeBytes)),
+                style = Theme.type.body,
+                color = c.textMuted,
+                modifier = Modifier.padding(horizontal = Space.s5, vertical = Space.s2)
+            )
+            ListRow(stringResource(R.string.free_up_confirm), icon = R.drawable.ic_device_mobile, onClick = {
+                confirmFreeUp = false
+                scope.launch {
+                    if (container.engine.state.value?.book?.id == b.id) container.engine.unload()
+                    freeUpMessage = when (container.drive.freeUp(b.id)) {
+                        FreeUpResult.FREED -> null
+                        FreeUpResult.NOT_BACKED_UP -> R.string.free_up_not_backed_up
+                        FreeUpResult.CHANGED_IN_DRIVE -> R.string.free_up_changed
+                        FreeUpResult.NEEDS_RECONNECT -> R.string.drive_needs_reconnect
+                        FreeUpResult.OFFLINE -> R.string.free_up_offline
+                    }
+                }
+            })
+            ListRow(stringResource(R.string.cancel), onClick = { confirmFreeUp = false })
+        }
+    }
     if (confirmDelete) {
         Sheet(onDismiss = { confirmDelete = false }, title = stringResource(R.string.delete_title, b.title)) {
             Text(
@@ -213,12 +299,52 @@ fun BookScreen(bookId: String, onBack: () -> Unit, onPlay: (String) -> Unit, onD
                 confirmDelete = false
                 scope.launch {
                     if (container.engine.state.value?.book?.id == b.id) container.engine.unload()
+                    container.drive.cancelTransfers(b.id)
                     container.editor.delete(b.id)
                     onDeleted()
                 }
             })
             ListRow(stringResource(R.string.cancel), onClick = { confirmDelete = false })
         }
+    }
+}
+
+@Composable
+private fun StorageLine(
+    storage: StorageState,
+    upload: TransferState,
+    download: TransferState,
+    driveConnected: Boolean
+) {
+    val c = Theme.colors
+    val (icon, text) = when (storage) {
+        StorageState.BACKED_UP -> R.drawable.ic_cloud_check to stringResource(R.string.storage_both)
+
+        StorageState.FREED -> R.drawable.ic_brand_google_drive to stringResource(R.string.storage_drive_only)
+
+        StorageState.DOWNLOADING -> R.drawable.ic_cloud_download to when (download) {
+            is TransferState.Running -> stringResource(R.string.downloading_pct, (download.fraction * 100).toInt())
+            else -> stringResource(R.string.waiting_to_download)
+        }
+
+        StorageState.UPLOADING, StorageState.LOCAL -> when {
+            !driveConnected -> R.drawable.ic_device_mobile to stringResource(R.string.storage_phone_only)
+
+            upload is TransferState.Running ->
+                R.drawable.ic_cloud_upload to stringResource(R.string.uploading_pct, (upload.fraction * 100).toInt())
+
+            upload is TransferState.Waiting -> R.drawable.ic_cloud_upload to stringResource(R.string.waiting_to_upload)
+
+            else -> R.drawable.ic_device_mobile to stringResource(R.string.storage_phone_only)
+        }
+    }
+    Row(
+        Modifier.fillMaxWidth().padding(top = Space.s5),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(painterResource(icon), null, tint = c.textMuted, modifier = Modifier.size(16.dp))
+        Text(text, style = Theme.type.caption, color = c.textMuted, modifier = Modifier.padding(start = Space.s2))
     }
 }
 

@@ -1,0 +1,52 @@
+package no.highres.audiobook.drive
+
+import java.io.File
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class DrivePureTest {
+    @Test
+    fun contentRange() {
+        assertEquals("bytes 0-99/1000", ContentRange.chunk(0, 100, 1000))
+        assertEquals("bytes */1000", ContentRange.status(1000))
+        assertEquals(1235L, ContentRange.nextOffset("bytes=0-1234"))
+        assertEquals(0L, ContentRange.nextOffset(null))
+    }
+
+    @Test
+    fun md5MatchesKnownValue() {
+        val f = File.createTempFile("md5", ".txt").apply { writeText("hello") }
+        assertEquals("5d41402abc4b2a76b9719d911017c592", Md5.of(f))
+        assertTrue(Md5.matches("5D41402ABC4B2A76B9719D911017C592", "5d41402abc4b2a76b9719d911017c592"))
+        assertFalse(Md5.matches(null, "x"))
+        f.delete()
+    }
+
+    @Test
+    fun snapshotRoundTripAndRestorable() {
+        val good = SnapshotBook(
+            id = "a",
+            title = "Book",
+            author = "Author",
+            durationMs = 1000,
+            positionMs = 10,
+            speed = 1.2f,
+            skipSilence = true,
+            voiceBoost = false,
+            status = "IN_PROGRESS",
+            addedAt = 1,
+            files = listOf(SnapshotFile(0, "a.m4b", 10, 1000, "abc", "drive1")),
+            chapters = listOf(SnapshotChapter(0, "One", 0, 1000, 0)),
+            bookmarks = listOf(SnapshotBookmark(5, "note", 2))
+        )
+        val notUploaded = good.copy(id = "b", files = listOf(SnapshotFile(0, "b.mp3", 10, 1000)))
+        val snap = LibrarySnapshot(savedAt = 3, books = listOf(good, notUploaded))
+        val back = LibrarySnapshotJson.decode(LibrarySnapshotJson.encode(snap))
+        assertEquals(snap, back)
+        assertEquals(listOf(good), LibrarySnapshotJson.restorable(back!!))
+        assertNull(LibrarySnapshotJson.decode("not json"))
+    }
+}

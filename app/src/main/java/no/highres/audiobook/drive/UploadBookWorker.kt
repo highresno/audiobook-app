@@ -1,0 +1,101 @@
+package no.highres.audiobook.drive
+
+import android.content.Context
+import androidx.work.CoroutineWorker
+import androidx.work.WorkerParameters
+import androidx.work.workDataOf
+import java.io.File
+import java.io.IOException
+import no.highres.audiobook.AudiobookApp
+import no.highres.audiobook.R
+import no.highres.audiobook.data.StorageState
+
+/**
+ * Uploads one book's audio to its folder in Lydbøker, resuming interrupted uploads, then verifies every file's
+ * MD5 against Drive before marking the book as backed up.
+ */
+class UploadBookWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
+    override suspend fun doWork(): Result {
+        val container = (applicationContext as AudiobookApp).container
+        val books = container.db.books()
+        val sync = container.drive
+        val api = sync.api
+        val bookId = inputData.getString(DriveSync.KEY_BOOK_ID) ?: return Result.failure()
+        val settings = container.settings.driveNow()
+        if (!settings.connected || settings.rootFolderId == null) return Result.success()
+        val book = books.get(bookId) ?: return Result.success()
+        if (book.storage == StorageState.BACKED_UP || book.storage == StorageState.FREED) return Result.success()
+
+        val title = applicationContext.getString(R.string.uploading_book, book.title)
+        runCatching { setForeground(TransferNotification.foregroundInfo(applicationContext, id.hashCode(), title, 0f)) }
+
+        return try {
+            books.setStorage(bookId, StorageState.UPLOADING)
+            val folder = book.driveFolderId
+                ?: api.findOrCreateFolder(DriveSync.folderName(book), settings.rootFolderId).id
+                    .also { books.setDriveFolder(bookId, it) }
+            val files = books.files(bookId)
+            val total = files.sumOf { it.sizeBytes }.coerceAtLeast(1)
+            var done = 0L
+            for (f in files) {
+                if (books.get(bookId) == null) return Result.success()
+                val local = File(f.localPath)
+                val md5 = f.md5 ?: Md5.of(local).also { books.setFileMd5(bookId, f.index, it) }
+                val existing = f.driveFileId?.let { api.getFile(it) }
+                if (existing != null && Md5.matches(md5, existing.md5)) {
+                    done += f.sizeBytes
+                    continue
+                }
+                val mime = mimeFor(local)
+                var uploaded: DriveFile? = null
+                for (attempt in 0..1) {
+                    val session = (if (attempt == 0) f.uploadSessionUri else null)
+                        ?: api.startUpload(f.name, folder, mime, local.length())
+                            .also { books.setUploadSession(bookId, f.index, it) }
+                    uploaded = api.upload(session, local, mime) { sent ->
+                        val fraction = (done + sent).toFloat() / total
+                        setProgressAsync(workDataOf(DriveSync.KEY_PROGRESS to fraction))
+                    }
+                    if (uploaded != null) break
+                    books.setUploadSession(bookId, f.index, null)
+                }
+                val result = uploaded ?: throw IOException("Upload session could not be started")
+                if (!Md5.matches(md5, result.md5)) {
+                    books.setUploadSession(bookId, f.index, null)
+                    throw IOException("Checksum mismatch for ${f.name}")
+                }
+                books.setFileDriveId(bookId, f.index, result.id)
+                done += f.sizeBytes
+                setProgress(workDataOf(DriveSync.KEY_PROGRESS to done.toFloat() / total))
+            }
+            books.setStorage(bookId, StorageState.BACKED_UP)
+            sync.scheduleBackup()
+            Result.success()
+        } catch (_: DriveAuthException) {
+            container.settings.setNeedsReconnect(true)
+            books.setStorage(bookId, StorageState.LOCAL)
+            Result.failure()
+        } catch (_: IOException) {
+            if (runAttemptCount >= MAX_ATTEMPTS) {
+                books.setStorage(bookId, StorageState.LOCAL)
+                Result.failure()
+            } else {
+                Result.retry()
+            }
+        }
+    }
+
+    companion object {
+        private const val MAX_ATTEMPTS = 8
+
+        fun mimeFor(file: File): String = when (file.extension.lowercase()) {
+            "m4b", "m4a", "mp4" -> "audio/mp4"
+            "mp3" -> "audio/mpeg"
+            "ogg", "opus" -> "audio/ogg"
+            "flac" -> "audio/flac"
+            "wav" -> "audio/wav"
+            "aac" -> "audio/aac"
+            else -> "application/octet-stream"
+        }
+    }
+}

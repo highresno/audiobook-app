@@ -5,8 +5,8 @@ import androidx.room.PrimaryKey
 
 enum class BookStatus { NOT_STARTED, IN_PROGRESS, FINISHED }
 
-/** Where the audio lives. Drive states arrive in step 2. */
-enum class StorageState { LOCAL, UPLOADING, BACKED_UP, FREED }
+/** Where the audio lives. LOCAL: phone only. BACKED_UP: phone and Drive (verified). FREED: Drive only. */
+enum class StorageState { LOCAL, UPLOADING, BACKED_UP, FREED, DOWNLOADING }
 
 @Entity(tableName = "books")
 data class Book(
