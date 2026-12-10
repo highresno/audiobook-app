@@ -1,5 +1,7 @@
 package no.highres.audiobook
 
+import androidx.annotation.OptIn
+import androidx.media3.common.util.UnstableApi
 import android.content.ComponentName
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -14,6 +16,7 @@ import no.highres.audiobook.ui.AppShell
 import no.highres.audiobook.ui.LocalContainer
 import no.highres.audiobook.ui.theme.AudiobookTheme
 
+@OptIn(UnstableApi::class)
 class MainActivity : ComponentActivity() {
     private var controller: ListenableFuture<MediaController>? = null
 

@@ -1,5 +1,6 @@
 package no.highres.audiobook.player
 
+import androidx.annotation.OptIn
 import android.content.Context
 import android.media.audiofx.LoudnessEnhancer
 import android.net.Uri
@@ -10,6 +11,7 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
@@ -46,6 +48,7 @@ data class NowPlaying(
  * Owns the one ExoPlayer and everything around it: book-level positions, chapters, saving, smart rewind,
  * speed and effects, and the sleep timer. [PlaybackService] exposes [player] to the system through a session.
  */
+@OptIn(UnstableApi::class)
 class PlaybackEngine(
     private val context: Context,
     private val books: BookDao,

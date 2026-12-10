@@ -1,5 +1,7 @@
 package no.highres.audiobook.player
 
+import androidx.annotation.OptIn
+import androidx.media3.common.util.UnstableApi
 import android.app.PendingIntent
 import android.content.Intent
 import androidx.media3.session.MediaSession
@@ -8,6 +10,7 @@ import no.highres.audiobook.AudiobookApp
 import no.highres.audiobook.MainActivity
 
 /** Puts the engine's player on the lock screen, in the notification and on Bluetooth buttons. */
+@OptIn(UnstableApi::class)
 class PlaybackService : MediaSessionService() {
     private var session: MediaSession? = null
 

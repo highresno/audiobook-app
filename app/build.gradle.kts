@@ -35,6 +35,8 @@ android {
     lint {
         warningsAsErrors = false
         abortOnError = true
+        textReport = true
+        textOutput = file("build/reports/lint-results-debug.txt")
     }
 }
 
