@@ -18,5 +18,6 @@ data class BookFile(
     val sizeBytes: Long,
     val durationMs: Long,
     val md5: String? = null,
-    val driveFileId: String? = null
+    val driveFileId: String? = null,
+    val uploadSessionUri: String? = null
 )

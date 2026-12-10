@@ -27,7 +27,9 @@ data class Book(
     val sourceKey: String = "",
     val addedAt: Long = System.currentTimeMillis(),
     val lastPlayedAt: Long? = null,
-    val pausedAt: Long? = null
+    val pausedAt: Long? = null,
+    val coverDriveId: String? = null,
+    val coverDrivePath: String? = null
 ) {
     val progress: Float get() = if (durationMs > 0) (positionMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
 }
