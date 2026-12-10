@@ -3,34 +3,49 @@ package no.highres.audiobook.ui.book
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import coil3.compose.AsyncImage
 import kotlinx.coroutines.launch
 import no.highres.audiobook.R
 import no.highres.audiobook.data.Book
+import no.highres.audiobook.metadata.MetadataMatch
 import no.highres.audiobook.ui.LocalContainer
 import no.highres.audiobook.ui.components.CoverImage
 import no.highres.audiobook.ui.components.PrimaryButton
@@ -42,7 +57,12 @@ import no.highres.audiobook.ui.theme.Theme
 
 /** Edit title, author, series and cover. Also shown right after an import so the user can confirm. */
 @Composable
-fun EditBookSheet(book: Book, onDismiss: () -> Unit, title: String = stringResource(R.string.edit_book)) {
+fun EditBookSheet(
+    book: Book,
+    onDismiss: () -> Unit,
+    title: String = stringResource(R.string.edit_book),
+    searchOnOpen: Boolean = false
+) {
     val container = LocalContainer.current
     val scope = rememberCoroutineScope()
     var name by rememberSaveable { mutableStateOf(book.title) }
@@ -52,6 +72,17 @@ fun EditBookSheet(book: Book, onDismiss: () -> Unit, title: String = stringResou
     val pickCover = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) scope.launch { container.editor.setCoverFromUri(book.id, uri) }
     }
+    var matches by remember { mutableStateOf<List<MetadataMatch>?>(null) }
+    var searching by remember { mutableStateOf(false) }
+    var applying by remember { mutableStateOf<MetadataMatch?>(null) }
+    fun search() {
+        searching = true
+        scope.launch {
+            matches = container.metadata.search(name, author)
+            searching = false
+        }
+    }
+    LaunchedEffect(Unit) { if (searchOnOpen) search() }
     val c = Theme.colors
     val fieldColors = OutlinedTextFieldDefaults.colors(
         focusedBorderColor = c.accent,
@@ -84,6 +115,24 @@ fun EditBookSheet(book: Book, onDismiss: () -> Unit, title: String = stringResou
                     Text(stringResource(R.string.change_cover_hint), style = Theme.type.caption, color = c.textMuted)
                 }
             }
+            OnlineMatches(
+                matches = matches,
+                searching = searching,
+                applying = applying,
+                onSearch = ::search,
+                onPick = { m ->
+                    name = m.title
+                    if (m.author.isNotBlank()) author = m.author
+                    val url = m.coverUrl
+                    if (url != null) {
+                        applying = m
+                        scope.launch {
+                            container.metadata.download(url)?.let { container.editor.setCoverFromBytes(book.id, it) }
+                            applying = null
+                        }
+                    }
+                }
+            )
             OutlinedTextField(
                 name,
                 { name = it },
@@ -129,6 +178,84 @@ fun EditBookSheet(book: Book, onDismiss: () -> Unit, title: String = stringResou
                 },
                 modifier = Modifier.fillMaxWidth().padding(top = Space.s2)
             )
+        }
+    }
+}
+
+@Composable
+private fun OnlineMatches(
+    matches: List<MetadataMatch>?,
+    searching: Boolean,
+    applying: MetadataMatch?,
+    onSearch: () -> Unit,
+    onPick: (MetadataMatch) -> Unit
+) {
+    val c = Theme.colors
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            stringResource(R.string.find_online),
+            style = Theme.type.bodyStrong,
+            color = c.text,
+            modifier = Modifier.weight(1f)
+        )
+        Text(
+            stringResource(if (searching) R.string.searching else R.string.search),
+            style = Theme.type.bodyStrong,
+            color = if (searching) c.textMuted else c.accent,
+            modifier = Modifier
+                .clip(RoundedCornerShape(Radius.sm))
+                .clickable(enabled = !searching, role = Role.Button, onClick = onSearch)
+                .padding(Space.s2)
+        )
+    }
+    when {
+        matches == null -> Text(
+            stringResource(R.string.find_online_hint),
+            style = Theme.type.caption,
+            color = c.textMuted
+        )
+
+        matches.isEmpty() && !searching -> Text(
+            stringResource(R.string.no_matches),
+            style = Theme.type.caption,
+            color = c.textMuted
+        )
+
+        else -> LazyRow(horizontalArrangement = Arrangement.spacedBy(Space.s3)) {
+            items(matches) { m ->
+                Column(
+                    Modifier
+                        .width(112.dp)
+                        .clip(RoundedCornerShape(Radius.md))
+                        .clickable(role = Role.Button) { onPick(m) },
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    Box(Modifier.size(112.dp).clip(RoundedCornerShape(Radius.md)).background(c.surface)) {
+                        if (m.coverUrl != null) {
+                            AsyncImage(
+                                model = m.coverUrl,
+                                contentDescription = null,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize().alpha(if (applying == m) 0.4f else 1f)
+                            )
+                        }
+                    }
+                    Text(
+                        m.title,
+                        style = Theme.type.caption,
+                        color = c.text,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        listOfNotNull(m.author.ifBlank { null }, m.source.label).joinToString(" · "),
+                        style = Theme.type.caption,
+                        color = c.textMuted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
         }
     }
 }

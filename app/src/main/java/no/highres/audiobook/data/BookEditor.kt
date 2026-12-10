@@ -32,6 +32,15 @@ class BookEditor(private val context: Context, private val books: BookDao) {
         books.update(b.copy(coverPath = target.absolutePath))
     }
 
+    /** Saves downloaded image bytes as the cover. */
+    suspend fun setCoverFromBytes(id: String, bytes: ByteArray) = withContext(Dispatchers.IO) {
+        val b = books.get(id) ?: return@withContext
+        val dir = BookImporter.bookDir(context, id).apply { mkdirs() }
+        val target = File(dir, "cover-${System.currentTimeMillis()}.jpg").apply { writeBytes(bytes) }
+        b.coverPath?.let { old -> if (old.startsWith(dir.absolutePath)) File(old).delete() }
+        books.update(b.copy(coverPath = target.absolutePath))
+    }
+
     suspend fun setFinished(id: String, finished: Boolean) {
         val b = books.get(id) ?: return
         books.update(

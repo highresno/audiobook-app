@@ -234,7 +234,7 @@ fun AppShell() {
             EditBookSheet(it, onDismiss = {
                 confirmBook = null
                 openBook = id
-            }, title = stringResource(R.string.confirm_details))
+            }, title = stringResource(R.string.confirm_details), searchOnOpen = true)
         }
     }
 }

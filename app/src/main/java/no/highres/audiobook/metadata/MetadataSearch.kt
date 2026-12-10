@@ -1,0 +1,74 @@
+package no.highres.audiobook.metadata
+
+import java.net.URLEncoder
+import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.withContext
+import okhttp3.OkHttpClient
+import okhttp3.Request
+
+/**
+ * Looks a book up in Google Books, Apple Books (iTunes Search) and Open Library, in that order of trust.
+ * Each source fails quietly; the caller always gets a list, possibly empty.
+ */
+class MetadataSearch(private val http: OkHttpClient = defaultClient()) {
+    suspend fun search(title: String, author: String): List<MetadataMatch> = coroutineScope {
+        val q = listOf(title, author).filter { it.isNotBlank() }.joinToString(" ")
+        if (q.isBlank()) return@coroutineScope emptyList()
+        val sources = listOf(
+            async { fetch(googleUrl(title, author))?.let(MetadataParsers::googleBooks).orEmpty().take(MAX_PER_SOURCE) },
+            async { fetch(itunesUrl(q))?.let(MetadataParsers::itunes).orEmpty().take(MAX_PER_SOURCE) },
+            async {
+                fetch(openLibraryUrl(title, author))?.let(MetadataParsers::openLibrary).orEmpty().take(MAX_PER_SOURCE)
+            }
+        ).awaitAll()
+        sources.flatten().distinctBy { "${it.title.lowercase()}|${it.author.lowercase()}|${it.coverUrl}" }
+    }
+
+    /** Downloads image bytes, or null. */
+    suspend fun download(url: String): ByteArray? = withContext(Dispatchers.IO) {
+        runCatching {
+            http.newCall(Request.Builder().url(url).build()).execute().use { r ->
+                if (r.isSuccessful) r.body.bytes() else null
+            }
+        }.getOrNull()
+    }
+
+    private suspend fun fetch(url: String): String? = withContext(Dispatchers.IO) {
+        runCatching {
+            http.newCall(Request.Builder().url(url).build()).execute().use { r ->
+                if (r.isSuccessful) r.body.string() else null
+            }
+        }.getOrNull()
+    }
+
+    private fun enc(s: String) = URLEncoder.encode(s, "UTF-8")
+
+    private fun googleUrl(title: String, author: String): String {
+        val q = buildString {
+            append("intitle:").append(title)
+            if (author.isNotBlank()) append(" inauthor:").append(author)
+        }
+        return "https://www.googleapis.com/books/v1/volumes?maxResults=5&q=${enc(q)}"
+    }
+
+    private fun itunesUrl(q: String) =
+        "https://itunes.apple.com/search?media=audiobook&entity=audiobook&limit=5&term=${enc(q)}"
+
+    private fun openLibraryUrl(title: String, author: String): String {
+        val a = if (author.isNotBlank()) "&author=${enc(author)}" else ""
+        return "https://openlibrary.org/search.json?limit=5&fields=title,author_name,cover_i,first_publish_year" +
+            "&title=${enc(title)}$a"
+    }
+
+    companion object {
+        private const val MAX_PER_SOURCE = 4
+
+        fun defaultClient(): OkHttpClient = OkHttpClient.Builder()
+            .callTimeout(5, TimeUnit.SECONDS)
+            .build()
+    }
+}

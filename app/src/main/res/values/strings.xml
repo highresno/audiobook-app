@@ -75,6 +75,11 @@
     <string name="edit_book">Edit book</string>
     <string name="change_cover">Change cover</string>
     <string name="change_cover_hint">Pick an image from your phone</string>
+    <string name="find_online">Find details online</string>
+    <string name="find_online_hint">Search Google Books, Apple Books and Open Library for the title, author and cover.</string>
+    <string name="search">Search</string>
+    <string name="searching">Searching…</string>
+    <string name="no_matches">No matches. Check the title and author, then search again.</string>
     <string name="field_title">Title</string>
     <string name="field_author">Author</string>
     <string name="field_series">Series</string>
