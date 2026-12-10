@@ -6,6 +6,9 @@ import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import java.io.File
 import java.io.IOException
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import no.highres.audiobook.AudiobookApp
 import no.highres.audiobook.R
 import no.highres.audiobook.data.StorageState
@@ -15,7 +18,9 @@ import no.highres.audiobook.data.StorageState
  * MD5 against Drive before marking the book as backed up.
  */
 class UploadBookWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
-    override suspend fun doWork(): Result {
+    override suspend fun doWork(): Result = withContext(Dispatchers.IO) { work() }
+
+    private suspend fun work(): Result {
         val container = (applicationContext as AudiobookApp).container
         val books = container.db.books()
         val sync = container.drive
@@ -31,8 +36,11 @@ class UploadBookWorker(context: Context, params: WorkerParameters) : CoroutineWo
 
         return try {
             books.setStorage(bookId, StorageState.UPLOADING)
-            val folder = book.driveFolderId
-                ?: api.findOrCreateFolder(DriveSync.folderName(book), settings.rootFolderId).id
+            // The user may have deleted or trashed the folders in Drive: make them again.
+            val root = api.getFile(settings.rootFolderId)?.id
+                ?: api.findOrCreateFolder(DriveSync.ROOT_FOLDER, null).id.also { container.settings.setConnected(it) }
+            val folder = book.driveFolderId?.let { api.getFile(it)?.id }
+                ?: api.findOrCreateFolder(DriveSync.folderName(book), root).id
                     .also { books.setDriveFolder(bookId, it) }
             val files = books.files(bookId)
             val total = files.sumOf { it.sizeBytes }.coerceAtLeast(1)
@@ -75,6 +83,8 @@ class UploadBookWorker(context: Context, params: WorkerParameters) : CoroutineWo
             container.settings.setNeedsReconnect(true)
             books.setStorage(bookId, StorageState.LOCAL)
             Result.failure()
+        } catch (e: CancellationException) {
+            throw e
         } catch (_: IOException) {
             if (runAttemptCount >= MAX_ATTEMPTS) {
                 books.setStorage(bookId, StorageState.LOCAL)
@@ -82,6 +92,10 @@ class UploadBookWorker(context: Context, params: WorkerParameters) : CoroutineWo
             } else {
                 Result.retry()
             }
+        } catch (_: Exception) {
+            // Unexpected answer from Drive. Leave the book on the phone; it is queued again on next start.
+            books.setStorage(bookId, StorageState.LOCAL)
+            Result.failure()
         }
     }
 

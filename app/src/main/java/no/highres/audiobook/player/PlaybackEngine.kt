@@ -253,6 +253,8 @@ class PlaybackEngine(
 
     /** Stops and forgets the current book, for example before it is deleted. */
     fun unload() {
+        if (player.isPlaying) player.pause()
+        saveNow()
         player.stop()
         player.clearMediaItems()
         ticker?.cancel()

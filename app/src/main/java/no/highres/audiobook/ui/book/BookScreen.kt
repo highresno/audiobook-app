@@ -163,8 +163,13 @@ fun BookScreen(bookId: String, onBack: () -> Unit, onPlay: (String) -> Unit, onD
                     enabled = !downloading,
                     onClick = {
                         when {
+                            freed && (!drive.connected || drive.needsReconnect) ->
+                                freeUpMessage = R.string.drive_needs_reconnect
+
                             freed -> scope.launch { container.drive.enqueueDownload(b.id) }
+
                             b.status == BookStatus.FINISHED -> playAt(0)
+
                             else -> onPlay(b.id)
                         }
                     },
@@ -274,8 +279,10 @@ fun BookScreen(bookId: String, onBack: () -> Unit, onPlay: (String) -> Unit, onD
             ListRow(stringResource(R.string.free_up_confirm), icon = R.drawable.ic_device_mobile, onClick = {
                 confirmFreeUp = false
                 scope.launch {
-                    if (container.engine.state.value?.book?.id == b.id) container.engine.unload()
-                    freeUpMessage = when (container.drive.freeUp(b.id)) {
+                    val result = container.drive.freeUp(b.id) {
+                        if (container.engine.state.value?.book?.id == b.id) container.engine.unload()
+                    }
+                    freeUpMessage = when (result) {
                         FreeUpResult.FREED -> null
                         FreeUpResult.NOT_BACKED_UP -> R.string.free_up_not_backed_up
                         FreeUpResult.CHANGED_IN_DRIVE -> R.string.free_up_changed

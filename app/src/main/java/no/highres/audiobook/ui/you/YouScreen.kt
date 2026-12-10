@@ -17,10 +17,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import kotlinx.coroutines.launch
 import no.highres.audiobook.R
+import no.highres.audiobook.drive.ConnectState
 import no.highres.audiobook.settings.DriveSettings
 import no.highres.audiobook.ui.LocalContainer
 import no.highres.audiobook.ui.components.ListRow
-import no.highres.audiobook.ui.drive.ConnectState
 import no.highres.audiobook.ui.drive.rememberDriveConnector
 import no.highres.audiobook.ui.theme.Space
 import no.highres.audiobook.ui.theme.Theme

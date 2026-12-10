@@ -26,7 +26,7 @@ class AppContainer(val context: Context) {
     val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     val db: AppDatabase by lazy { AppDatabase.create(context) }
     val settings: AppSettings by lazy { AppSettings(context) }
-    val drive: DriveSync by lazy { DriveSync(context, db, settings, DriveAuth(context)) }
+    val drive: DriveSync by lazy { DriveSync(context, db, settings, DriveAuth(context), appScope) }
     val importer: BookImporter by lazy { BookImporter(context, db.books()) }
     val editor: BookEditor by lazy { BookEditor(context, db.books()) }
     val metadata: MetadataSearch by lazy { MetadataSearch() }

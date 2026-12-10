@@ -6,13 +6,18 @@ import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import java.io.File
 import java.io.IOException
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import no.highres.audiobook.AudiobookApp
 import no.highres.audiobook.R
 import no.highres.audiobook.data.StorageState
 
 /** Brings a freed book back from Drive, resuming partial files and checking each file's MD5. */
 class DownloadBookWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
-    override suspend fun doWork(): Result {
+    override suspend fun doWork(): Result = withContext(Dispatchers.IO) { work() }
+
+    private suspend fun work(): Result {
         val container = (applicationContext as AudiobookApp).container
         val books = container.db.books()
         val api = container.drive.api
@@ -29,9 +34,12 @@ class DownloadBookWorker(context: Context, params: WorkerParameters) : Coroutine
             var done = 0L
             for (f in files) {
                 val target = File(f.localPath).apply { parentFile?.mkdirs() }
-                if (target.length() == f.sizeBytes && Md5.matches(f.md5, Md5.of(target))) {
-                    done += f.sizeBytes
-                    continue
+                if (target.length() == f.sizeBytes) {
+                    if (Md5.matches(f.md5, Md5.of(target))) {
+                        done += f.sizeBytes
+                        continue
+                    }
+                    target.delete()
                 }
                 if (target.length() > f.sizeBytes) target.delete()
                 val driveId = f.driveFileId ?: throw IOException("No Drive copy of ${f.name}")
@@ -50,6 +58,8 @@ class DownloadBookWorker(context: Context, params: WorkerParameters) : Coroutine
             container.settings.setNeedsReconnect(true)
             books.setStorage(bookId, StorageState.FREED)
             Result.failure()
+        } catch (e: CancellationException) {
+            throw e
         } catch (_: IOException) {
             if (runAttemptCount >= MAX_ATTEMPTS) {
                 books.setStorage(bookId, StorageState.FREED)
@@ -57,6 +67,9 @@ class DownloadBookWorker(context: Context, params: WorkerParameters) : Coroutine
             } else {
                 Result.retry()
             }
+        } catch (_: Exception) {
+            books.setStorage(bookId, StorageState.FREED)
+            Result.failure()
         }
     }
 

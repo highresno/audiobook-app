@@ -5,11 +5,16 @@ import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import java.io.File
 import java.io.IOException
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import no.highres.audiobook.AudiobookApp
 
 /** Writes library.json and any changed covers to Drive. */
 class LibraryBackupWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
-    override suspend fun doWork(): Result {
+    override suspend fun doWork(): Result = withContext(Dispatchers.IO) { work() }
+
+    private suspend fun work(): Result {
         val container = (applicationContext as AudiobookApp).container
         val settings = container.settings.driveNow()
         val root = settings.rootFolderId
@@ -31,15 +36,20 @@ class LibraryBackupWorker(context: Context, params: WorkerParameters) : Coroutin
                 books.setCoverDrive(b.id, uploaded.id, cover)
             }
             val text = LibrarySnapshotJson.encode(container.drive.snapshot())
-            val existing = api.findFile(DriveSync.LIBRARY_FILE, root)
-            api.putSmallFile(existing?.id, DriveSync.LIBRARY_FILE, root, "application/json", text.toByteArray())
+            val rootId = api.getFile(root)?.id ?: return Result.success()
+            val existing = api.findFile(DriveSync.LIBRARY_FILE, rootId)
+            api.putSmallFile(existing?.id, DriveSync.LIBRARY_FILE, rootId, "application/json", text.toByteArray())
             container.settings.setLastBackupAt(System.currentTimeMillis())
             Result.success()
         } catch (_: DriveAuthException) {
             container.settings.setNeedsReconnect(true)
             Result.failure()
+        } catch (e: CancellationException) {
+            throw e
         } catch (_: IOException) {
             Result.retry()
+        } catch (_: Exception) {
+            Result.failure()
         }
     }
 }

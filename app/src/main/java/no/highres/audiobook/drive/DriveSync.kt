@@ -13,9 +13,16 @@ import androidx.work.WorkManager
 import androidx.work.workDataOf
 import java.io.File
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import no.highres.audiobook.data.AppDatabase
 import no.highres.audiobook.data.Book
@@ -34,6 +41,17 @@ sealed interface TransferState {
     data object Waiting : TransferState
 
     data class Running(val fraction: Float) : TransferState
+}
+
+/** State of a "Connect Google Drive" attempt, shared by every screen that offers it. */
+sealed interface ConnectState {
+    data object Idle : ConnectState
+
+    data object Working : ConnectState
+
+    data class Done(val restored: Int) : ConnectState
+
+    data class Failed(val message: String) : ConnectState
 }
 
 enum class FreeUpResult { FREED, NOT_BACKED_UP, CHANGED_IN_DRIVE, NEEDS_RECONNECT, OFFLINE }
@@ -137,7 +155,7 @@ class DriveSync(
     /**
      * Deletes the book's audio from the phone, but only after Drive confirms every file with a matching MD5.
      */
-    suspend fun freeUp(bookId: String): FreeUpResult = withContext(Dispatchers.IO) {
+    suspend fun freeUp(bookId: String, beforeDelete: suspend () -> Unit): FreeUpResult = withContext(Dispatchers.IO) {
         val book = db.books().get(bookId) ?: return@withContext FreeUpResult.NOT_BACKED_UP
         val files = db.books().files(bookId)
         if (book.storage != StorageState.BACKED_UP || files.isEmpty()) return@withContext FreeUpResult.NOT_BACKED_UP
@@ -157,8 +175,9 @@ class DriveSync(
         } catch (_: Exception) {
             return@withContext FreeUpResult.OFFLINE
         }
-        files.forEach { File(it.localPath).delete() }
+        withContext(Dispatchers.Main) { beforeDelete() }
         db.books().setStorage(bookId, StorageState.FREED)
+        files.forEach { File(it.localPath).delete() }
         scheduleBackup()
         FreeUpResult.FREED
     }
@@ -200,13 +219,13 @@ class DriveSync(
         )
     }
 
-    /** On a fresh install: brings back every book from library.json as "In Google Drive only". */
-    private suspend fun restoreLibraryIfEmpty(rootId: String): Int {
-        if (db.books().allIds().isNotEmpty()) return 0
+    /** Brings back every book in library.json that this phone does not have, as "In Google Drive only". */
+    private suspend fun restoreMissingBooks(rootId: String): Int {
         val file = api.findFile(LIBRARY_FILE, rootId) ?: return 0
         val snapshot = LibrarySnapshotJson.decode(api.downloadText(file.id)) ?: return 0
+        val known = db.books().allIds().toSet()
         var count = 0
-        for (s in LibrarySnapshotJson.restorable(snapshot)) {
+        for (s in LibrarySnapshotJson.restorable(snapshot).filter { it.id !in known }) {
             val dir = BookImporter.bookDir(context, s.id).apply { mkdirs() }
             val cover = s.coverDriveId?.let { id ->
                 runCatching { File(dir, "cover-restored.jpg").apply { writeBytes(api.downloadBytes(id)) } }

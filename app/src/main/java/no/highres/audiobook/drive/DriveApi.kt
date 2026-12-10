@@ -6,6 +6,8 @@ import java.io.IOException
 import java.io.RandomAccessFile
 import java.net.URLEncoder
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -23,7 +25,7 @@ import okhttp3.Response
 class DriveAuthException : IOException("Google Drive access expired")
 
 /** A file or folder in Drive, with the fields the app uses. */
-data class DriveFile(val id: String, val name: String, val md5: String?, val size: Long?)
+data class DriveFile(val id: String, val name: String, val md5: String?, val size: Long?, val trashed: Boolean = false)
 
 /**
  * Minimal Google Drive REST v3 client. Every call takes a fresh access token from [token].
@@ -57,10 +59,11 @@ class DriveApi(private val token: suspend () -> String, private val http: OkHttp
     suspend fun findFile(name: String, parentId: String): DriveFile? =
         list("trashed=false and name='${escape(name)}' and '$parentId' in parents").firstOrNull()
 
+    /** The file, or null when it is gone or in the trash (a trashed copy is not a backup). */
     suspend fun getFile(id: String): DriveFile? {
         val req = Request.Builder().url("$API/files/$id?fields=$FIELDS").get()
         return try {
-            parseFile(call(req))
+            parseFile(call(req)).takeUnless { it.trashed }
         } catch (e: HttpException) {
             if (e.code == 404) null else throw e
         }
@@ -76,6 +79,7 @@ class DriveApi(private val token: suspend () -> String, private val http: OkHttp
             .post(body.toRequestBody(JSON_MIME))
         val r = execute(req)
         r.use {
+            if (it.code == 401) throw DriveAuthException()
             if (!it.isSuccessful) throw HttpException(it.code, it.body.string())
             return it.header("Location") ?: throw IOException("Drive did not return an upload address")
         }
@@ -89,8 +93,10 @@ class DriveApi(private val token: suspend () -> String, private val http: OkHttp
         val total = file.length()
         var offset = statusOffset(sessionUri, total) ?: return null
         if (offset < 0) return null
+        var stalls = 0
         RandomAccessFile(file, "r").use { raf ->
             while (true) {
+                currentCoroutineContext().ensureActive()
                 if (offset >= total && total > 0) break
                 val len = minOf(CHUNK, total - offset).toInt()
                 val buf = ByteArray(len)
@@ -113,7 +119,10 @@ class DriveApi(private val token: suspend () -> String, private val http: OkHttp
                         200, 201 -> return parseFile(r.body.string())
 
                         308 -> {
-                            offset = ContentRange.nextOffset(r.header("Range"))
+                            val next = ContentRange.nextOffset(r.header("Range"))
+                            stalls = if (next <= offset) stalls + 1 else 0
+                            if (stalls >= MAX_STALLS) throw IOException("Upload is not moving forward")
+                            offset = next
                             onProgress(offset)
                         }
 
@@ -147,6 +156,7 @@ class DriveApi(private val token: suspend () -> String, private val http: OkHttp
                 r.body.byteStream().use { input ->
                     val buf = ByteArray(256 * 1024)
                     while (true) {
+                        currentCoroutineContext().ensureActive()
                         val n = input.read(buf)
                         if (n < 0) break
                         out.write(buf, 0, n)
@@ -252,9 +262,10 @@ class DriveApi(private val token: suspend () -> String, private val http: OkHttp
     companion object {
         private const val API = "https://www.googleapis.com/drive/v3"
         private const val UPLOAD = "https://www.googleapis.com/upload/drive/v3"
-        private const val FIELDS = "id,name,md5Checksum,size"
+        private const val FIELDS = "id,name,md5Checksum,size,trashed"
         private const val FOLDER_MIME = "application/vnd.google-apps.folder"
         private const val CHUNK = 8L * 1024 * 1024
+        private const val MAX_STALLS = 3
         private val JSON_MIME = "application/json; charset=UTF-8".toMediaType()
 
         fun defaultClient(): OkHttpClient = OkHttpClient.Builder()

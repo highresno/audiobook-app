@@ -7,6 +7,7 @@ import com.google.android.gms.auth.api.identity.AuthorizationRequest
 import com.google.android.gms.auth.api.identity.AuthorizationResult
 import com.google.android.gms.auth.api.identity.Identity
 import com.google.android.gms.common.api.Scope
+import java.io.IOException
 import kotlinx.coroutines.tasks.await
 
 /** Result of asking Google for Drive access. */
@@ -39,8 +40,15 @@ class DriveAuth(private val context: Context) {
         DriveAccess.Failed(e.message ?: e.javaClass.simpleName)
     }
 
-    /** A token for background work, or null when the user has to act first. */
-    suspend fun tokenOrNull(): String? = (authorize() as? DriveAccess.Granted)?.token
+    /**
+     * A token for background work. Throws [DriveAuthException] when the user has to act, and a plain IOException
+     * for temporary problems (no network, Play services busy) so the work is retried instead.
+     */
+    suspend fun token(): String = when (val a = authorize()) {
+        is DriveAccess.Granted -> a.token
+        is DriveAccess.NeedsUser -> throw DriveAuthException()
+        is DriveAccess.Failed -> throw IOException("Google sign-in unavailable: ${a.message}")
+    }
 
     private fun toAccess(result: AuthorizationResult): DriveAccess {
         val pending = result.pendingIntent
