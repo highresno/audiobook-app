@@ -1,0 +1,141 @@
+package no.highres.audiobook.ui.components
+
+import androidx.annotation.DrawableRes
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import no.highres.audiobook.R
+import no.highres.audiobook.ui.theme.Radius
+import no.highres.audiobook.ui.theme.Space
+import no.highres.audiobook.ui.theme.Theme
+import no.highres.audiobook.ui.theme.TouchTarget
+
+/** Neutral primary button (text-coloured fill), as in the prototype. */
+@Composable
+fun PrimaryButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    @DrawableRes icon: Int? = null,
+    enabled: Boolean = true
+) {
+    val c = Theme.colors
+    Row(
+        modifier
+            .height(TouchTarget + Space.s1)
+            .clip(RoundedCornerShape(Radius.md))
+            .background(if (enabled) c.text else c.border)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .padding(horizontal = Space.s5),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(Space.s2, Alignment.CenterHorizontally)
+    ) {
+        if (icon != null) Icon(painterResource(icon), null, tint = c.bg, modifier = Modifier.size(18.dp))
+        Text(text, style = Theme.type.bodyStrong, color = if (enabled) c.bg else c.textMuted)
+    }
+}
+
+/** Outlined secondary button. */
+@Composable
+fun SecondaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val c = Theme.colors
+    Box(
+        modifier
+            .height(TouchTarget + Space.s1)
+            .clip(RoundedCornerShape(Radius.md))
+            .border(1.dp, c.borderControl, RoundedCornerShape(Radius.md))
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = Space.s5),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(text, style = Theme.type.bodyStrong, color = c.text)
+    }
+}
+
+/** Icon-only button with a 44 dp target. [label] is read by TalkBack. */
+@Composable
+fun IconAction(
+    @DrawableRes icon: Int,
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    size: Dp = 22.dp,
+    tint: Color = Theme.colors.text
+) {
+    Box(
+        modifier
+            .size(TouchTarget)
+            .clip(CircleShape)
+            .clickable(role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = label },
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(painterResource(icon), null, tint = tint, modifier = Modifier.size(size))
+    }
+}
+
+/** Round outline button with text inside, used for -15 / +30 in the player. */
+@Composable
+fun RoundTextButton(text: String, label: String, onClick: () -> Unit, modifier: Modifier = Modifier, size: Dp = 60.dp) {
+    val c = Theme.colors
+    Box(
+        modifier
+            .size(size)
+            .clip(CircleShape)
+            .border(1.5.dp, c.borderControl, CircleShape)
+            .clickable(role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = label },
+        contentAlignment = Alignment.Center
+    ) {
+        Text(text, style = Theme.type.bodyStrong, color = c.text)
+    }
+}
+
+/** Filled round play/pause button. */
+@Composable
+fun PlayButton(playing: Boolean, label: String, onClick: () -> Unit, modifier: Modifier = Modifier, size: Dp = 76.dp) {
+    val c = Theme.colors
+    Box(
+        modifier
+            .size(size)
+            .clip(CircleShape)
+            .background(c.text)
+            .clickable(role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = label },
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            painterResource(
+                if (playing) {
+                    R.drawable.ic_player_pause_filled
+                } else {
+                    R.drawable.ic_player_play_filled
+                }
+            ),
+            null,
+            tint = c.bg,
+            modifier = Modifier.size(size * 0.38f)
+        )
+    }
+}

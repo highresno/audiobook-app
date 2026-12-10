@@ -1,7 +1,14 @@
 package no.highres.audiobook.ui
 
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,17 +21,33 @@ import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import kotlinx.coroutines.launch
 import no.highres.audiobook.R
+import no.highres.audiobook.importer.ImportSource
+import no.highres.audiobook.importer.ImportState
+import no.highres.audiobook.ui.book.BookScreen
+import no.highres.audiobook.ui.book.EditBookSheet
+import no.highres.audiobook.ui.components.ListRow
+import no.highres.audiobook.ui.components.ProgressLine
+import no.highres.audiobook.ui.components.Sheet
 import no.highres.audiobook.ui.library.LibraryScreen
+import no.highres.audiobook.ui.player.MiniPlayer
+import no.highres.audiobook.ui.player.PlayerScreen
 import no.highres.audiobook.ui.podcasts.PodcastsScreen
+import no.highres.audiobook.ui.theme.Motion
+import no.highres.audiobook.ui.theme.Space
 import no.highres.audiobook.ui.theme.Theme
 import no.highres.audiobook.ui.you.YouScreen
 
@@ -36,38 +59,182 @@ enum class Tab(@StringRes val label: Int, @DrawableRes val icon: Int) {
 
 @Composable
 fun AppShell() {
+    val container = LocalContainer.current
+    val scope = rememberCoroutineScope()
+    val now by container.engine.state.collectAsState()
+    val importState by container.imports.state.collectAsState()
     var tab by rememberSaveable { mutableStateOf(Tab.Library) }
+    var openBook by rememberSaveable { mutableStateOf<String?>(null) }
+    var playerOpen by rememberSaveable { mutableStateOf(false) }
+    var importChooser by rememberSaveable { mutableStateOf(false) }
+    var confirmBook by rememberSaveable { mutableStateOf<String?>(null) }
     val c = Theme.colors
-    Scaffold(
-        containerColor = c.bg,
-        bottomBar = {
-            NavigationBar(containerColor = c.surface, tonalElevation = Theme.zero) {
-                Tab.entries.forEach { t ->
-                    NavigationBarItem(
-                        selected = t == tab,
-                        onClick = { tab = t },
-                        icon = { Icon(painterResource(t.icon), contentDescription = null) },
-                        label = { Text(stringResource(t.label), style = Theme.type.label) },
-                        colors = NavigationBarItemDefaults.colors(
-                            selectedIconColor = c.accent,
-                            selectedTextColor = c.accent,
-                            unselectedIconColor = c.textMuted,
-                            unselectedTextColor = c.textMuted,
-                            indicatorColor = Color.Transparent
-                        )
+
+    LaunchedEffect(Unit) {
+        // Show the last book in the mini player after a restart, without playing.
+        if (container.engine.state.value == null) {
+            container.db.books().lastPlayed()?.let { container.engine.load(it.id, play = false) }
+        }
+    }
+
+    val pickFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) container.imports.start(ImportSource.SingleFile(uri))
+    }
+    val pickFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri != null) container.imports.start(ImportSource.Folder(uri))
+    }
+
+    LaunchedEffect(importState) {
+        val s = importState
+        if (s is ImportState.Done) {
+            if (s.existing) openBook = s.bookId else confirmBook = s.bookId
+            container.imports.clear()
+        }
+    }
+
+    fun play(id: String) {
+        scope.launch {
+            if (now?.book?.id == id) container.engine.togglePlay() else container.engine.load(id, play = true)
+        }
+    }
+
+    BackHandler(enabled = playerOpen || openBook != null) {
+        if (playerOpen) playerOpen = false else openBook = null
+    }
+
+    Box(Modifier.fillMaxSize().background(c.bg)) {
+        Scaffold(
+            containerColor = c.bg,
+            bottomBar = {
+                Column {
+                    now?.let { MiniPlayer(it, onOpen = { playerOpen = true }) }
+                    NavigationBar(containerColor = c.surface, tonalElevation = Theme.zero) {
+                        Tab.entries.forEach { t ->
+                            NavigationBarItem(
+                                selected = t == tab && openBook == null,
+                                onClick = {
+                                    tab = t
+                                    openBook = null
+                                },
+                                icon = { Icon(painterResource(t.icon), contentDescription = null) },
+                                label = { Text(stringResource(t.label), style = Theme.type.label) },
+                                colors = NavigationBarItemDefaults.colors(
+                                    selectedIconColor = c.accent,
+                                    selectedTextColor = c.accent,
+                                    unselectedIconColor = c.textMuted,
+                                    unselectedTextColor = c.textMuted,
+                                    indicatorColor = Color.Transparent
+                                )
+                            )
+                        }
+                    }
+                }
+            }
+        ) { inner ->
+            Box(Modifier.fillMaxSize().padding(inner)) {
+                val book = openBook
+                when {
+                    book != null -> BookScreen(
+                        bookId = book,
+                        onBack = { openBook = null },
+                        onPlay = { id ->
+                            play(id)
+                            playerOpen = true
+                        },
+                        onDeleted = { openBook = null }
                     )
+
+                    tab == Tab.Library -> LibraryScreen(
+                        onImport = { importChooser = true },
+                        onOpenBook = { openBook = it },
+                        onPlay = ::play
+                    )
+
+                    tab == Tab.Podcasts -> PodcastsScreen()
+
+                    else -> YouScreen()
                 }
             }
         }
-    ) { inner ->
-        Box(Modifier.fillMaxSize().background(c.bg).padding(inner)) {
-            Column(Modifier.fillMaxSize()) {
-                when (tab) {
-                    Tab.Library -> LibraryScreen()
-                    Tab.Podcasts -> PodcastsScreen()
-                    Tab.You -> YouScreen()
+
+        AnimatedVisibility(
+            visible = playerOpen && now != null,
+            enter = slideInVertically(tween(Motion.SPATIAL)) { it },
+            exit = slideOutVertically(tween(Motion.PANEL)) { it }
+        ) {
+            now?.let { PlayerScreen(it, onClose = { playerOpen = false }) }
+        }
+    }
+
+    if (importChooser) {
+        Sheet(onDismiss = { importChooser = false }, title = stringResource(R.string.import_audiobook)) {
+            ListRow(
+                stringResource(R.string.import_m4b),
+                subtitle = stringResource(R.string.import_m4b_hint),
+                icon = R.drawable.ic_file_music,
+                onClick = {
+                    importChooser = false
+                    pickFile.launch(arrayOf("audio/*", "application/octet-stream", "video/mp4"))
                 }
-            }
+            )
+            ListRow(
+                stringResource(R.string.import_folder),
+                subtitle = stringResource(R.string.import_folder_hint),
+                icon = R.drawable.ic_folder,
+                onClick = {
+                    importChooser = false
+                    pickFolder.launch(null)
+                }
+            )
+        }
+    }
+
+    when (val s = importState) {
+        is ImportState.Copying -> Sheet(
+            onDismiss = {},
+            title = stringResource(R.string.importing)
+        ) {
+            ProgressLine(
+                s.progress,
+                active = true,
+                modifier = Modifier.padding(horizontal = Space.s5, vertical = Space.s3)
+            )
+            Text(
+                stringResource(R.string.importing_hint),
+                style = Theme.type.caption,
+                color = c.textMuted,
+                modifier = Modifier.padding(horizontal = Space.s5)
+            )
+            ListRow(stringResource(R.string.cancel), onClick = { container.imports.cancel() })
+        }
+
+        is ImportState.Failed -> Sheet(onDismiss = {
+            container.imports.clear()
+        }, title = stringResource(R.string.import_failed)) {
+            Text(
+                stringResource(
+                    if (s.reason == ImportState.Reason.NO_AUDIO) R.string.import_no_audio else R.string.import_error
+                ),
+                style = Theme.type.body,
+                color = c.textMuted,
+                modifier = Modifier.padding(horizontal = Space.s5, vertical = Space.s2)
+            )
+            ListRow(stringResource(R.string.try_again), onClick = {
+                container.imports.clear()
+                importChooser = true
+            })
+        }
+
+        else -> Unit
+    }
+
+    confirmBook?.let { id ->
+        val book by remember(id) { container.db.books().observe(id) }.collectAsState(initial = null)
+        book?.let {
+            EditBookSheet(it, onDismiss = {
+                confirmBook = null
+                openBook = id
+            }, title = stringResource(R.string.confirm_details))
         }
     }
 }

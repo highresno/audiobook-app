@@ -1,0 +1,33 @@
+package no.highres.audiobook.data
+
+import androidx.room.Entity
+import androidx.room.PrimaryKey
+
+enum class BookStatus { NOT_STARTED, IN_PROGRESS, FINISHED }
+
+/** Where the audio lives. Drive states arrive in step 2. */
+enum class StorageState { LOCAL, UPLOADING, BACKED_UP, FREED }
+
+@Entity(tableName = "books")
+data class Book(
+    @PrimaryKey val id: String,
+    val title: String,
+    val author: String = "",
+    val series: String? = null,
+    val seriesIndex: Double? = null,
+    val coverPath: String? = null,
+    val durationMs: Long = 0,
+    val positionMs: Long = 0,
+    val speed: Float = 1f,
+    val skipSilence: Boolean = false,
+    val voiceBoost: Boolean = false,
+    val status: BookStatus = BookStatus.NOT_STARTED,
+    val storage: StorageState = StorageState.LOCAL,
+    val driveFolderId: String? = null,
+    val sourceKey: String = "",
+    val addedAt: Long = System.currentTimeMillis(),
+    val lastPlayedAt: Long? = null,
+    val pausedAt: Long? = null
+) {
+    val progress: Float get() = if (durationMs > 0) (positionMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
+}

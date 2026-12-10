@@ -1,34 +1,382 @@
 package no.highres.audiobook.ui.library
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import no.highres.audiobook.R
+import no.highres.audiobook.data.Book
+import no.highres.audiobook.data.BookStatus
+import no.highres.audiobook.player.NowPlaying
+import no.highres.audiobook.ui.LocalContainer
+import no.highres.audiobook.ui.components.CoverImage
 import no.highres.audiobook.ui.components.GhostTile
+import no.highres.audiobook.ui.components.IconAction
+import no.highres.audiobook.ui.components.ListRow
+import no.highres.audiobook.ui.components.PlayButton
+import no.highres.audiobook.ui.components.PrimaryButton
+import no.highres.audiobook.ui.components.ProgressLine
+import no.highres.audiobook.ui.components.Sheet
+import no.highres.audiobook.ui.format.hoursMinutes
+import no.highres.audiobook.ui.theme.Radius
 import no.highres.audiobook.ui.theme.Space
 import no.highres.audiobook.ui.theme.Theme
 
+enum class LibraryFilter(val label: Int) {
+    ALL(R.string.filter_all),
+    IN_PROGRESS(R.string.filter_in_progress),
+    NOT_STARTED(R.string.filter_not_started),
+    FINISHED(R.string.filter_finished),
+    AUTHORS(R.string.filter_authors),
+    SERIES(R.string.filter_series)
+}
+
 @Composable
-fun LibraryScreen() {
-    Column(Modifier.fillMaxSize().padding(horizontal = Space.s5, vertical = Space.s4)) {
+fun LibraryScreen(onImport: () -> Unit, onOpenBook: (String) -> Unit, onPlay: (String) -> Unit) {
+    val container = LocalContainer.current
+    val books by container.db.books().observeAll().collectAsState(initial = null)
+    val now by container.engine.state.collectAsState()
+    var filter by rememberSaveable { mutableStateOf(LibraryFilter.ALL) }
+    var showFilter by rememberSaveable { mutableStateOf(false) }
+    var author by rememberSaveable { mutableStateOf<String?>(null) }
+
+    val all = books ?: return
+    if (all.isEmpty()) {
+        EmptyLibrary(onImport)
+        return
+    }
+    val continueBook = (now?.book?.takeIf { it.status != BookStatus.FINISHED })
+        ?.let { playing -> all.firstOrNull { it.id == playing.id } }
+        ?: all.firstOrNull { it.status == BookStatus.IN_PROGRESS }
+
+    val shown: List<Book> = when (filter) {
+        LibraryFilter.ALL -> all.filter { it.status != BookStatus.FINISHED }
+
+        LibraryFilter.IN_PROGRESS -> all.filter { it.status == BookStatus.IN_PROGRESS }
+
+        LibraryFilter.NOT_STARTED -> all.filter { it.status == BookStatus.NOT_STARTED }
+
+        LibraryFilter.FINISHED -> all.filter { it.status == BookStatus.FINISHED }
+
+        LibraryFilter.AUTHORS -> author?.let { a -> all.filter { it.author == a } } ?: emptyList()
+
+        LibraryFilter.SERIES -> all.filter { it.series != null }
+            .sortedWith(compareBy<Book> { it.series }.thenBy { it.seriesIndex ?: Double.MAX_VALUE })
+    }
+
+    LazyVerticalGrid(
+        columns = GridCells.Adaptive(minSize = 150.dp),
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(
+            start = Space.s5,
+            end = Space.s5,
+            bottom = Space.s8
+        ),
+        horizontalArrangement = Arrangement.spacedBy(Space.s4),
+        verticalArrangement = Arrangement.spacedBy(Space.s5)
+    ) {
+        item(span = { GridItemSpan(maxLineSpan) }) {
+            Header(onImport)
+        }
+        if (continueBook != null) {
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                ContinueCard(continueBook, now, onOpen = { onOpenBook(continueBook.id) }, onPlay = {
+                    onPlay(continueBook.id)
+                })
+            }
+        }
+        item(span = { GridItemSpan(maxLineSpan) }) {
+            FilterRow(
+                filter,
+                author,
+                count = if (filter == LibraryFilter.AUTHORS && author == null) {
+                    all.map { it.author }.distinct().size
+                } else {
+                    shown.size
+                },
+                onClick = { showFilter = true }
+            )
+        }
+        if (filter == LibraryFilter.AUTHORS && author == null) {
+            val authors = all.groupBy { it.author.ifBlank { "—" } }.toSortedMap()
+            authors.forEach { (name, list) ->
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    ListRow(
+                        title = name,
+                        subtitle = pluralStringResource(R.plurals.books_count, list.size, list.size),
+                        horizontalPadding = 0.dp,
+                        onClick = { author = name }
+                    ) {
+                        Icon(
+                            painterResource(R.drawable.ic_chevron_right),
+                            null,
+                            tint = Theme.colors.textMuted,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                }
+            }
+        } else {
+            items(shown, key = { it.id }) { b ->
+                BookTile(b, active = now?.book?.id == b.id, onClick = { onOpenBook(b.id) })
+            }
+            if (filter == LibraryFilter.ALL) {
+                item {
+                    GhostTile(
+                        title = stringResource(R.string.import_audiobook),
+                        hint = stringResource(R.string.import_hint),
+                        onClick = onImport
+                    )
+                }
+            }
+            if (shown.isEmpty() && filter != LibraryFilter.ALL) {
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    Text(
+                        stringResource(R.string.library_filter_empty),
+                        style = Theme.type.body,
+                        color = Theme.colors.textMuted,
+                        modifier = Modifier.padding(vertical = Space.s8),
+                        textAlign = TextAlign.Center
+                    )
+                }
+            }
+        }
+    }
+
+    if (showFilter) {
+        Sheet(onDismiss = { showFilter = false }, title = stringResource(R.string.filter_title)) {
+            LibraryFilter.entries.forEach { f ->
+                ListRow(
+                    title = stringResource(f.label),
+                    highlighted = f == filter,
+                    onClick = {
+                        filter = f
+                        author = null
+                        showFilter = false
+                    }
+                ) {
+                    if (f == filter) {
+                        Icon(painterResource(R.drawable.ic_check), null, tint = Theme.colors.accent)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Header(onImport: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().padding(top = Space.s4),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
         Text(
             stringResource(R.string.tab_library),
             style = Theme.type.titleLg,
             color = Theme.colors.text,
-            modifier = Modifier.fillMaxWidth().padding(bottom = Space.s5)
+            modifier = Modifier.weight(1f)
         )
-        GhostTile(
-            title = stringResource(R.string.import_audiobook),
-            hint = stringResource(R.string.import_hint),
-            onClick = { },
-            modifier = Modifier.width(150.dp)
+        IconAction(R.drawable.ic_plus, stringResource(R.string.import_audiobook), onImport)
+    }
+}
+
+@Composable
+private fun ContinueCard(book: Book, now: NowPlaying?, onOpen: () -> Unit, onPlay: () -> Unit) {
+    val c = Theme.colors
+    val isThis = now?.book?.id == book.id
+    val position = if (isThis) now!!.positionMs else book.positionMs
+    val chapterTitle = if (isThis) now!!.chapter?.title else null
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(Radius.lg))
+            .background(c.surface)
+            .clickable(role = Role.Button, onClick = onOpen)
+            .padding(Space.s3),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(Space.s4)
+    ) {
+        CoverImage(book.coverPath, book.title, Modifier.size(84.dp))
+        Column(Modifier.weight(1f)) {
+            Text(stringResource(R.string.library_continue), style = Theme.type.label, color = c.textMuted)
+            Text(
+                book.title,
+                style = Theme.type.titleSm,
+                color = c.text,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                listOfNotNull(
+                    chapterTitle,
+                    stringResource(R.string.time_left, hoursMinutes(book.durationMs - position))
+                ).joinToString(" · "),
+                style = Theme.type.caption,
+                color = c.textMuted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Spacer(Modifier.size(Space.s3))
+            ProgressLine(
+                if (book.durationMs > 0) position.toFloat() / book.durationMs else 0f,
+                active = isThis && now!!.isPlaying
+            )
+        }
+        PlayButton(
+            playing = isThis && now!!.isPlaying,
+            label = stringResource(if (isThis && now!!.isPlaying) R.string.pause else R.string.play),
+            onClick = onPlay,
+            size = 48.dp
         )
     }
 }
+
+@Composable
+private fun FilterRow(filter: LibraryFilter, author: String?, count: Int, onClick: () -> Unit) {
+    val c = Theme.colors
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            Modifier
+                .clip(RoundedCornerShape(Radius.sm))
+                .clickable(role = Role.Button, onClick = onClick)
+                .padding(vertical = Space.s2, horizontal = Space.s1),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(Space.s1)
+        ) {
+            Text(author ?: stringResource(filter.label), style = Theme.type.bodyStrong, color = c.text)
+            Icon(painterResource(R.drawable.ic_chevron_down), null, tint = c.textMuted, modifier = Modifier.size(16.dp))
+        }
+        Spacer(Modifier.weight(1f))
+        Text(
+            pluralStringResource(
+                if (filter == LibraryFilter.AUTHORS &&
+                    author == null
+                ) {
+                    R.plurals.authors_count
+                } else {
+                    R.plurals.books_count
+                },
+                count,
+                count
+            ),
+            style = Theme.type.caption,
+            color = c.textMuted
+        )
+    }
+}
+
+@Composable
+private fun BookTile(book: Book, active: Boolean, onClick: () -> Unit) {
+    val c = Theme.colors
+    Column(
+        Modifier
+            .clip(RoundedCornerShape(Radius.md))
+            .clickable(role = Role.Button, onClick = onClick),
+        verticalArrangement = Arrangement.spacedBy(Space.s1)
+    ) {
+        Box {
+            CoverImage(book.coverPath, book.title, Modifier.fillMaxWidth())
+        }
+        if (book.status == BookStatus.IN_PROGRESS) {
+            ProgressLine(book.progress, active = active, modifier = Modifier.padding(top = Space.s1))
+        }
+        Text(
+            buildString {
+                if (book.series != null && book.seriesIndex != null) {
+                    append(formatIndex(book.seriesIndex))
+                    append("  ")
+                }
+                append(book.title)
+            },
+            style = Theme.type.bodyStrong,
+            color = c.text,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis
+        )
+        Text(
+            when (book.status) {
+                BookStatus.FINISHED -> stringResource(R.string.status_finished)
+
+                BookStatus.IN_PROGRESS -> stringResource(
+                    R.string.time_left,
+                    hoursMinutes(book.durationMs - book.positionMs)
+                )
+
+                BookStatus.NOT_STARTED -> listOf(book.author, hoursMinutes(book.durationMs))
+                    .filter { it.isNotBlank() }.joinToString(" · ")
+            },
+            style = Theme.type.caption,
+            color = c.textMuted,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+@Composable
+private fun EmptyLibrary(onImport: () -> Unit) {
+    val c = Theme.colors
+    Column(Modifier.fillMaxSize().padding(horizontal = Space.s5)) {
+        Text(
+            stringResource(R.string.tab_library),
+            style = Theme.type.titleLg,
+            color = c.text,
+            modifier = Modifier.padding(top = Space.s4 + Space.s2)
+        )
+        Column(
+            Modifier.fillMaxSize(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            Text(stringResource(R.string.library_empty_title), style = Theme.type.titleSm, color = c.text)
+            Text(
+                stringResource(R.string.library_empty_body),
+                style = Theme.type.body,
+                color = c.textMuted,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.widthIn(max = 300.dp).padding(top = Space.s2, bottom = Space.s5)
+            )
+            PrimaryButton(stringResource(R.string.import_audiobook), onImport, Modifier.widthIn(min = 240.dp))
+            Text(
+                stringResource(R.string.import_hint),
+                style = Theme.type.caption,
+                color = c.textMuted,
+                modifier = Modifier.padding(top = Space.s3)
+            )
+        }
+    }
+}
+
+fun formatIndex(value: Double): String = if (value % 1.0 == 0.0) value.toInt().toString() else value.toString()

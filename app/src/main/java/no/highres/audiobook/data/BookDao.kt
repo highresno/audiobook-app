@@ -1,0 +1,73 @@
+package no.highres.audiobook.data
+
+import androidx.room.Dao
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.Query
+import androidx.room.Transaction
+import androidx.room.Update
+import kotlinx.coroutines.flow.Flow
+
+@Dao
+interface BookDao {
+    @Query("SELECT * FROM books ORDER BY COALESCE(lastPlayedAt, 0) DESC, addedAt DESC")
+    fun observeAll(): Flow<List<Book>>
+
+    @Query("SELECT * FROM books WHERE id = :id")
+    fun observe(id: String): Flow<Book?>
+
+    @Query("SELECT * FROM books WHERE id = :id")
+    suspend fun get(id: String): Book?
+
+    @Query("SELECT * FROM books WHERE sourceKey = :key LIMIT 1")
+    suspend fun findBySource(key: String): Book?
+
+    @Query("SELECT * FROM books WHERE lastPlayedAt IS NOT NULL ORDER BY lastPlayedAt DESC LIMIT 1")
+    suspend fun lastPlayed(): Book?
+
+    @Query("SELECT * FROM chapters WHERE bookId = :bookId ORDER BY `index`")
+    fun observeChapters(bookId: String): Flow<List<Chapter>>
+
+    @Query("SELECT * FROM chapters WHERE bookId = :bookId ORDER BY `index`")
+    suspend fun chapters(bookId: String): List<Chapter>
+
+    @Query("SELECT * FROM book_files WHERE bookId = :bookId ORDER BY `index`")
+    suspend fun files(bookId: String): List<BookFile>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertBook(book: Book)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertFiles(files: List<BookFile>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertChapters(chapters: List<Chapter>)
+
+    @Transaction
+    suspend fun insertImported(book: Book, files: List<BookFile>, chapters: List<Chapter>) {
+        insertBook(book)
+        insertFiles(files)
+        insertChapters(chapters)
+    }
+
+    @Update
+    suspend fun update(book: Book)
+
+    @Query("UPDATE chapters SET title = :title WHERE bookId = :bookId AND `index` = :index")
+    suspend fun renameChapter(bookId: String, index: Int, title: String)
+
+    @Query(
+        "UPDATE books SET positionMs = :positionMs, lastPlayedAt = :now, " +
+            "status = CASE WHEN status = 'NOT_STARTED' THEN 'IN_PROGRESS' ELSE status END WHERE id = :id"
+    )
+    suspend fun savePosition(id: String, positionMs: Long, now: Long)
+
+    @Query("UPDATE books SET pausedAt = :at WHERE id = :id")
+    suspend fun setPausedAt(id: String, at: Long?)
+
+    @Query("UPDATE books SET speed = :speed, skipSilence = :skipSilence, voiceBoost = :voiceBoost WHERE id = :id")
+    suspend fun saveAudio(id: String, speed: Float, skipSilence: Boolean, voiceBoost: Boolean)
+
+    @Query("DELETE FROM books WHERE id = :id")
+    suspend fun delete(id: String)
+}

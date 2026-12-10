@@ -1,0 +1,55 @@
+package no.highres.audiobook.ui.components
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import no.highres.audiobook.ui.theme.Radius
+import no.highres.audiobook.ui.theme.Space
+import no.highres.audiobook.ui.theme.Theme
+
+/** Bottom sheet in the app's style: raised surface, xl top corners, small grab handle, optional title. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun Sheet(onDismiss: () -> Unit, title: String? = null, content: @Composable ColumnScope.() -> Unit) {
+    val c = Theme.colors
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = c.surfaceRaised,
+        contentColor = c.text,
+        shape = RoundedCornerShape(topStart = Radius.xl, topEnd = Radius.xl),
+        tonalElevation = 0.dp,
+        dragHandle = {
+            Box(
+                Modifier
+                    .padding(vertical = Space.s3)
+                    .size(width = 36.dp, height = 4.dp)
+                    .background(c.borderControl, RoundedCornerShape(2.dp))
+            )
+        }
+    ) {
+        Column(Modifier.navigationBarsPadding().padding(bottom = Space.s4)) {
+            if (title != null) {
+                Text(
+                    title,
+                    style = Theme.type.titleSm,
+                    color = c.text,
+                    modifier = Modifier.padding(horizontal = Space.s5, vertical = Space.s2)
+                )
+            }
+            content()
+        }
+    }
+}

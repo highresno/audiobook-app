@@ -1,0 +1,79 @@
+package no.highres.audiobook.ui.components
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import coil3.compose.AsyncImage
+import java.io.File
+import no.highres.audiobook.ui.theme.Radius
+import no.highres.audiobook.ui.theme.Space
+import no.highres.audiobook.ui.theme.Theme
+
+/** Square cover. Shows the image when there is one, otherwise a calm generated cover with the title. */
+@Composable
+fun CoverImage(
+    path: String?,
+    title: String,
+    modifier: Modifier = Modifier,
+    corner: Dp = Radius.md,
+    dimmed: Boolean = false
+) {
+    val shape = RoundedCornerShape(corner)
+    Box(
+        modifier
+            .aspectRatio(1f)
+            .clip(shape)
+            .border(1.dp, Theme.colors.border, shape)
+            .alpha(if (dimmed) 0.45f else 1f)
+    ) {
+        if (path != null) {
+            AsyncImage(
+                model = File(path),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
+        } else {
+            GeneratedCover(title)
+        }
+    }
+}
+
+@Composable
+private fun GeneratedCover(title: String) {
+    val hue = ((title.hashCode() % 360) + 360) % 360
+    val base = Color.hsv(hue.toFloat(), 0.35f, 0.42f)
+    val dark = lerp(base, Color.Black, 0.45f)
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(Brush.linearGradient(listOf(base, dark))),
+        contentAlignment = Alignment.BottomStart
+    ) {
+        Text(
+            title,
+            style = Theme.type.titleSm,
+            color = Color.White.copy(alpha = 0.92f),
+            maxLines = 3,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(Space.s3)
+        )
+    }
+}

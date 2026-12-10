@@ -1,0 +1,286 @@
+package no.highres.audiobook.ui.player
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import no.highres.audiobook.R
+import no.highres.audiobook.player.NowPlaying
+import no.highres.audiobook.player.SleepTimerMode
+import no.highres.audiobook.ui.LocalContainer
+import no.highres.audiobook.ui.components.CoverImage
+import no.highres.audiobook.ui.components.IconAction
+import no.highres.audiobook.ui.components.PlayButton
+import no.highres.audiobook.ui.components.RoundTextButton
+import no.highres.audiobook.ui.format.clock
+import no.highres.audiobook.ui.format.speedLabel
+import no.highres.audiobook.ui.theme.Radius
+import no.highres.audiobook.ui.theme.Space
+import no.highres.audiobook.ui.theme.Theme
+
+private enum class PlayerSheet { SPEED, SLEEP, CHAPTERS, MORE, BOOKMARKS }
+
+/** Full-screen player: big cover, chapter-relative scrubber, three round controls, speed and sleep. */
+@Composable
+fun PlayerScreen(now: NowPlaying, onClose: () -> Unit) {
+    val engine = LocalContainer.current.engine
+    val c = Theme.colors
+    var sheet by rememberSaveable { mutableStateOf<PlayerSheet?>(null) }
+    var dragging by remember { mutableStateOf<Float?>(null) }
+
+    val chapter = now.chapter
+    val start = chapter?.startMs ?: 0L
+    val length = ((chapter?.endMs ?: now.durationMs) - start).coerceAtLeast(1L)
+    val inChapter = (now.positionMs - start).coerceIn(0L, length)
+    val fraction = dragging ?: (inChapter.toFloat() / length)
+    val shownPos = (fraction * length).toLong()
+
+    Column(
+        Modifier
+            .fillMaxSize()
+            .background(c.bg)
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .padding(horizontal = Space.s6),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Row(Modifier.fillMaxWidth().padding(top = Space.s2), verticalAlignment = Alignment.CenterVertically) {
+            IconAction(R.drawable.ic_chevron_down, stringResource(R.string.close_player), onClose)
+            Text(
+                stringResource(R.string.kind_audiobook),
+                style = Theme.type.label,
+                color = c.textMuted,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.weight(1f)
+            )
+            IconAction(R.drawable.ic_dots, stringResource(R.string.more), { sheet = PlayerSheet.MORE })
+        }
+        Spacer(Modifier.weight(0.6f))
+        CoverImage(
+            now.book.coverPath,
+            now.book.title,
+            Modifier.fillMaxWidth(0.82f).widthIn(max = 360.dp),
+            corner = Radius.xl
+        )
+        Spacer(Modifier.weight(0.6f))
+        Text(
+            now.book.title,
+            style = Theme.type.titleMd,
+            color = c.text,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth()
+        )
+        if (now.book.author.isNotBlank()) {
+            Text(now.book.author, style = Theme.type.body, color = c.textMuted, maxLines = 1)
+        }
+        if (chapter != null) {
+            Text(
+                "${chapter.title} · ${now.chapterIndex + 1}/${now.chapters.size}",
+                style = Theme.type.small,
+                color = c.textMuted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .padding(top = Space.s2)
+                    .clip(RoundedCornerShape(Radius.full))
+                    .border(1.dp, c.border, RoundedCornerShape(Radius.full))
+                    .clickable(role = Role.Button) { sheet = PlayerSheet.CHAPTERS }
+                    .padding(horizontal = Space.s3, vertical = Space.s1)
+            )
+        }
+        Slider(
+            value = fraction,
+            onValueChange = { dragging = it },
+            onValueChangeFinished = {
+                dragging?.let { engine.seekTo(start + (it * length).toLong()) }
+                dragging = null
+            },
+            colors = SliderDefaults.colors(
+                thumbColor = c.accent,
+                activeTrackColor = c.accent,
+                inactiveTrackColor = c.border
+            ),
+            modifier = Modifier.fillMaxWidth().padding(top = Space.s4)
+        )
+        Row(Modifier.fillMaxWidth()) {
+            Text(clock(shownPos), style = Theme.type.mono, color = c.textMuted, modifier = Modifier.weight(1f))
+            Text(
+                "-" + clock(((length - shownPos) / now.speed).toLong()),
+                style = Theme.type.mono,
+                color = c.textMuted
+            )
+        }
+        Row(
+            Modifier.fillMaxWidth().padding(vertical = Space.s5),
+            horizontalArrangement = Arrangement.SpaceEvenly,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            RoundTextButton("-15", stringResource(R.string.skip_back), engine::skipBack)
+            PlayButton(
+                now.isPlaying,
+                stringResource(if (now.isPlaying) R.string.pause else R.string.play),
+                engine::togglePlay
+            )
+            RoundTextButton("+30", stringResource(R.string.skip_forward), engine::skipForward)
+        }
+        Row(
+            Modifier.fillMaxWidth().padding(bottom = Space.s4),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            BottomPill(speedLabel(now.speed), active = now.speed != 1f) { sheet = PlayerSheet.SPEED }
+            BottomPill(
+                text = when {
+                    now.sleepMode == SleepTimerMode.EndOfChapter -> stringResource(R.string.sleep_end_of_chapter)
+                    now.sleepRemainingMs != null -> clock(now.sleepRemainingMs)
+                    else -> null
+                },
+                icon = R.drawable.ic_moon,
+                label = stringResource(R.string.sleep_timer),
+                active = now.sleepMode != SleepTimerMode.Off
+            ) { sheet = PlayerSheet.SLEEP }
+        }
+        Spacer(Modifier.height(Space.s2))
+    }
+
+    when (sheet) {
+        PlayerSheet.SPEED -> SpeedSheet(now, onDismiss = { sheet = null })
+
+        PlayerSheet.SLEEP -> SleepSheet(now, onDismiss = { sheet = null })
+
+        PlayerSheet.CHAPTERS -> ChaptersSheet(now.chapters, now.chapterIndex, onPick = {
+            engine.seekToChapter(it)
+            sheet = null
+        }, onDismiss = { sheet = null })
+
+        PlayerSheet.MORE -> MoreSheet(
+            now,
+            onChapters = { sheet = PlayerSheet.CHAPTERS },
+            onBookmarks = { sheet = PlayerSheet.BOOKMARKS },
+            onDismiss = { sheet = null }
+        )
+
+        PlayerSheet.BOOKMARKS -> BookmarksSheet(now, onDismiss = { sheet = null })
+
+        null -> Unit
+    }
+}
+
+@Composable
+private fun BottomPill(
+    text: String?,
+    active: Boolean,
+    icon: Int? = null,
+    label: String? = null,
+    onClick: () -> Unit
+) {
+    val c = Theme.colors
+    val color = if (active) c.accent else c.text
+    Row(
+        Modifier
+            .height(44.dp)
+            .clip(RoundedCornerShape(Radius.full))
+            .clickable(role = Role.Button, onClickLabel = label, onClick = onClick)
+            .padding(horizontal = Space.s4),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(Space.s2)
+    ) {
+        if (icon != null) Icon(painterResource(icon), label, tint = color, modifier = Modifier.size(20.dp))
+        if (text != null) Text(text, style = Theme.type.bodyStrong, color = color)
+    }
+}
+
+/** Bar above the tabs while something is loaded. Tap opens the player. */
+@Composable
+fun MiniPlayer(now: NowPlaying, onOpen: () -> Unit) {
+    val engine = LocalContainer.current.engine
+    val c = Theme.colors
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = Space.s3, vertical = Space.s2)
+            .clip(RoundedCornerShape(Radius.lg))
+            .background(c.surfaceRaised)
+            .clickable(role = Role.Button, onClickLabel = stringResource(R.string.open_player), onClick = onOpen)
+    ) {
+        Row(
+            Modifier.padding(Space.s2),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(Space.s3)
+        ) {
+            CoverImage(now.book.coverPath, now.book.title, Modifier.size(44.dp), corner = Radius.sm)
+            Column(Modifier.weight(1f)) {
+                Text(
+                    now.book.title,
+                    style = Theme.type.bodyStrong,
+                    color = c.text,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    listOfNotNull(
+                        now.sleepRemainingMs?.let {
+                            if (now.sleepMode == SleepTimerMode.EndOfChapter) {
+                                stringResource(R.string.sleep_end_of_chapter)
+                            } else {
+                                clock(it)
+                            }
+                        },
+                        now.chapter?.title
+                    ).joinToString(" · "),
+                    style = Theme.type.caption,
+                    color = c.textMuted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            IconAction(
+                if (now.isPlaying) R.drawable.ic_player_pause_filled else R.drawable.ic_player_play_filled,
+                stringResource(if (now.isPlaying) R.string.pause else R.string.play),
+                engine::togglePlay
+            )
+        }
+        Box(Modifier.fillMaxWidth().height(2.dp).background(c.border)) {
+            Box(
+                Modifier
+                    .fillMaxWidth(if (now.durationMs > 0) now.positionMs.toFloat() / now.durationMs else 0f)
+                    .height(2.dp)
+                    .background(c.accent)
+            )
+        }
+    }
+}

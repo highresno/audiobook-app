@@ -1,0 +1,207 @@
+package no.highres.audiobook.importer
+
+import android.content.ContentResolver
+import android.content.Context
+import android.media.MediaMetadataRetriever
+import android.net.Uri
+import android.provider.DocumentsContract
+import android.provider.OpenableColumns
+import java.io.File
+import java.io.RandomAccessFile
+import java.security.MessageDigest
+import java.util.UUID
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
+import no.highres.audiobook.data.Book
+import no.highres.audiobook.data.BookDao
+import no.highres.audiobook.data.BookFile
+import no.highres.audiobook.data.Chapter
+
+/** Something the user picked: one file, or a folder of files. */
+sealed interface ImportSource {
+    data class SingleFile(val uri: Uri) : ImportSource
+
+    data class Folder(val treeUri: Uri) : ImportSource
+}
+
+sealed interface ImportOutcome {
+    data class Imported(val bookId: String) : ImportOutcome
+
+    data class AlreadyInLibrary(val bookId: String) : ImportOutcome
+
+    data object NoAudio : ImportOutcome
+}
+
+/** Copies picked audio into app storage, reads tags and chapters, and stores a new [Book]. */
+class BookImporter(private val context: Context, private val books: BookDao) {
+    private data class Picked(val uri: Uri, val name: String, val size: Long)
+
+    private val resolver: ContentResolver get() = context.contentResolver
+
+    /** [onProgress] gets 0..1 while copying. */
+    suspend fun import(source: ImportSource, onProgress: (Float) -> Unit = {}): ImportOutcome =
+        withContext(Dispatchers.IO) {
+            val picked = when (source) {
+                is ImportSource.SingleFile -> listOfNotNull(describe(source.uri))
+                is ImportSource.Folder -> listFolder(source.treeUri)
+            }.filter { isAudio(it.name) }.sortedWith { a, b -> NaturalOrder.compare(a.name, b.name) }
+            if (picked.isEmpty()) return@withContext ImportOutcome.NoAudio
+
+            val key = sourceKey(picked)
+            books.findBySource(key)?.let { return@withContext ImportOutcome.AlreadyInLibrary(it.id) }
+
+            val id = UUID.randomUUID().toString()
+            val dir = bookDir(context, id).apply { mkdirs() }
+            try {
+                val total = picked.sumOf { it.size }.coerceAtLeast(1)
+                var copied = 0L
+                val local = picked.mapIndexed { i, p ->
+                    val ext = p.name.substringAfterLast('.', "mp3").lowercase()
+                    val target = File(dir, "%03d.%s".format(i, ext))
+                    resolver.openInputStream(p.uri)!!.use { input ->
+                        target.outputStream().use { out ->
+                            val buf = ByteArray(256 * 1024)
+                            while (true) {
+                                ensureActive()
+                                val n = input.read(buf)
+                                if (n < 0) break
+                                out.write(buf, 0, n)
+                                copied += n
+                                onProgress((copied.toFloat() / total).coerceAtMost(1f))
+                            }
+                        }
+                    }
+                    p to target
+                }
+
+                val tags = readTags(local.first().second, dir)
+                val imported = local.map { (p, f) ->
+                    val marks = if (f.extension in MP4_EXTENSIONS) {
+                        RandomAccessFile(f, "r").use { Mp4Chapters.read(FileByteSource(it)) }
+                    } else {
+                        emptyList()
+                    }
+                    ImportedFile(p.name, durationOf(f), marks)
+                }
+                val planned = ChapterPlan.build(imported)
+                val title = tags.album ?: tags.title ?: when (source) {
+                    is ImportSource.Folder -> folderName(source.treeUri)
+                    is ImportSource.SingleFile -> null
+                } ?: ChapterPlan.titleFromFileName(picked.first().name)
+
+                val book = Book(
+                    id = id,
+                    title = title,
+                    author = tags.author.orEmpty(),
+                    coverPath = tags.coverPath,
+                    durationMs = imported.sumOf { it.durationMs },
+                    sourceKey = key
+                )
+                val files = local.mapIndexed { i, (p, f) ->
+                    BookFile(id, i, p.name, f.absolutePath, f.length(), imported[i].durationMs)
+                }
+                val chapters = planned.mapIndexed { i, c -> Chapter(id, i, c.title, c.startMs, c.endMs, c.fileIndex) }
+                books.insertImported(book, files, chapters)
+                ImportOutcome.Imported(id)
+            } catch (e: Throwable) {
+                dir.deleteRecursively()
+                throw e
+            }
+        }
+
+    private fun describe(uri: Uri): Picked? = resolver.query(
+        uri,
+        arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE),
+        null,
+        null,
+        null
+    )?.use { c -> if (c.moveToFirst()) Picked(uri, c.getString(0) ?: "audio", c.getLong(1)) else null }
+
+    private fun listFolder(treeUri: Uri): List<Picked> {
+        val out = mutableListOf<Picked>()
+        val rootDoc = DocumentsContract.getTreeDocumentId(treeUri)
+        fun walk(docId: String, depth: Int) {
+            val children = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, docId)
+            resolver.query(
+                children,
+                arrayOf(
+                    DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                    DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+                    DocumentsContract.Document.COLUMN_MIME_TYPE,
+                    DocumentsContract.Document.COLUMN_SIZE
+                ),
+                null,
+                null,
+                null
+            )?.use { c ->
+                while (c.moveToNext()) {
+                    val id = c.getString(0)
+                    val name = c.getString(1) ?: continue
+                    if (c.getString(2) == DocumentsContract.Document.MIME_TYPE_DIR) {
+                        if (depth < 2) walk(id, depth + 1)
+                    } else {
+                        out += Picked(DocumentsContract.buildDocumentUriUsingTree(treeUri, id), name, c.getLong(3))
+                    }
+                }
+            }
+        }
+        walk(rootDoc, 0)
+        return out
+    }
+
+    private fun folderName(treeUri: Uri): String? =
+        DocumentsContract.getTreeDocumentId(treeUri).substringAfterLast(':').substringAfterLast('/').ifBlank { null }
+
+    private data class Tags(val title: String?, val album: String?, val author: String?, val coverPath: String?)
+
+    private fun readTags(file: File, dir: File): Tags {
+        val r = MediaMetadataRetriever()
+        return try {
+            r.setDataSource(file.absolutePath)
+            fun meta(key: Int) = r.extractMetadata(key)?.trim()?.ifBlank { null }
+            val cover = r.embeddedPicture?.let { bytes ->
+                File(dir, "cover.jpg").apply { writeBytes(bytes) }.absolutePath
+            }
+            Tags(
+                title = meta(MediaMetadataRetriever.METADATA_KEY_TITLE),
+                album = meta(MediaMetadataRetriever.METADATA_KEY_ALBUM),
+                author = meta(MediaMetadataRetriever.METADATA_KEY_ARTIST)
+                    ?: meta(MediaMetadataRetriever.METADATA_KEY_ALBUMARTIST)
+                    ?: meta(MediaMetadataRetriever.METADATA_KEY_AUTHOR),
+                coverPath = cover
+            )
+        } catch (_: Exception) {
+            Tags(null, null, null, null)
+        } finally {
+            r.release()
+        }
+    }
+
+    private fun durationOf(file: File): Long {
+        val r = MediaMetadataRetriever()
+        return try {
+            r.setDataSource(file.absolutePath)
+            r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
+        } catch (_: Exception) {
+            0L
+        } finally {
+            r.release()
+        }
+    }
+
+    private fun sourceKey(picked: List<Picked>): String {
+        val md = MessageDigest.getInstance("SHA-256")
+        picked.forEach { md.update("${it.name}:${it.size};".toByteArray()) }
+        return md.digest().joinToString("") { "%02x".format(it) }
+    }
+
+    companion object {
+        private val MP4_EXTENSIONS = setOf("m4b", "m4a", "mp4")
+        private val AUDIO_EXTENSIONS = MP4_EXTENSIONS + setOf("aac", "mp3", "ogg", "opus", "flac", "wav")
+
+        fun isAudio(name: String) = name.substringAfterLast('.', "").lowercase() in AUDIO_EXTENSIONS
+
+        fun bookDir(context: Context, bookId: String) = File(context.filesDir, "books/$bookId")
+    }
+}

@@ -1,0 +1,269 @@
+package no.highres.audiobook.ui.book
+
+import androidx.annotation.DrawableRes
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
+import no.highres.audiobook.R
+import no.highres.audiobook.data.BookStatus
+import no.highres.audiobook.player.chapterAt
+import no.highres.audiobook.ui.LocalContainer
+import no.highres.audiobook.ui.components.CoverImage
+import no.highres.audiobook.ui.components.IconAction
+import no.highres.audiobook.ui.components.ListRow
+import no.highres.audiobook.ui.components.PrimaryButton
+import no.highres.audiobook.ui.components.Sheet
+import no.highres.audiobook.ui.format.clock
+import no.highres.audiobook.ui.format.hoursMinutes
+import no.highres.audiobook.ui.library.formatIndex
+import no.highres.audiobook.ui.player.ChaptersSheet
+import no.highres.audiobook.ui.theme.Radius
+import no.highres.audiobook.ui.theme.Space
+import no.highres.audiobook.ui.theme.Theme
+
+@Composable
+fun BookScreen(bookId: String, onBack: () -> Unit, onPlay: (String) -> Unit, onDeleted: () -> Unit) {
+    val container = LocalContainer.current
+    val dao = container.db.books()
+    val book by remember(bookId) { dao.observe(bookId) }.collectAsState(initial = null)
+    val chapters by remember(bookId) { dao.observeChapters(bookId) }.collectAsState(initial = emptyList())
+    val bookmarks by remember(bookId) { container.db.bookmarks().observe(bookId) }.collectAsState(initial = emptyList())
+    val now by container.engine.state.collectAsState()
+    val scope = rememberCoroutineScope()
+    var showEdit by rememberSaveable { mutableStateOf(false) }
+    var showMore by rememberSaveable { mutableStateOf(false) }
+    var showChapters by rememberSaveable { mutableStateOf(false) }
+    var confirmDelete by rememberSaveable { mutableStateOf(false) }
+
+    val b = book ?: return
+    val c = Theme.colors
+    val loaded = now?.book?.id == b.id
+    val position = if (loaded) now!!.positionMs else b.positionMs
+    val current = chapterAt(chapters.map { it.startMs }, position)
+    val started = b.status == BookStatus.IN_PROGRESS
+
+    fun playAt(ms: Long) {
+        scope.launch {
+            container.engine.load(b.id, play = true)
+            container.engine.seekTo(ms)
+        }
+    }
+
+    LazyColumn(Modifier.fillMaxSize()) {
+        item {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = Space.s2, vertical = Space.s2),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IconAction(R.drawable.ic_chevron_left, stringResource(R.string.back), onBack)
+                Spacer(Modifier.weight(1f))
+                IconAction(R.drawable.ic_dots, stringResource(R.string.more), { showMore = true })
+            }
+        }
+        item {
+            Column(
+                Modifier.fillMaxWidth().padding(horizontal = Space.s6),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                CoverImage(b.coverPath, b.title, Modifier.size(200.dp), corner = Radius.lg)
+                Text(
+                    b.title,
+                    style = Theme.type.titleMd,
+                    color = c.text,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.padding(top = Space.s5)
+                )
+                if (b.author.isNotBlank()) Text(b.author, style = Theme.type.body, color = c.textMuted)
+                Text(
+                    listOfNotNull(
+                        b.series?.let { s ->
+                            b.seriesIndex?.let { stringResource(R.string.series_book, s, formatIndex(it)) } ?: s
+                        },
+                        hoursMinutes(b.durationMs)
+                    ).joinToString(" · "),
+                    style = Theme.type.caption,
+                    color = c.textMuted,
+                    modifier = Modifier.padding(top = Space.s1)
+                )
+                PrimaryButton(
+                    text = when {
+                        b.status == BookStatus.FINISHED -> stringResource(R.string.listen_again)
+                        started -> stringResource(R.string.resume_left, hoursMinutes(b.durationMs - position))
+                        else -> stringResource(R.string.play)
+                    },
+                    icon = R.drawable.ic_player_play_filled,
+                    onClick = {
+                        if (b.status == BookStatus.FINISHED) playAt(0) else onPlay(b.id)
+                    },
+                    modifier = Modifier.fillMaxWidth().padding(top = Space.s5)
+                )
+                Row(
+                    Modifier.fillMaxWidth().padding(top = Space.s4),
+                    horizontalArrangement = Arrangement.SpaceEvenly
+                ) {
+                    RoundAction(R.drawable.ic_pencil, stringResource(R.string.edit)) { showEdit = true }
+                    RoundAction(
+                        R.drawable.ic_circle_check,
+                        stringResource(
+                            if (b.status == BookStatus.FINISHED) R.string.mark_unfinished else R.string.mark_finished
+                        )
+                    ) {
+                        scope.launch { container.editor.setFinished(b.id, b.status != BookStatus.FINISHED) }
+                    }
+                }
+            }
+        }
+        if (chapters.isNotEmpty()) {
+            item {
+                SectionHead(
+                    stringResource(R.string.chapters),
+                    action = stringResource(R.string.see_all, chapters.size),
+                    onAction = { showChapters = true }
+                )
+            }
+            val from = (current - 1).coerceAtLeast(0)
+            val visible = chapters.drop(from).take(5)
+            itemsIndexed(visible, key = { _, ch -> "ch${ch.index}" }) { _, ch ->
+                val isCurrent = ch.index == current && started
+                ListRow(
+                    title = ch.title,
+                    subtitle = if (isCurrent) stringResource(R.string.now_playing) else null,
+                    highlighted = isCurrent,
+                    onClick = { playAt(ch.startMs) }
+                ) {
+                    Text(clock(ch.endMs - ch.startMs), style = Theme.type.mono, color = c.textMuted)
+                }
+            }
+        }
+        if (bookmarks.isNotEmpty()) {
+            item { SectionHead(stringResource(R.string.bookmarks)) }
+            itemsIndexed(bookmarks, key = { _, m -> "bm${m.id}" }) { _, m ->
+                val ch = chapters.getOrNull(chapterAt(chapters.map { it.startMs }, m.positionMs))
+                ListRow(
+                    title = m.note.ifBlank { stringResource(R.string.no_note) },
+                    titleColor = if (m.note.isBlank()) c.textMuted else c.text,
+                    subtitle = listOfNotNull(ch?.title, clock(m.positionMs)).joinToString(" · "),
+                    icon = R.drawable.ic_bookmark,
+                    onClick = { playAt(m.positionMs) }
+                )
+            }
+        }
+        item { Spacer(Modifier.size(Space.s8)) }
+    }
+
+    if (showChapters) {
+        ChaptersSheet(chapters, current, onPick = {
+            showChapters = false
+            playAt(chapters[it].startMs)
+        }, onDismiss = { showChapters = false })
+    }
+    if (showEdit) {
+        EditBookSheet(b, onDismiss = { showEdit = false })
+    }
+    if (showMore) {
+        Sheet(onDismiss = { showMore = false }) {
+            ListRow(stringResource(R.string.edit), icon = R.drawable.ic_pencil, onClick = {
+                showMore = false
+                showEdit = true
+            })
+            ListRow(stringResource(R.string.delete_book), icon = R.drawable.ic_trash, titleColor = c.danger, onClick = {
+                showMore = false
+                confirmDelete = true
+            })
+        }
+    }
+    if (confirmDelete) {
+        Sheet(onDismiss = { confirmDelete = false }, title = stringResource(R.string.delete_title, b.title)) {
+            Text(
+                stringResource(R.string.delete_body),
+                style = Theme.type.body,
+                color = c.textMuted,
+                modifier = Modifier.padding(horizontal = Space.s5, vertical = Space.s2)
+            )
+            ListRow(stringResource(R.string.delete_book), icon = R.drawable.ic_trash, titleColor = c.danger, onClick = {
+                confirmDelete = false
+                scope.launch {
+                    if (container.engine.state.value?.book?.id == b.id) container.engine.unload()
+                    container.editor.delete(b.id)
+                    onDeleted()
+                }
+            })
+            ListRow(stringResource(R.string.cancel), onClick = { confirmDelete = false })
+        }
+    }
+}
+
+@Composable
+private fun SectionHead(title: String, action: String? = null, onAction: () -> Unit = {}) {
+    Row(
+        Modifier.fillMaxWidth().padding(start = Space.s5, end = Space.s3, top = Space.s6, bottom = Space.s1),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(title, style = Theme.type.titleSm, color = Theme.colors.text, modifier = Modifier.weight(1f))
+        if (action != null) {
+            Text(
+                action,
+                style = Theme.type.bodyStrong,
+                color = Theme.colors.accent,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(Radius.sm))
+                    .clickable(role = Role.Button, onClick = onAction)
+                    .padding(Space.s2)
+            )
+        }
+    }
+}
+
+@Composable
+private fun RoundAction(@DrawableRes icon: Int, label: String, onClick: () -> Unit) {
+    val c = Theme.colors
+    Column(
+        Modifier
+            .clip(RoundedCornerShape(Radius.md))
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(Space.s2),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(Space.s1)
+    ) {
+        Column(
+            Modifier
+                .size(44.dp)
+                .clip(CircleShape)
+                .then(Modifier),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            Icon(painterResource(icon), null, tint = c.text, modifier = Modifier.size(22.dp))
+        }
+        Text(label, style = Theme.type.caption, color = c.textMuted)
+    }
+}

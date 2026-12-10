@@ -5,9 +5,97 @@
     <string name="tab_library">Library</string>
     <string name="tab_podcasts">Podcasts</string>
     <string name="tab_you">You</string>
+    <string name="coming_later">Coming in a later update.</string>
 
+    <!-- Common -->
+    <string name="back">Back</string>
+    <string name="more">More</string>
+    <string name="play">Play</string>
+    <string name="pause">Pause</string>
+    <string name="save">Save</string>
+    <string name="cancel">Cancel</string>
+    <string name="edit">Edit</string>
+    <string name="try_again">Try again</string>
+    <string name="time_left">%1$s left</string>
+
+    <!-- Library -->
+    <string name="library_continue">Continue</string>
+    <string name="library_empty_title">Your library is empty</string>
+    <string name="library_empty_body">Import an audiobook from your phone. The app keeps its own copy, so you can delete the original.</string>
+    <string name="library_filter_empty">Nothing here yet.</string>
+    <string name="filter_title">Show</string>
+    <string name="filter_all">All books</string>
+    <string name="filter_in_progress">In progress</string>
+    <string name="filter_not_started">Not started</string>
+    <string name="filter_finished">Finished</string>
+    <string name="filter_authors">By author</string>
+    <string name="filter_series">By series</string>
+    <string name="status_finished">Finished</string>
+    <plurals name="books_count">
+        <item quantity="one">%d book</item>
+        <item quantity="other">%d books</item>
+    </plurals>
+    <plurals name="authors_count">
+        <item quantity="one">%d author</item>
+        <item quantity="other">%d authors</item>
+    </plurals>
+
+    <!-- Import -->
     <string name="import_audiobook">Import audiobook</string>
     <string name="import_hint">M4B or MP3 folder</string>
+    <string name="import_m4b">Choose a file</string>
+    <string name="import_m4b_hint">One M4B or MP3 file</string>
+    <string name="import_folder">Choose a folder</string>
+    <string name="import_folder_hint">A folder of MP3 files, one book</string>
+    <string name="importing">Importing</string>
+    <string name="importing_hint">Copying the audio into the app. You can keep using it meanwhile.</string>
+    <string name="import_failed">Import didn’t work</string>
+    <string name="import_no_audio">No audio files found. Pick an M4B or MP3 file, or a folder that contains them.</string>
+    <string name="import_error">The files couldn’t be copied. Check that there is free space on the phone and try again.</string>
+    <string name="confirm_details">Check the details</string>
 
-    <string name="coming_later">Coming in a later update.</string>
+    <!-- Book -->
+    <string name="series_book">%1$s, book %2$s</string>
+    <string name="listen_again">Listen again</string>
+    <string name="resume_left">Resume · %1$s left</string>
+    <string name="mark_finished">Mark finished</string>
+    <string name="mark_unfinished">Not finished</string>
+    <string name="chapters">Chapters</string>
+    <string name="see_all">See all %1$d</string>
+    <string name="now_playing">Now playing</string>
+    <string name="bookmarks">Bookmarks</string>
+    <string name="bookmarks_empty">No bookmarks yet. Add one from the player.</string>
+    <string name="no_note">No note</string>
+    <string name="note">Note</string>
+    <string name="edit_note">Edit note</string>
+    <string name="add_bookmark">Add bookmark</string>
+    <string name="delete_book">Delete book</string>
+    <string name="delete_title">Delete “%1$s”?</string>
+    <string name="delete_body">The audio, position and bookmarks are removed from this phone.</string>
+    <string name="edit_book">Edit book</string>
+    <string name="change_cover">Change cover</string>
+    <string name="change_cover_hint">Pick an image from your phone</string>
+    <string name="field_title">Title</string>
+    <string name="field_author">Author</string>
+    <string name="field_series">Series</string>
+    <string name="field_number">Number</string>
+
+    <!-- Player -->
+    <string name="kind_audiobook">Audiobook</string>
+    <string name="open_player">Open player</string>
+    <string name="close_player">Close player</string>
+    <string name="skip_back">Skip back 15 seconds</string>
+    <string name="skip_forward">Skip forward 30 seconds</string>
+    <string name="chapter_of">%1$d of %2$d</string>
+    <string name="speed_title">Speed %1$s</string>
+    <string name="skip_silence">Skip silence</string>
+    <string name="skip_silence_hint">Shortens long pauses</string>
+    <string name="voice_boost">Voice boost</string>
+    <string name="voice_boost_hint">Louder, clearer speech</string>
+    <string name="saved_for_this_book">Saved for this book.</string>
+    <string name="sleep_timer">Sleep timer</string>
+    <string name="sleep_off">Turn off</string>
+    <string name="sleep_end_of_chapter">End of chapter</string>
+    <string name="sleep_hint">Fades out at the end. Shake the phone for 10 more minutes.</string>
+    <string name="minutes">%1$d minutes</string>
 </resources>
