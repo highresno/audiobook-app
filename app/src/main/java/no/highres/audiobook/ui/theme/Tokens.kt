@@ -82,6 +82,7 @@ object Radius {
     val md = 10.dp
     val lg = 16.dp
     val xl = 22.dp
+    val full = 999.dp
 }
 
 object Motion {
