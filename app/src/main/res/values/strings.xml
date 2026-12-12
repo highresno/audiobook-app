@@ -54,6 +54,7 @@
     <string name="import_folder_hint">A folder of MP3 files, one book</string>
     <string name="importing_title">Importing audiobook</string>
     <string name="importing_pct">Importing audiobook · %1$d%%</string>
+    <string name="finding_chapters_pct">Finding chapters · %1$d%%</string>
     <string name="already_in_library">This book is already in your library</string>
     <string name="import_failed">Import didn’t work</string>
     <string name="import_no_audio">No audio files found. Pick an M4B or MP3 file, or a folder that contains them.</string>

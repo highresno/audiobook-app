@@ -7,6 +7,7 @@ Every change to the app, newest first. Each improvement round links its full aud
 Audit: [docs/audits/round-08-2026-12-12.md](docs/audits/round-08-2026-12-12.md)
 
 ### Added
+- Chapters for MP3 books in one file (spec: [docs/specs/mp3-auto-chapters.md](docs/specs/mp3-auto-chapters.md)). When you import a long file without chapters, the app listens through it for the long pauses narrators leave between chapters and starts a chapter at each one, just before the voice comes back. Pauses between sentences never count, and no chapter is shorter than five minutes. If a file has no clear pauses, or can't be read, it is split into parts of about 30 minutes instead. The banner shows "Finding chapters" while this runs; chapters are named Chapter 1, 2… and can be renamed in the player.
 - "Bookmark added" from the prototype: Add bookmark in the player's More sheet saves the bookmark at once and shows where it is (chapter and time), with an optional note. Skip keeps it without a note; Save note adds one.
 
 ### Fixed
@@ -34,6 +35,7 @@ Audit: [docs/audits/round-08-2026-12-12.md](docs/audits/round-08-2026-12-12.md)
 ### Deferred
 - B11: a listening stretch that is still open when Android kills the app is not saved. Low impact; it needs a provisional row written every few seconds.
 - Chapter-by-chapter progress on the lock screen (see B4 above).
+- ID3 chapter frames inside MP3 files, and finding chapters again for a book that is already imported.
 - An R8 build, committed Room schemas, engine tests with a real ExoPlayer, web cover search and series grouping.
 
 ## Round 7 — 2026-12-12

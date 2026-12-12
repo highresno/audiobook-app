@@ -11,7 +11,8 @@ import kotlinx.coroutines.launch
 sealed interface ImportState {
     data object Idle : ImportState
 
-    data class Copying(val progress: Float) : ImportState
+    /** [findingChapters]: the files are copied, and a long file is being read to find its chapters. */
+    data class Copying(val progress: Float, val findingChapters: Boolean = false) : ImportState
 
     /** Import finished. The UI opens the edit sheet so the user can confirm details. */
     data class Done(val bookId: String, val existing: Boolean) : ImportState
@@ -39,13 +40,18 @@ class ImportController(
         keepAlive()
         job = scope.launch {
             _state.value = try {
-                when (val r = importer.import(source) { p -> _state.value = ImportState.Copying(p) }) {
+                val outcome = importer.import(
+                    source,
+                    onProgress = { p -> _state.value = ImportState.Copying(p) },
+                    onFindingChapters = { p -> _state.value = ImportState.Copying(p, findingChapters = true) }
+                )
+                when (outcome) {
                     is ImportOutcome.Imported -> {
-                        onImported(r.bookId)
-                        ImportState.Done(r.bookId, existing = false)
+                        onImported(outcome.bookId)
+                        ImportState.Done(outcome.bookId, existing = false)
                     }
 
-                    is ImportOutcome.AlreadyInLibrary -> ImportState.Done(r.bookId, existing = true)
+                    is ImportOutcome.AlreadyInLibrary -> ImportState.Done(outcome.bookId, existing = true)
 
                     ImportOutcome.NoAudio -> ImportState.Failed(ImportState.Reason.NO_AUDIO)
                 }

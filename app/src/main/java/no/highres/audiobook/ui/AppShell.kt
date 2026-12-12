@@ -160,7 +160,10 @@ fun AppShell() {
                 Column {
                     when (val s = importState) {
                         is ImportState.Copying -> ImportBanner(
-                            stringResource(R.string.importing_pct, (s.progress * 100).toInt()),
+                            stringResource(
+                                if (s.findingChapters) R.string.finding_chapters_pct else R.string.importing_pct,
+                                (s.progress * 100).toInt()
+                            ),
                             progress = s.progress,
                             action = stringResource(R.string.cancel),
                             onAction = { container.imports.cancel() }

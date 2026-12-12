@@ -41,8 +41,15 @@ class BookImporter(private val context: Context, private val books: BookDao) {
 
     private val resolver: ContentResolver get() = context.contentResolver
 
-    /** [onProgress] gets 0..1 while copying. */
-    suspend fun import(source: ImportSource, onProgress: (Float) -> Unit = {}): ImportOutcome =
+    /**
+     * [onProgress] gets 0..1 while copying, and [onFindingChapters] 0..1 while a long file without chapters is
+     * read to find its chapter breaks.
+     */
+    suspend fun import(
+        source: ImportSource,
+        onProgress: (Float) -> Unit = {},
+        onFindingChapters: (Float) -> Unit = {}
+    ): ImportOutcome =
         withContext(Dispatchers.IO) {
             val picked = when (source) {
                 is ImportSource.SingleFile -> listOfNotNull(describe(source.uri))
@@ -85,7 +92,7 @@ class BookImporter(private val context: Context, private val books: BookDao) {
                         emptyList()
                     }
                     ImportedFile(p.name, durationOf(f), marks)
-                }
+                }.let { files -> withFoundChapters(files, local.map { it.second }, onFindingChapters) }
                 val planned = ChapterPlan.build(imported)
                 val title = tags.album ?: tags.title ?: when (source) {
                     is ImportSource.Folder -> folderName(source.treeUri)
@@ -111,6 +118,35 @@ class BookImporter(private val context: Context, private val books: BookDao) {
                 throw e
             }
         }
+
+    /**
+     * A long file with no chapter marks (an MP3 book in one file) gets chapters at its long silences, or even parts
+     * when it has none or can't be decoded. Files that already have chapters, and short files, stay as they are.
+     */
+    private suspend fun withFoundChapters(
+        files: List<ImportedFile>,
+        local: List<File>,
+        onProgress: (Float) -> Unit
+    ): List<ImportedFile> {
+        val long = files.indices.filter { i ->
+            files[i].marks.isEmpty() && files[i].durationMs >= SilenceChapters.MIN_FILE_MS
+        }
+        if (long.isEmpty()) return files
+        val total = long.sumOf { files[it].durationMs }.toFloat()
+        var done = 0L
+        return files.mapIndexed { i, f ->
+            if (i !in long) return@mapIndexed f
+            val before = done
+            val levels = SilenceScanner.levels(local[i], f.durationMs) { p ->
+                onProgress(((before + p * f.durationMs) / total).coerceIn(0f, 1f))
+            }
+            done += f.durationMs
+            val breaks = levels?.let { SilenceChapters.breaks(it, SilenceScanner.WINDOW_MS, f.durationMs) }
+                ?.takeIf { it.isNotEmpty() }
+                ?: SilenceChapters.evenBreaks(f.durationMs)
+            f.copy(marks = SilenceChapters.marks(breaks))
+        }
+    }
 
     /** Deletes book folders left behind by an import that never finished (for example the app was killed). */
     suspend fun removeUnfinishedImports(importRunning: Boolean) = withContext(Dispatchers.IO) {
