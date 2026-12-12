@@ -75,7 +75,8 @@ data class SnapshotPodcast(
     val voiceBoost: Boolean = false,
     val introSkipSec: Int = 0,
     val outroSkipSec: Int = 0,
-    val addedAt: Long = 0
+    val addedAt: Long = 0,
+    val oldestFirst: Boolean = false
 )
 
 @Serializable

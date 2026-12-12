@@ -62,7 +62,7 @@ import no.highres.audiobook.ui.theme.Theme
 
 private enum class PodcastSheet { SETTINGS, EDIT, UNSUBSCRIBE }
 
-/** One podcast: cover, name, settings and edit, and its episodes newest first. */
+/** One podcast: cover, name, settings and edit, and its episodes in the podcast's own order (newest first by default). */
 @Composable
 fun PodcastScreen(podcastId: String, onBack: () -> Unit, onOpenPlayer: () -> Unit) {
     val container = LocalContainer.current
@@ -73,7 +73,8 @@ fun PodcastScreen(podcastId: String, onBack: () -> Unit, onOpenPlayer: () -> Uni
     // Null until the database answers, so "No episodes" never flashes while the page opens.
     val loadedEpisodes by remember(podcastId) { container.db.podcasts().observeEpisodes(podcastId) }
         .collectAsState(initial = null)
-    val episodes = loadedEpisodes.orEmpty()
+    val oldestFirst = lookup?.podcast?.oldestFirst == true
+    val episodes = loadedEpisodes.orEmpty().let { if (oldestFirst) it.asReversed() else it }
     val now by container.engine.state.collectAsState()
     val queued by remember { container.upNext.ids }.collectAsState(initial = emptyList())
     var sheet by rememberSaveable { mutableStateOf<PodcastSheet?>(null) }

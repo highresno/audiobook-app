@@ -26,7 +26,7 @@ interface PodcastDao {
     /** Emits when anything that goes into library.json changes, but not on every feed refresh. */
     @Query(
         "SELECT id, feedUrl, customTitle, customImagePath, speed, skipSilence, voiceBoost, introSkipSec, " +
-            "outroSkipSec FROM podcasts ORDER BY id"
+            "outroSkipSec, oldestFirst FROM podcasts ORDER BY id"
     )
     fun observeBackupKey(): Flow<List<PodcastBackupKey>>
 
@@ -52,6 +52,9 @@ interface PodcastDao {
 
     @Query("UPDATE podcasts SET introSkipSec = :introSec, outroSkipSec = :outroSec WHERE id = :id")
     suspend fun setSkips(id: String, introSec: Int, outroSec: Int)
+
+    @Query("UPDATE podcasts SET oldestFirst = :oldestFirst WHERE id = :id")
+    suspend fun setOldestFirst(id: String, oldestFirst: Boolean)
 
     @Query("UPDATE podcasts SET customTitle = :title WHERE id = :id")
     suspend fun setCustomTitle(id: String, title: String?)

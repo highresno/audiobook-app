@@ -61,7 +61,7 @@ import no.highres.audiobook.ui.theme.Theme
 private val INTRO_CHOICES = listOf(0, 15, 30, 45, 60)
 private val OUTRO_CHOICES = listOf(0, 30, 60)
 
-/** Speed, intro and outro skips, edit, and unsubscribe for one podcast. */
+/** Speed, intro and outro skips, episode order, edit, and unsubscribe for one podcast. */
 @Composable
 fun PodcastSettingsSheet(p: Podcast, onEdit: () -> Unit, onUnsubscribe: () -> Unit, onDismiss: () -> Unit) {
     val container = LocalContainer.current
@@ -87,6 +87,15 @@ fun PodcastSettingsSheet(p: Podcast, onEdit: () -> Unit, onUnsubscribe: () -> Un
             OUTRO_CHOICES,
             p.outroSkipSec
         ) { v -> container.appScope.launch { container.podcasts.setSkips(p.id, p.introSkipSec, v) } }
+        Column(Modifier.padding(vertical = Space.s1)) {
+            ListRow(stringResource(R.string.episode_order))
+            Segmented(
+                listOf(stringResource(R.string.newest_first), stringResource(R.string.oldest_first)),
+                selected = if (p.oldestFirst) 1 else 0,
+                onSelect = { i -> container.appScope.launch { container.podcasts.setOldestFirst(p.id, i == 1) } },
+                modifier = Modifier.padding(horizontal = Space.s5)
+            )
+        }
         ListRow(stringResource(R.string.edit_name_and_image), icon = R.drawable.ic_pencil, onClick = onEdit)
         ListRow(stringResource(R.string.unsubscribe), titleColor = c.danger, onClick = onUnsubscribe)
     }

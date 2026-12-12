@@ -1,0 +1,34 @@
+package no.highres.audiobook.data
+
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+
+/**
+ * Bookmarks of a book or an episode, in one place, so the player's bookmark sheet works the same for both.
+ * Episode bookmarks are shown as [Bookmark]s whose bookId is the episode's id.
+ */
+class Bookmarks(private val db: AppDatabase) {
+    fun observe(itemId: String, isEpisode: Boolean): Flow<List<Bookmark>> = if (isEpisode) {
+        db.episodeBookmarks().observe(itemId).map { list ->
+            list.map { Bookmark(id = it.id, bookId = it.episodeId, positionMs = it.positionMs, note = it.note) }
+        }
+    } else {
+        db.bookmarks().observe(itemId)
+    }
+
+    suspend fun add(itemId: String, isEpisode: Boolean, positionMs: Long) {
+        if (isEpisode) {
+            db.episodeBookmarks().insert(EpisodeBookmark(episodeId = itemId, positionMs = positionMs))
+        } else {
+            db.bookmarks().insert(Bookmark(bookId = itemId, positionMs = positionMs))
+        }
+    }
+
+    suspend fun setNote(id: Long, isEpisode: Boolean, note: String) {
+        if (isEpisode) db.episodeBookmarks().setNote(id, note) else db.bookmarks().setNote(id, note)
+    }
+
+    suspend fun delete(id: Long, isEpisode: Boolean) {
+        if (isEpisode) db.episodeBookmarks().delete(id) else db.bookmarks().delete(id)
+    }
+}

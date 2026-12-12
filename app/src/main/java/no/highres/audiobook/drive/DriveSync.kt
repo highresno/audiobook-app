@@ -391,7 +391,8 @@ class DriveSync(
                     voiceBoost = p.voiceBoost,
                     introSkipSec = p.introSkipSec,
                     outroSkipSec = p.outroSkipSec,
-                    addedAt = p.addedAt
+                    addedAt = p.addedAt,
+                    oldestFirst = p.oldestFirst
                 )
             }
         )
@@ -500,7 +501,8 @@ class DriveSync(
                     voiceBoost = s.voiceBoost,
                     introSkipSec = s.introSkipSec,
                     outroSkipSec = s.outroSkipSec,
-                    addedAt = s.addedAt.takeIf { it > 0 } ?: System.currentTimeMillis()
+                    addedAt = s.addedAt.takeIf { it > 0 } ?: System.currentTimeMillis(),
+                    oldestFirst = s.oldestFirst
                 )
             )
             s.customImageDriveId?.let { driveId ->

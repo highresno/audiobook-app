@@ -57,6 +57,18 @@ class MigrationTest {
                 assertEquals(1, room.books().files("b1").size)
                 assertEquals("Note", room.bookmarks().observe("b1").first().single().note)
                 assertEquals(emptyList<Podcast>(), room.podcasts().all())
+                // Version 6: episode bookmarks and each podcast's episode order work on an upgraded database.
+                room.podcasts().insert(Podcast(id = "p1", feedUrl = "https://example.com/feed", title = "Show"))
+                assertEquals(false, room.podcasts().get("p1")!!.oldestFirst)
+                room.podcasts().setOldestFirst("p1", true)
+                assertEquals(true, room.podcasts().get("p1")!!.oldestFirst)
+                room.podcasts().insertEpisodes(
+                    listOf(
+                        Episode(id = "e1", podcastId = "p1", guid = "g", title = "One", publishedAt = 1, audioUrl = "u")
+                    )
+                )
+                room.episodeBookmarks().insert(EpisodeBookmark(episodeId = "e1", positionMs = 42_000))
+                assertEquals(42_000L, room.episodeBookmarks().observe("e1").first().single().positionMs)
             }
         } finally {
             room.close()

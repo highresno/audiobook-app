@@ -145,6 +145,8 @@ class Podcasts(private val context: Context, private val dao: PodcastDao, privat
 
     suspend fun setSkips(id: String, introSec: Int, outroSec: Int) = dao.setSkips(id, introSec, outroSec)
 
+    suspend fun setOldestFirst(id: String, oldestFirst: Boolean) = dao.setOldestFirst(id, oldestFirst)
+
     suspend fun rename(id: String, title: String) {
         val p = dao.get(id) ?: return
         val t = title.trim()

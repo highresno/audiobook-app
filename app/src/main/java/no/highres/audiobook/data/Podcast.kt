@@ -1,5 +1,6 @@
 package no.highres.audiobook.data
 
+import androidx.room.ColumnInfo
 import androidx.room.Embedded
 import androidx.room.Entity
 import androidx.room.PrimaryKey
@@ -23,7 +24,9 @@ data class Podcast(
     val introSkipSec: Int = 0,
     val outroSkipSec: Int = 0,
     val addedAt: Long = System.currentTimeMillis(),
-    val lastRefreshedAt: Long? = null
+    val lastRefreshedAt: Long? = null,
+    /** Episode list order on the podcast page: newest first (most podcasts) or oldest first (series to follow). */
+    @ColumnInfo(defaultValue = "0") val oldestFirst: Boolean = false
 ) {
     val shownTitle: String get() = customTitle?.takeIf { it.isNotBlank() } ?: title
 
@@ -47,5 +50,6 @@ data class PodcastBackupKey(
     val skipSilence: Boolean,
     val voiceBoost: Boolean,
     val introSkipSec: Int,
-    val outroSkipSec: Int
+    val outroSkipSec: Int,
+    val oldestFirst: Boolean
 )

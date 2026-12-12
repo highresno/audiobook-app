@@ -16,15 +16,18 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         Podcast::class,
         Episode::class,
         QueueItem::class,
-        ListenSession::class
+        ListenSession::class,
+        EpisodeBookmark::class
     ],
-    version = 5,
+    version = 6,
     exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {
     abstract fun books(): BookDao
 
     abstract fun bookmarks(): BookmarkDao
+
+    abstract fun episodeBookmarks(): EpisodeBookmarkDao
 
     abstract fun podcasts(): PodcastDao
 
@@ -40,7 +43,7 @@ abstract class AppDatabase : RoomDatabase() {
 
         /** Every migration, oldest first. MigrationTest upgrades a version 1 database with these. */
         internal val ALL_MIGRATIONS: Array<Migration> by lazy {
-            arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+            arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
         }
 
         internal val MIGRATION_1_2 = object : Migration(1, 2) {
@@ -100,6 +103,26 @@ abstract class AppDatabase : RoomDatabase() {
                 db.execSQL(
                     "CREATE INDEX IF NOT EXISTS `index_listen_sessions_startedAt` ON `listen_sessions` (`startedAt`)"
                 )
+            }
+        }
+
+        /**
+         * Bookmarks in episodes, and each podcast's episode order. Must match [EpisodeBookmark] and [Podcast]
+         * exactly, or Room refuses to open.
+         */
+        internal val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `episode_bookmarks` " +
+                        "(`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `episodeId` TEXT NOT NULL, " +
+                        "`positionMs` INTEGER NOT NULL, `note` TEXT NOT NULL, " +
+                        "`createdAt` INTEGER NOT NULL, FOREIGN KEY(`episodeId`) REFERENCES `episodes`(`id`) " +
+                        "ON UPDATE NO ACTION ON DELETE CASCADE )"
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_episode_bookmarks_episodeId` ON `episode_bookmarks` (`episodeId`)"
+                )
+                db.execSQL("ALTER TABLE podcasts ADD COLUMN `oldestFirst` INTEGER NOT NULL DEFAULT 0")
             }
         }
     }

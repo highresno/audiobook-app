@@ -6,6 +6,10 @@ Every change to the app, newest first. Each improvement round links its full aud
 
 Audit: [docs/audits/round-07-2026-12-12.md](docs/audits/round-07-2026-12-12.md)
 
+### Added
+- Bookmarks in podcast episodes (spec: [docs/specs/episode-bookmarks-and-order.md](docs/specs/episode-bookmarks-and-order.md)). While an episode plays, More has Add bookmark and Bookmarks, with the same notes, editing and tap-to-jump as in books. They go away with the episode when you unfollow the podcast, and like episodes they are never put in Google Drive.
+- Episode order per podcast: Newest first or Oldest first, in the podcast's settings. Oldest first suits story podcasts you follow from the start. The choice is backed up to Google Drive with the podcast.
+
 ### Fixed
 - Play from earbuds, the widget, the lock screen or the car after the app was closed resumes your book again (audit C1, critical). Since round 6 it started an empty player, marked the book or episode as finished and jumped to Up next. The engine now gives the player the files itself, only skips loading when the player really holds them, and never marks an item finished or starts Up next when nothing actually played to the end. Tests cover both rules.
 - Saving the Edit book sheet can no longer crash the app (M3). A picked image is copied into the app the moment you pick it, because Android's permission to read it ends when the app is closed; Save waits while a cover is still being copied or downloaded, and if saving fails the sheet says so instead of closing. The Edit podcast sheet works the same way, and leftover preview images are cleaned up.

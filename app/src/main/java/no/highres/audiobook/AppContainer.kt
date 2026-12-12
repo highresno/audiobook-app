@@ -15,6 +15,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import no.highres.audiobook.data.AppDatabase
 import no.highres.audiobook.data.BookEditor
+import no.highres.audiobook.data.Bookmarks
 import no.highres.audiobook.drive.ConnectState
 import no.highres.audiobook.drive.DriveAuth
 import no.highres.audiobook.drive.DriveSync
@@ -62,6 +63,7 @@ class AppContainer(val context: Context) {
     val listening: ListeningStore by lazy { ListeningStore(db.books(), db.podcasts()) }
     val podcasts: Podcasts by lazy { Podcasts(context, db.podcasts(), appScope) }
     val upNext: UpNext by lazy { UpNext(db.queue()) }
+    val bookmarks: Bookmarks by lazy { Bookmarks(db) }
 
     /** Resume when connected. Null before Android 13, which the You tab then leaves out. */
     val autoResume: AutoResume? by lazy {

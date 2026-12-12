@@ -254,6 +254,9 @@
     <string name="skip_intro_hint">Start each episode after</string>
     <string name="skip_outro">Skip outro</string>
     <string name="skip_outro_hint">Move on to Up next before the end</string>
+    <string name="episode_order">Episode order</string>
+    <string name="newest_first">Newest first</string>
+    <string name="oldest_first">Oldest first</string>
     <string name="seconds_short">%1$ds</string>
     <string name="off">Off</string>
     <string name="edit_name_and_image">Edit name and image</string>

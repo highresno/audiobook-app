@@ -66,3 +66,5 @@ One row per concept. Code names are generic and stable. UI names can change.
 | Pending image | `PendingImage` | data/PendingImage.kt | A cover or podcast image picked or found in an edit sheet, copied to the cache at once and kept until Save. Never a `content://` link, whose read permission ends with the process. |
 | Skip icon | `SkipIcon`, `SkipIcons` | player/SkipIcons.kt | Which numbered skip icon (15, 30 …) the notification, lock screen and car show for the listener's skip lengths. |
 | Offline note | `OfflineNote`, `online()` | ui/library/LibraryScreen.kt, net/Online.kt | "Can't reach Google Drive" under the Library header while Drive is connected and the phone has no network. |
+| Episode bookmark | `EpisodeBookmark`, `EpisodeBookmarkDao`, `Bookmarks` | data/ | A bookmark in a podcast episode. `Bookmarks` serves book and episode bookmarks to the one `BookmarksSheet`. Not in `library.json`. |
+| Episode order | `Podcast.oldestFirst` | data/Podcast.kt | Per podcast: Newest first (default) or Oldest first on the podcast page. In `library.json`. |

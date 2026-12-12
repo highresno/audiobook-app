@@ -36,7 +36,6 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import no.highres.audiobook.R
-import no.highres.audiobook.data.Bookmark
 import no.highres.audiobook.data.Chapter
 import no.highres.audiobook.data.DownloadState
 import no.highres.audiobook.player.NowPlaying
@@ -286,18 +285,11 @@ fun MoreSheet(
     onDismiss: () -> Unit
 ) {
     if (now.item.isEpisode) {
-        EpisodeMoreSheet(now, onUpNext, onHistory, onDismiss)
+        EpisodeMoreSheet(now, onBookmarks, onUpNext, onHistory, onDismiss)
         return
     }
-    val container = LocalContainer.current
     Sheet(onDismiss) {
-        ListRow(stringResource(R.string.add_bookmark), icon = R.drawable.ic_bookmark, onClick = {
-            val at = container.engine.position()
-            container.appScope.launch {
-                container.db.bookmarks().insert(Bookmark(bookId = now.item.id, positionMs = at))
-            }
-            onBookmarks()
-        })
+        AddBookmarkRow(now, onBookmarks)
         if (now.chapters.isNotEmpty()) {
             ListRow(
                 stringResource(R.string.chapters),
@@ -317,6 +309,17 @@ fun MoreSheet(
     }
 }
 
+/** Adds a bookmark where the book or episode is now, then shows the list so a note can be added. */
+@Composable
+private fun AddBookmarkRow(now: NowPlaying, onBookmarks: () -> Unit) {
+    val container = LocalContainer.current
+    ListRow(stringResource(R.string.add_bookmark), icon = R.drawable.ic_bookmark, onClick = {
+        val at = container.engine.position()
+        container.appScope.launch { container.bookmarks.add(now.item.id, now.item.isEpisode, at) }
+        onBookmarks()
+    })
+}
+
 /** Opens Up next, with how many items wait there. */
 @Composable
 private fun UpNextRow(onClick: () -> Unit) {
@@ -329,14 +332,21 @@ private fun UpNextRow(onClick: () -> Unit) {
     }
 }
 
-/** An episode has no chapters or bookmarks: offer played state and the download instead. */
+/** An episode has no chapters: bookmarks, played state and the download instead. */
 @Composable
-private fun EpisodeMoreSheet(now: NowPlaying, onUpNext: () -> Unit, onHistory: () -> Unit, onDismiss: () -> Unit) {
+private fun EpisodeMoreSheet(
+    now: NowPlaying,
+    onBookmarks: () -> Unit,
+    onUpNext: () -> Unit,
+    onHistory: () -> Unit,
+    onDismiss: () -> Unit
+) {
     val container = LocalContainer.current
     val episode by remember(now.item.id) { container.db.podcasts().observeEpisode(now.item.id) }
         .collectAsState(initial = null)
     val e = episode
     Sheet(onDismiss) {
+        AddBookmarkRow(now, onBookmarks)
         ListRow(
             stringResource(if (now.item.finished) R.string.mark_unplayed else R.string.mark_played),
             icon = R.drawable.ic_circle_check,
@@ -373,6 +383,7 @@ private fun EpisodeMoreSheet(now: NowPlaying, onUpNext: () -> Unit, onHistory: (
                 )
             }
         }
+        ListRow(stringResource(R.string.bookmarks), icon = R.drawable.ic_bookmarks, onClick = onBookmarks)
         UpNextRow(onUpNext)
         ListRow(stringResource(R.string.history), icon = R.drawable.ic_history, onClick = onHistory)
     }
@@ -381,8 +392,10 @@ private fun EpisodeMoreSheet(now: NowPlaying, onUpNext: () -> Unit, onHistory: (
 @Composable
 fun BookmarksSheet(now: NowPlaying, onDismiss: () -> Unit) {
     val container = LocalContainer.current
-    val dao = container.db.bookmarks()
-    val marks by remember(now.item.id) { dao.observe(now.item.id) }.collectAsState(initial = emptyList())
+    val bookmarks = container.bookmarks
+    val episode = now.item.isEpisode
+    val marks by remember(now.item.id) { bookmarks.observe(now.item.id, episode) }
+        .collectAsState(initial = emptyList())
     var editing by rememberSaveable { mutableStateOf<Long?>(null) }
     var note by rememberSaveable { mutableStateOf("") }
     val c = Theme.colors
@@ -433,7 +446,7 @@ fun BookmarksSheet(now: NowPlaying, onDismiss: () -> Unit) {
                 stringResource(R.string.save),
                 onClick = {
                     val id = editing ?: return@PrimaryButton
-                    container.appScope.launch { dao.setNote(id, note.trim()) }
+                    container.appScope.launch { bookmarks.setNote(id, episode, note.trim()) }
                     editing = null
                 },
                 modifier = Modifier.fillMaxWidth().padding(horizontal = Space.s5, vertical = Space.s3)
@@ -443,7 +456,7 @@ fun BookmarksSheet(now: NowPlaying, onDismiss: () -> Unit) {
                 icon = R.drawable.ic_trash,
                 titleColor = c.danger,
                 onClick = {
-                    editing?.let { id -> container.appScope.launch { dao.delete(id) } }
+                    editing?.let { id -> container.appScope.launch { bookmarks.delete(id, episode) } }
                     editing = null
                 }
             )
