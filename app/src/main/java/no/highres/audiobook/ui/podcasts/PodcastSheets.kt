@@ -110,7 +110,8 @@ private fun PodcastAudioSheet(p: Podcast, onDismiss: () -> Unit) {
     val container = LocalContainer.current
     val scope = rememberCoroutineScope()
     val engine = container.engine
-    val live = engine.state.value?.item?.podcastId == p.id
+    val now by engine.state.collectAsState()
+    val live = now?.item?.podcastId == p.id
     var speed by remember { mutableFloatStateOf(p.speed) }
     var silence by remember { mutableStateOf(p.skipSilence) }
     var boost by remember { mutableStateOf(p.voiceBoost) }
