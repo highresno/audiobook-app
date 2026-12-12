@@ -47,7 +47,12 @@ android {
             isDebuggable = System.getenv("APP_VERSION_CODE") == null
         }
         release {
-            isMinifyEnabled = false
+            // Shrunk with R8 only in CI's release check for now (R8_CHECK), which proves the keep rules before a
+            // shrunk build is ever shipped. Releases to the phone still come from the debug build type.
+            val r8 = System.getenv("R8_CHECK") == "true"
+            isMinifyEnabled = r8
+            isShrinkResources = r8
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             signingConfig = signing
         }
     }
@@ -64,6 +69,16 @@ android {
         unitTests.isIncludeAndroidResources = true
     }
     lint {
+        // "A newer version is available" for every library: upgrades are a deliberate step of their own (they can
+        // change behaviour and need testing on the phone), not a code problem. The app ships as an APK, never as a
+        // Play bundle, so bundle language splits don't apply. The rest of lint's warnings stay on and are listed in CI.
+        disable +=
+            setOf(
+                "GradleDependency",
+                "NewerVersionAvailable",
+                "AndroidGradlePluginVersion",
+                "AppBundleLocaleChanges"
+            )
         warningsAsErrors = false
         abortOnError = true
         textReport = true
@@ -115,6 +130,7 @@ dependencies {
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.robolectric)
+    testImplementation(libs.okhttp.mockwebserver)
     testImplementation(libs.media3.test.utils)
     testImplementation(libs.media3.test.utils.robolectric)
 }

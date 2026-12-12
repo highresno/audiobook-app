@@ -24,6 +24,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -244,28 +245,55 @@ class DriveSync(
         work.cancelUniqueWork(downloadName(bookId))
     }
 
-    /** Set by every change that needs a backup; a backup that is running when it is set runs once more. */
+    /** Set by every change that needs a backup. */
     private val backupDirty = AtomicBoolean(false)
 
+    /** True once a follow-up backup is queued behind the running one; the next run clears it. */
+    private val followUpQueued = AtomicBoolean(false)
+    private val scheduleLock = Mutex()
+
     /** Called by the backup as it starts: true if a change arrived since the last run started. */
-    fun takeBackupDirty(): Boolean = backupDirty.getAndSet(false)
+    fun takeBackupDirty(): Boolean {
+        followUpQueued.set(false)
+        return backupDirty.getAndSet(false)
+    }
 
-    /** True if a change arrived while the backup was running, so it must run again. */
-    fun backupDirtyAgain(): Boolean = backupDirty.get()
-
-    /** Writes library.json a few minutes after the last burst of changes. */
+    /**
+     * Writes library.json a few minutes after the last burst of changes. A change never waits behind a retry:
+     * a backup sleeping in its backoff is replaced, and a running one gets one follow-up queued after it.
+     */
     fun scheduleBackup(now: Boolean = false) {
         backupDirty.set(true)
-        val request = OneTimeWorkRequestBuilder<LibraryBackupWorker>()
-            .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
-            .setInitialDelay(if (now) 0 else BACKUP_DELAY_MIN, TimeUnit.MINUTES)
-            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 1, TimeUnit.MINUTES)
-            .build()
-        work.enqueueUniqueWork(
-            BACKUP_NAME,
-            if (now) ExistingWorkPolicy.REPLACE else ExistingWorkPolicy.KEEP,
-            request
-        )
+        scope.launch {
+            scheduleLock.withLock {
+                val infos = work.getWorkInfosForUniqueWorkFlow(BACKUP_NAME).first().filter { !it.state.isFinished }
+                val existing = when {
+                    infos.any { it.state == WorkInfo.State.RUNNING } -> BackupWork.RUNNING
+
+                    infos.any {
+                        it.state == WorkInfo.State.ENQUEUED && it.runAttemptCount > 0
+                    } -> BackupWork.BACKING_OFF
+
+                    infos.isNotEmpty() -> BackupWork.WAITING
+
+                    else -> BackupWork.NONE
+                }
+                val policy = BackupSchedule.policy(existing, now, followUpQueued.get()) ?: return@withLock
+                if (policy == BackupEnqueue.APPEND) followUpQueued.set(true)
+                val request = OneTimeWorkRequestBuilder<LibraryBackupWorker>()
+                    .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+                    .setInitialDelay(if (now) 0 else BACKUP_DELAY_MIN, TimeUnit.MINUTES)
+                    // A short, steady backoff: an offline phone tries again within minutes, never hours.
+                    .setBackoffCriteria(BackoffPolicy.LINEAR, BACKUP_BACKOFF_MIN, TimeUnit.MINUTES)
+                    .build()
+                val workPolicy = when (policy) {
+                    BackupEnqueue.KEEP -> ExistingWorkPolicy.KEEP
+                    BackupEnqueue.REPLACE -> ExistingWorkPolicy.REPLACE
+                    BackupEnqueue.APPEND -> ExistingWorkPolicy.APPEND_OR_REPLACE
+                }
+                work.enqueueUniqueWork(BACKUP_NAME, workPolicy, request)
+            }
+        }
     }
 
     /** True while library.json is being written. */
@@ -305,14 +333,12 @@ class DriveSync(
             for (f in files) {
                 val id = f.driveFileId ?: return@withContext FreeUpResult.NOT_BACKED_UP
                 val remote = api.getFile(id)
-                // Drive always reports a size for uploaded files; a missing one is not a match.
-                val sameSize = remote?.size == f.sizeBytes
                 // The phone's file is hashed again now, so the copy in Drive is checked against what is really
                 // about to be deleted, not only against what was uploaded.
                 // A file already gone from the phone has nothing left to lose: the uploaded checksum stands in.
                 val local = File(f.localPath)
                 val localMd5 = if (local.exists()) Md5.of(local) else f.md5
-                if (remote == null || !sameSize || !Md5.matches(localMd5, remote.md5)) {
+                if (!FreeUpCheck.copyMatches(remote, f.sizeBytes, localMd5)) {
                     db.books().setStorage(bookId, StorageState.LOCAL)
                     enqueueUpload(bookId)
                     return@withContext FreeUpResult.CHANGED_IN_DRIVE
@@ -553,6 +579,7 @@ class DriveSync(
         private const val TAG = "DriveSync"
         private const val BACKUP_NAME = "library-backup"
         private const val BACKUP_DELAY_MIN = 3L
+        private const val BACKUP_BACKOFF_MIN = 2L
 
         fun uploadName(bookId: String) = "upload-$bookId"
 

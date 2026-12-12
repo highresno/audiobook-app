@@ -46,6 +46,14 @@ jobs:
           grep -E "^e: " "$RUNNER_TEMP/check.log" || true
           grep -h -B1 -A3 "Error:" app/build/reports/lint-results-debug.txt || true
           find app/build/test-results -name "*.xml" -exec grep -l "<failure" {} \; | xargs -r grep -h -A5 "<failure" || true
+      - name: List lint warnings
+        if: always()
+        run: |
+          # Warnings don't fail the build, so they are listed here to be worked down: a count per check, then each one.
+          f=app/build/reports/lint-results-debug.txt
+          [ -f "$f" ] || exit 0
+          grep -h "Warning:" "$f" | sed -E 's/.*\[([A-Za-z0-9]+)\]$/\1/' | sort | uniq -c | sort -rn || true
+          grep -h "Warning:" "$f" || true
       - name: Print new database schemas
         if: always()
         run: |
@@ -87,3 +95,27 @@ jobs:
           gh release list --limit 200 --json tagName,isPrerelease --jq '.[] | select(.isPrerelease) | .tagName' \
             | grep -- '-exp$' | sort -t. -k3 -n -r | tail -n +16 \
             | xargs -r -n1 gh release delete --yes --cleanup-tag
+
+  release-check:
+    # Builds the shrunk (R8) release once per push, so its keep rules are proven before it is ever shipped.
+    # It publishes nothing, and a failure here never blocks the build above or its update.
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Build the shrunk release
+        env:
+          R8_CHECK: "true"
+        run: |
+          set -o pipefail
+          ./gradlew assembleRelease -x lintVitalRelease 2>&1 | tee "$RUNNER_TEMP/r8.log"
+      - name: Show R8 problems
+        if: failure()
+        run: |
+          grep -E "^e: |ERROR|Missing class|R8:" "$RUNNER_TEMP/r8.log" | head -150 || true
