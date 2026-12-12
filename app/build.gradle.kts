@@ -26,9 +26,9 @@ android {
         if (keystore != null) {
             create("release") {
                 storeFile = keystore
-                storePassword = System.getenv("SIGNING_PASSWORD")
+                storePassword = System.getenv("SIGNING_PASSWORD")?.trim()
                 keyAlias = "audiobook"
-                keyPassword = System.getenv("SIGNING_PASSWORD")
+                keyPassword = System.getenv("SIGNING_PASSWORD")?.trim()
             }
         }
     }
