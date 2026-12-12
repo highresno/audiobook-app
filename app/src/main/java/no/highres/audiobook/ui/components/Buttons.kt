@@ -73,6 +73,25 @@ fun SecondaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modi
     }
 }
 
+/** Compact pill button for inline actions in rows (Follow). [primary] fills it. */
+@Composable
+fun SmallButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, primary: Boolean = false) {
+    val c = Theme.colors
+    val shape = RoundedCornerShape(Radius.full)
+    Box(
+        modifier
+            .height(TouchTarget)
+            .padding(vertical = Space.s1 + Space.s1 / 2)
+            .clip(shape)
+            .then(if (primary) Modifier.background(c.text) else Modifier.border(1.dp, c.borderControl, shape))
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = Space.s4),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(text, style = Theme.type.label, color = if (primary) c.bg else c.text)
+    }
+}
+
 /** Icon-only button with a 44 dp target. [label] is read by TalkBack. */
 @Composable
 fun IconAction(

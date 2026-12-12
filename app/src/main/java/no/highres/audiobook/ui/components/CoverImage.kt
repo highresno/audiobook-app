@@ -26,7 +26,10 @@ import no.highres.audiobook.ui.theme.Radius
 import no.highres.audiobook.ui.theme.Space
 import no.highres.audiobook.ui.theme.Theme
 
-/** Square cover. Shows the image when there is one, otherwise a calm generated cover with the title. */
+/**
+ * Square cover. Shows the image when there is one ([path] is a file path or an https URL), otherwise a calm
+ * generated cover with the title.
+ */
 @Composable
 fun CoverImage(
     path: String?,
@@ -45,7 +48,8 @@ fun CoverImage(
     ) {
         if (path != null) {
             AsyncImage(
-                model = File(path),
+                // Books and custom images are files on the phone; podcast art comes from the web.
+                model = if (path.startsWith("http")) path else File(path),
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize()

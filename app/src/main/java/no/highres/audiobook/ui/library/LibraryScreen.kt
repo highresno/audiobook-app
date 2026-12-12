@@ -76,7 +76,7 @@ fun LibraryScreen(onImport: () -> Unit, onOpenBook: (String) -> Unit, onPlay: (S
     val books by remember { container.db.books().observeAll() }.collectAsState(initial = null)
     // The position ticks twice a second while playing. Only the Continue card reads it, so the grid stays still.
     val nowState = container.engine.state.collectAsState()
-    val nowId by remember { derivedStateOf { nowState.value?.book?.id } }
+    val nowId by remember { derivedStateOf { nowState.value?.item?.id } }
     var filter by rememberSaveable { mutableStateOf(LibraryFilter.ALL) }
     var showFilter by rememberSaveable { mutableStateOf(false) }
     var author by rememberSaveable { mutableStateOf<String?>(null) }
@@ -234,7 +234,7 @@ private fun Header(onImport: () -> Unit) {
 private fun ContinueCard(book: Book, nowState: State<NowPlaying?>, onOpen: () -> Unit, onPlay: () -> Unit) {
     val c = Theme.colors
     val now = nowState.value
-    val isThis = now?.book?.id == book.id
+    val isThis = now?.item?.id == book.id
     val position = if (isThis) now!!.positionMs else book.positionMs
     val chapterTitle = if (isThis) now!!.chapter?.title else null
     Row(

@@ -68,9 +68,11 @@ fun PlayerScreen(now: NowPlaying, onClose: () -> Unit) {
     val liveLength = ((chapter?.endMs ?: now.durationMs) - liveStart).coerceAtLeast(1L)
     val start = dragChapter?.first ?: liveStart
     val length = dragChapter?.second ?: liveLength
+    // A stream that has not told its length yet: show the time played and keep the scrubber still.
+    val lengthUnknown = chapter == null && now.durationMs <= 0
     val inChapter = (now.positionMs - start).coerceIn(0L, length)
-    val fraction = dragging ?: (inChapter.toFloat() / length)
-    val shownPos = (fraction * length).toLong()
+    val fraction = if (lengthUnknown) 0f else dragging ?: (inChapter.toFloat() / length)
+    val shownPos = if (lengthUnknown) now.positionMs else (fraction * length).toLong()
 
     Column(
         Modifier
@@ -84,7 +86,7 @@ fun PlayerScreen(now: NowPlaying, onClose: () -> Unit) {
         Row(Modifier.fillMaxWidth().padding(top = Space.s2), verticalAlignment = Alignment.CenterVertically) {
             IconAction(R.drawable.ic_chevron_down, stringResource(R.string.close_player), onClose)
             Text(
-                stringResource(R.string.kind_audiobook),
+                stringResource(if (now.item.isEpisode) R.string.kind_podcast else R.string.kind_audiobook),
                 style = Theme.type.label,
                 color = c.textMuted,
                 textAlign = TextAlign.Center,
@@ -94,14 +96,14 @@ fun PlayerScreen(now: NowPlaying, onClose: () -> Unit) {
         }
         Spacer(Modifier.weight(0.6f))
         CoverImage(
-            now.book.coverPath,
-            now.book.title,
+            now.item.artwork,
+            now.item.title,
             Modifier.fillMaxWidth(0.82f).widthIn(max = 360.dp),
             corner = Radius.xl
         )
         Spacer(Modifier.weight(0.6f))
         Text(
-            now.book.title,
+            now.item.title,
             style = Theme.type.titleMd,
             color = c.text,
             maxLines = 1,
@@ -109,8 +111,8 @@ fun PlayerScreen(now: NowPlaying, onClose: () -> Unit) {
             textAlign = TextAlign.Center,
             modifier = Modifier.fillMaxWidth()
         )
-        if (now.book.author.isNotBlank()) {
-            Text(now.book.author, style = Theme.type.body, color = c.textMuted, maxLines = 1)
+        if (now.item.subtitle.isNotBlank()) {
+            Text(now.item.subtitle, style = Theme.type.body, color = c.textMuted, maxLines = 1)
         }
         if (now.playbackError) {
             Text(
@@ -149,20 +151,25 @@ fun PlayerScreen(now: NowPlaying, onClose: () -> Unit) {
                 dragging = null
                 dragChapter = null
             },
+            enabled = !lengthUnknown,
             colors = SliderDefaults.colors(
                 thumbColor = c.accent,
                 activeTrackColor = c.accent,
-                inactiveTrackColor = c.border
+                inactiveTrackColor = c.border,
+                disabledThumbColor = c.border,
+                disabledInactiveTrackColor = c.border
             ),
             modifier = Modifier.fillMaxWidth().padding(top = Space.s4)
         )
         Row(Modifier.fillMaxWidth()) {
             Text(clock(shownPos), style = Theme.type.mono, color = c.textMuted, modifier = Modifier.weight(1f))
-            Text(
-                "-" + clock(((length - shownPos) / now.speed).toLong()),
-                style = Theme.type.mono,
-                color = c.textMuted
-            )
+            if (!lengthUnknown) {
+                Text(
+                    "-" + clock(((length - shownPos) / now.speed).toLong()),
+                    style = Theme.type.mono,
+                    color = c.textMuted
+                )
+            }
         }
         Row(
             Modifier.fillMaxWidth().padding(vertical = Space.s5),
@@ -195,7 +202,7 @@ fun PlayerScreen(now: NowPlaying, onClose: () -> Unit) {
             BottomPill(speedLabel(now.speed), active = now.speed != 1f) { sheet = PlayerSheet.SPEED }
             BottomPill(
                 text = when {
-                    now.sleepMode is SleepTimerMode.EndOfChapter -> stringResource(R.string.sleep_end_of_chapter)
+                    now.sleepMode is SleepTimerMode.EndOfChapter -> stringResource(endLabel(now))
                     now.sleepRemainingMs != null -> clock(now.sleepRemainingMs)
                     else -> null
                 },
@@ -229,6 +236,10 @@ fun PlayerScreen(now: NowPlaying, onClose: () -> Unit) {
         null -> Unit
     }
 }
+
+/** "End of chapter" for books, "End of episode" for episodes. */
+private fun endLabel(now: NowPlaying): Int =
+    if (now.item.isEpisode) R.string.sleep_end_of_episode else R.string.sleep_end_of_chapter
 
 @Composable
 private fun BottomPill(
@@ -272,10 +283,10 @@ fun MiniPlayer(now: NowPlaying, onOpen: () -> Unit) {
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(Space.s3)
         ) {
-            CoverImage(now.book.coverPath, now.book.title, Modifier.size(44.dp), corner = Radius.sm)
+            CoverImage(now.item.artwork, now.item.title, Modifier.size(44.dp), corner = Radius.sm)
             Column(Modifier.weight(1f)) {
                 Text(
-                    now.book.title,
+                    now.item.title,
                     style = Theme.type.bodyStrong,
                     color = c.text,
                     maxLines = 1,
@@ -288,12 +299,12 @@ fun MiniPlayer(now: NowPlaying, onOpen: () -> Unit) {
                         listOfNotNull(
                             now.sleepRemainingMs?.let {
                                 if (now.sleepMode is SleepTimerMode.EndOfChapter) {
-                                    stringResource(R.string.sleep_end_of_chapter)
+                                    stringResource(endLabel(now))
                                 } else {
                                     clock(it)
                                 }
                             },
-                            now.chapter?.title
+                            if (now.item.isEpisode) now.item.subtitle else now.chapter?.title
                         ).joinToString(" · ")
                     },
                     style = Theme.type.caption,

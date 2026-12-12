@@ -35,6 +35,7 @@ import kotlinx.coroutines.launch
 import no.highres.audiobook.R
 import no.highres.audiobook.data.Bookmark
 import no.highres.audiobook.data.Chapter
+import no.highres.audiobook.data.DownloadState
 import no.highres.audiobook.player.NowPlaying
 import no.highres.audiobook.player.SleepTimerMode
 import no.highres.audiobook.player.chapterAt
@@ -56,13 +57,41 @@ private val SLEEP_MINUTES = listOf(5, 10, 15, 30, 45, 60)
 @Composable
 fun SpeedSheet(now: NowPlaying, onDismiss: () -> Unit) {
     val engine = LocalContainer.current.engine
+    AudioSettingsSheet(
+        speed = now.speed,
+        skipSilence = now.skipSilence,
+        voiceBoost = now.voiceBoost,
+        footer = stringResource(
+            if (now.item.isEpisode) R.string.saved_for_this_podcast else R.string.saved_for_this_book
+        ),
+        onSpeed = engine::setSpeed,
+        onSkipSilence = engine::setSkipSilence,
+        onVoiceBoost = engine::setVoiceBoost,
+        onDismiss = onDismiss
+    )
+}
+
+/** Speed, skip silence and voice boost. Used by the player, and by a podcast's settings when nothing of it plays. */
+@Composable
+fun AudioSettingsSheet(
+    speed: Float,
+    skipSilence: Boolean,
+    voiceBoost: Boolean,
+    footer: String,
+    onSpeed: (Float) -> Unit,
+    onSkipSilence: (Boolean) -> Unit,
+    onVoiceBoost: (Boolean) -> Unit,
+    onDismiss: () -> Unit
+) {
     val c = Theme.colors
-    var speed by remember { mutableFloatStateOf(now.speed) }
-    Sheet(onDismiss, title = stringResource(R.string.speed_title, speedLabel(speed))) {
+    var shown by remember { mutableFloatStateOf(speed) }
+    var silence by remember { mutableStateOf(skipSilence) }
+    var boost by remember { mutableStateOf(voiceBoost) }
+    Sheet(onDismiss, title = stringResource(R.string.speed_title, speedLabel(shown))) {
         Slider(
-            value = speed,
-            onValueChange = { speed = (Math.round(it * 20) / 20f) },
-            onValueChangeFinished = { engine.setSpeed(speed) },
+            value = shown,
+            onValueChange = { shown = (Math.round(it * 20) / 20f) },
+            onValueChangeFinished = { onSpeed(shown) },
             valueRange = 0.5f..3f,
             colors = SliderDefaults.colors(
                 thumbColor = c.accent,
@@ -79,25 +108,27 @@ fun SpeedSheet(now: NowPlaying, onDismiss: () -> Unit) {
                 Text(
                     speedLabel(p),
                     style = Theme.type.bodyStrong,
-                    color = if (p == speed) c.accent else c.textMuted,
+                    color = if (p == shown) c.accent else c.textMuted,
                     modifier = Modifier
                         .heightIn(min = TouchTarget)
                         .clickable(role = Role.Button) {
-                            speed = p
-                            engine.setSpeed(p)
+                            shown = p
+                            onSpeed(p)
                         }
                         .padding(Space.s3)
                 )
             }
         }
-        ToggleRow(stringResource(R.string.skip_silence), stringResource(R.string.skip_silence_hint), now.skipSilence) {
-            engine.setSkipSilence(it)
+        ToggleRow(stringResource(R.string.skip_silence), stringResource(R.string.skip_silence_hint), silence) {
+            silence = it
+            onSkipSilence(it)
         }
-        ToggleRow(stringResource(R.string.voice_boost), stringResource(R.string.voice_boost_hint), now.voiceBoost) {
-            engine.setVoiceBoost(it)
+        ToggleRow(stringResource(R.string.voice_boost), stringResource(R.string.voice_boost_hint), boost) {
+            boost = it
+            onVoiceBoost(it)
         }
         Text(
-            stringResource(R.string.saved_for_this_book),
+            footer,
             style = Theme.type.caption,
             color = c.textMuted,
             modifier = Modifier.padding(horizontal = Space.s5, vertical = Space.s2)
@@ -128,7 +159,7 @@ fun SleepSheet(now: NowPlaying, onDismiss: () -> Unit) {
             })
         }
         ListRow(
-            stringResource(R.string.sleep_end_of_chapter),
+            stringResource(if (now.item.isEpisode) R.string.sleep_end_of_episode else R.string.sleep_end_of_chapter),
             highlighted = now.sleepMode is SleepTimerMode.EndOfChapter,
             onClick = {
                 engine.setSleepEndOfChapter()
@@ -172,28 +203,82 @@ fun ChaptersSheet(chapters: List<Chapter>, current: Int, onPick: (Int) -> Unit, 
 
 @Composable
 fun MoreSheet(now: NowPlaying, onChapters: () -> Unit, onBookmarks: () -> Unit, onDismiss: () -> Unit) {
+    if (now.item.isEpisode) {
+        EpisodeMoreSheet(now, onDismiss)
+        return
+    }
     val container = LocalContainer.current
     val scope = rememberCoroutineScope()
     Sheet(onDismiss) {
         ListRow(stringResource(R.string.add_bookmark), icon = R.drawable.ic_bookmark, onClick = {
             val at = container.engine.position()
             scope.launch {
-                container.db.bookmarks().insert(Bookmark(bookId = now.book.id, positionMs = at))
+                container.db.bookmarks().insert(Bookmark(bookId = now.item.id, positionMs = at))
             }
             onBookmarks()
         })
-        ListRow(
-            stringResource(R.string.chapters),
-            icon = R.drawable.ic_list,
-            onClick = onChapters
-        ) {
-            Text(
-                stringResource(R.string.chapter_of, now.chapterIndex + 1, now.chapters.size),
-                style = Theme.type.caption,
-                color = Theme.colors.textMuted
-            )
+        if (now.chapters.isNotEmpty()) {
+            ListRow(
+                stringResource(R.string.chapters),
+                icon = R.drawable.ic_list,
+                onClick = onChapters
+            ) {
+                Text(
+                    stringResource(R.string.chapter_of, now.chapterIndex + 1, now.chapters.size),
+                    style = Theme.type.caption,
+                    color = Theme.colors.textMuted
+                )
+            }
         }
         ListRow(stringResource(R.string.bookmarks), icon = R.drawable.ic_bookmarks, onClick = onBookmarks)
+    }
+}
+
+/** An episode has no chapters or bookmarks: offer played state and the download instead. */
+@Composable
+private fun EpisodeMoreSheet(now: NowPlaying, onDismiss: () -> Unit) {
+    val container = LocalContainer.current
+    val scope = rememberCoroutineScope()
+    val episode by remember(now.item.id) { container.db.podcasts().observeEpisode(now.item.id) }
+        .collectAsState(initial = null)
+    val e = episode
+    Sheet(onDismiss) {
+        ListRow(
+            stringResource(if (now.item.finished) R.string.mark_unplayed else R.string.mark_played),
+            icon = R.drawable.ic_circle_check,
+            onClick = {
+                scope.launch { container.podcasts.setPlayed(now.item.id, !now.item.finished) }
+                onDismiss()
+            }
+        )
+        if (e != null) {
+            when (e.download) {
+                DownloadState.NONE -> ListRow(
+                    stringResource(R.string.download_episode),
+                    icon = R.drawable.ic_download,
+                    onClick = {
+                        container.podcasts.download(e.id)
+                        onDismiss()
+                    }
+                )
+
+                DownloadState.QUEUED, DownloadState.DOWNLOADING -> ListRow(
+                    stringResource(R.string.cancel_download),
+                    icon = R.drawable.ic_x,
+                    onClick = {
+                        scope.launch { container.podcasts.removeDownload(e.id) }
+                        onDismiss()
+                    }
+                )
+
+                // Playing from the file now: removing it is done from the podcast page, after listening.
+                DownloadState.DONE -> ListRow(
+                    stringResource(R.string.downloaded),
+                    icon = R.drawable.ic_circle_check,
+                    onClick = null
+                )
+            }
+        }
     }
 }
 
@@ -201,7 +286,7 @@ fun MoreSheet(now: NowPlaying, onChapters: () -> Unit, onBookmarks: () -> Unit, 
 fun BookmarksSheet(now: NowPlaying, onDismiss: () -> Unit) {
     val container = LocalContainer.current
     val dao = container.db.bookmarks()
-    val marks by remember(now.book.id) { dao.observe(now.book.id) }.collectAsState(initial = emptyList())
+    val marks by remember(now.item.id) { dao.observe(now.item.id) }.collectAsState(initial = emptyList())
     val scope = rememberCoroutineScope()
     var editing by rememberSaveable { mutableStateOf<Long?>(null) }
     var note by rememberSaveable { mutableStateOf("") }

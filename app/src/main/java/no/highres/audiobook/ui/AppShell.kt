@@ -46,6 +46,7 @@ import no.highres.audiobook.ui.library.ImportBanner
 import no.highres.audiobook.ui.library.LibraryScreen
 import no.highres.audiobook.ui.player.MiniPlayer
 import no.highres.audiobook.ui.player.PlayerScreen
+import no.highres.audiobook.ui.podcasts.PodcastScreen
 import no.highres.audiobook.ui.podcasts.PodcastsScreen
 import no.highres.audiobook.ui.theme.Motion
 import no.highres.audiobook.ui.theme.Space
@@ -68,6 +69,7 @@ fun AppShell() {
     val importState by container.imports.state.collectAsState()
     var tab by rememberSaveable { mutableStateOf(Tab.Library) }
     var openBook by rememberSaveable { mutableStateOf<String?>(null) }
+    var openPodcast by rememberSaveable { mutableStateOf<String?>(null) }
     var playerOpen by rememberSaveable { mutableStateOf(false) }
     var importChooser by rememberSaveable { mutableStateOf(false) }
     var confirmBook by rememberSaveable { mutableStateOf<String?>(null) }
@@ -78,8 +80,9 @@ fun AppShell() {
         // Show the last book in the mini player after a restart, without playing.
         container.importer.removeUnfinishedImports(container.imports.isRunning())
         if (container.engine.state.value == null) {
-            container.db.books().lastPlayed()?.let { container.engine.load(it.id, play = false) }
+            container.listening.lastPlayedId()?.let { container.engine.load(it, play = false) }
         }
+        container.podcasts.requeueDownloads()
     }
 
     val pickFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -111,12 +114,16 @@ fun AppShell() {
 
     fun play(id: String) {
         scope.launch {
-            if (now?.book?.id == id) container.engine.togglePlay() else container.engine.load(id, play = true)
+            if (now?.item?.id == id) container.engine.togglePlay() else container.engine.load(id, play = true)
         }
     }
 
-    BackHandler(enabled = playerOpen || openBook != null) {
-        if (playerOpen) playerOpen = false else openBook = null
+    BackHandler(enabled = playerOpen || openBook != null || (tab == Tab.Podcasts && openPodcast != null)) {
+        when {
+            playerOpen -> playerOpen = false
+            openBook != null -> openBook = null
+            else -> openPodcast = null
+        }
     }
 
     Box(Modifier.fillMaxSize().background(c.bg)) {
@@ -140,6 +147,8 @@ fun AppShell() {
                             NavigationBarItem(
                                 selected = t == tab && openBook == null,
                                 onClick = {
+                                    // Tapping the tab you are on goes back to its top, as on iOS.
+                                    if (t == tab) openPodcast = null
                                     tab = t
                                     openBook = null
                                 },
@@ -177,7 +186,13 @@ fun AppShell() {
                         onPlay = ::play
                     )
 
-                    tab == Tab.Podcasts -> PodcastsScreen()
+                    tab == Tab.Podcasts && openPodcast != null -> PodcastScreen(
+                        podcastId = openPodcast.orEmpty(),
+                        onBack = { openPodcast = null },
+                        onOpenPlayer = { playerOpen = true }
+                    )
+
+                    tab == Tab.Podcasts -> PodcastsScreen(onOpenPodcast = { openPodcast = it })
 
                     else -> YouScreen()
                 }

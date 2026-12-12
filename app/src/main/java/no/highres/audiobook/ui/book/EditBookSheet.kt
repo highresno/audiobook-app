@@ -51,6 +51,7 @@ import no.highres.audiobook.ui.LocalContainer
 import no.highres.audiobook.ui.components.CoverImage
 import no.highres.audiobook.ui.components.PrimaryButton
 import no.highres.audiobook.ui.components.Sheet
+import no.highres.audiobook.ui.components.fieldColors
 import no.highres.audiobook.ui.library.formatIndex
 import no.highres.audiobook.ui.theme.Radius
 import no.highres.audiobook.ui.theme.Space
@@ -90,15 +91,7 @@ fun EditBookSheet(
     }
     LaunchedEffect(Unit) { if (searchOnOpen) search() }
     val c = Theme.colors
-    val fieldColors = OutlinedTextFieldDefaults.colors(
-        focusedBorderColor = c.accent,
-        unfocusedBorderColor = c.borderControl,
-        focusedLabelColor = c.accent,
-        unfocusedLabelColor = c.textMuted,
-        cursorColor = c.accent,
-        focusedTextColor = c.text,
-        unfocusedTextColor = c.text
-    )
+    val fieldColors = fieldColors()
 
     Sheet(onDismiss = onDismiss, title = title) {
         Column(

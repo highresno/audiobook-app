@@ -1,0 +1,300 @@
+package no.highres.audiobook.ui.podcasts
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
+import no.highres.audiobook.R
+import no.highres.audiobook.data.DownloadState
+import no.highres.audiobook.data.Episode
+import no.highres.audiobook.data.Podcast
+import no.highres.audiobook.podcast.IntroOutro
+import no.highres.audiobook.ui.LocalContainer
+import no.highres.audiobook.ui.components.CoverImage
+import no.highres.audiobook.ui.components.IconAction
+import no.highres.audiobook.ui.components.PlayButton
+import no.highres.audiobook.ui.components.RoundAction
+import no.highres.audiobook.ui.format.EpisodeDay
+import no.highres.audiobook.ui.format.episodeDay
+import no.highres.audiobook.ui.format.hoursMinutes
+import no.highres.audiobook.ui.format.speedLabel
+import no.highres.audiobook.ui.theme.Radius
+import no.highres.audiobook.ui.theme.Space
+import no.highres.audiobook.ui.theme.Theme
+
+private enum class PodcastSheet { SETTINGS, EDIT, UNSUBSCRIBE }
+
+/** One podcast: cover, name, settings and edit, and its episodes newest first. */
+@Composable
+fun PodcastScreen(podcastId: String, onBack: () -> Unit, onOpenPlayer: () -> Unit) {
+    val container = LocalContainer.current
+    val scope = rememberCoroutineScope()
+    val podcast by remember(podcastId) { container.db.podcasts().observe(podcastId) }.collectAsState(initial = null)
+    val episodes by remember(podcastId) { container.db.podcasts().observeEpisodes(podcastId) }
+        .collectAsState(initial = emptyList())
+    val now by container.engine.state.collectAsState()
+    var sheet by rememberSaveable { mutableStateOf<PodcastSheet?>(null) }
+    var openEpisode by rememberSaveable { mutableStateOf<String?>(null) }
+    val c = Theme.colors
+
+    LaunchedEffect(podcastId) { container.podcasts.refresh(podcastId) }
+    // Episodes stay marked new while the page is open, so the listener sees which ones arrived.
+    DisposableEffect(podcastId) { onDispose { container.podcasts.markSeen(podcastId) } }
+
+    val p = podcast ?: return
+    fun play(e: Episode) {
+        scope.launch {
+            if (now?.item?.id == e.id) {
+                container.engine.togglePlay()
+            } else if (container.engine.load(e.id, play = true)) {
+                onOpenPlayer()
+            }
+        }
+    }
+
+    LazyColumn(Modifier.fillMaxSize()) {
+        item {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = Space.s2, vertical = Space.s2),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IconAction(R.drawable.ic_chevron_left, stringResource(R.string.back), onBack)
+                Spacer(Modifier.weight(1f))
+                IconAction(R.drawable.ic_dots, stringResource(R.string.more), { sheet = PodcastSheet.SETTINGS })
+            }
+        }
+        item { Header(p, onSettings = { sheet = PodcastSheet.SETTINGS }, onEdit = { sheet = PodcastSheet.EDIT }) }
+        item {
+            Text(
+                stringResource(R.string.episodes),
+                style = Theme.type.titleSm,
+                color = c.text,
+                modifier = Modifier.padding(start = Space.s5, end = Space.s5, top = Space.s6, bottom = Space.s2)
+            )
+        }
+        if (episodes.isEmpty()) {
+            item {
+                Text(
+                    stringResource(R.string.no_episodes),
+                    style = Theme.type.body,
+                    color = c.textMuted,
+                    modifier = Modifier.padding(horizontal = Space.s5, vertical = Space.s3)
+                )
+            }
+        }
+        items(episodes, key = { it.id }) { e ->
+            val playingThis = now?.item?.id == e.id
+            EpisodeRow(
+                e,
+                playing = playingThis && now?.isPlaying == true,
+                positionMs = if (playingThis) now?.positionMs ?: e.positionMs else e.positionMs,
+                onOpen = { openEpisode = e.id },
+                onPlay = { play(e) }
+            )
+        }
+        item { Spacer(Modifier.padding(bottom = Space.s8)) }
+    }
+
+    when (sheet) {
+        PodcastSheet.SETTINGS -> PodcastSettingsSheet(
+            p,
+            onEdit = { sheet = PodcastSheet.EDIT },
+            onUnsubscribe = { sheet = PodcastSheet.UNSUBSCRIBE },
+            onDismiss = { sheet = null }
+        )
+
+        PodcastSheet.EDIT -> EditPodcastSheet(p, onDismiss = { sheet = null })
+
+        PodcastSheet.UNSUBSCRIBE -> UnsubscribeSheet(p, onDone = onBack, onDismiss = { sheet = null })
+
+        null -> Unit
+    }
+    openEpisode?.let { id ->
+        episodes.firstOrNull { it.id == id }?.let { e ->
+            EpisodeSheet(e, onPlay = {
+                openEpisode = null
+                play(e)
+            }, onDismiss = { openEpisode = null })
+        }
+    }
+}
+
+@Composable
+private fun Header(p: Podcast, onSettings: () -> Unit, onEdit: () -> Unit) {
+    val c = Theme.colors
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = Space.s6),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        CoverImage(p.artwork, p.shownTitle, Modifier.size(168.dp), corner = Radius.lg)
+        Text(
+            p.shownTitle,
+            style = Theme.type.titleMd,
+            color = c.text,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.padding(top = Space.s5)
+        )
+        if (p.author.isNotBlank()) {
+            Text(p.author, style = Theme.type.body, color = c.textMuted, textAlign = TextAlign.Center)
+        }
+        Text(
+            listOfNotNull(
+                speedLabel(p.speed),
+                p.introSkipSec.takeIf { it > 0 }?.let { stringResource(R.string.skips_intro, it) },
+                p.outroSkipSec.takeIf { it > 0 }?.let { stringResource(R.string.skips_outro, it) }
+            ).joinToString(" · "),
+            style = Theme.type.caption,
+            color = c.textMuted,
+            modifier = Modifier.padding(top = Space.s1)
+        )
+        Row(
+            Modifier.fillMaxWidth().padding(top = Space.s4),
+            horizontalArrangement = Arrangement.SpaceEvenly
+        ) {
+            RoundAction(R.drawable.ic_settings, stringResource(R.string.podcast_settings), onSettings)
+            RoundAction(R.drawable.ic_pencil, stringResource(R.string.edit), onEdit)
+        }
+    }
+}
+
+/** Date, title and what is left; download state and a small play button on the right. */
+@Composable
+private fun EpisodeRow(e: Episode, playing: Boolean, positionMs: Long, onOpen: () -> Unit, onPlay: () -> Unit) {
+    val c = Theme.colors
+    val played = e.played || IntroOutro.isPlayed(positionMs, e.durationMs)
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clickable(role = Role.Button, onClick = onOpen)
+            .padding(start = Space.s5, end = Space.s3, top = Space.s3, bottom = Space.s3),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(Space.s2)
+    ) {
+        Column(Modifier.weight(1f).alpha(if (played && !playing) 0.55f else 1f)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(Space.s1)
+            ) {
+                if (e.isNew) Box(Modifier.size(6.dp).clip(CircleShape).background(c.accent))
+                Text(dayText(e.publishedAt), style = Theme.type.caption, color = c.textMuted)
+            }
+            Text(
+                e.title,
+                style = Theme.type.bodyStrong,
+                color = c.text,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                when {
+                    played -> stringResource(R.string.episode_played)
+
+                    positionMs > 0 && e.durationMs > 0 ->
+                        stringResource(R.string.time_left, hoursMinutes(e.durationMs - positionMs))
+
+                    e.durationMs > 0 -> hoursMinutes(e.durationMs)
+
+                    else -> ""
+                },
+                style = Theme.type.caption,
+                color = if (playing) c.accent else c.textMuted
+            )
+        }
+        DownloadMark(e)
+        PlayButton(
+            playing,
+            stringResource(if (playing) R.string.pause else R.string.play),
+            onPlay,
+            size = 40.dp
+        )
+    }
+}
+
+/** Nothing while streamed, a ring while downloading, a quiet check when on the phone. */
+@Composable
+private fun DownloadMark(e: Episode) {
+    val c = Theme.colors
+    val container = LocalContainer.current
+    when (e.download) {
+        DownloadState.NONE -> IconAction(
+            R.drawable.ic_download,
+            stringResource(R.string.download_episode),
+            { container.podcasts.download(e.id) },
+            size = 20.dp,
+            tint = c.textMuted
+        )
+
+        DownloadState.QUEUED, DownloadState.DOWNLOADING -> {
+            val progress by remember(e.id) { container.podcasts.downloadProgress(e.id) }.collectAsState(initial = null)
+            val label = progress?.let { stringResource(R.string.downloading_progress, (it * 100).toInt()) }
+                ?: stringResource(R.string.waiting_to_download_episode)
+            Box(Modifier.size(48.dp).semantics { contentDescription = label }, contentAlignment = Alignment.Center) {
+                val f = progress
+                if (f == null) {
+                    CircularProgressIndicator(color = c.textMuted, strokeWidth = 2.dp, modifier = Modifier.size(20.dp))
+                } else {
+                    CircularProgressIndicator(
+                        progress = { f },
+                        color = c.accent,
+                        trackColor = c.border,
+                        strokeWidth = 2.dp,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
+        }
+
+        DownloadState.DONE -> Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+            Icon(
+                painterResource(R.drawable.ic_circle_check),
+                stringResource(R.string.downloaded),
+                tint = c.textMuted,
+                modifier = Modifier.size(20.dp)
+            )
+        }
+    }
+}
+
+@Composable
+internal fun dayText(ms: Long): String = when (val d = episodeDay(ms, System.currentTimeMillis())) {
+    EpisodeDay.Today -> stringResource(R.string.today)
+    EpisodeDay.Yesterday -> stringResource(R.string.yesterday)
+    is EpisodeDay.On -> d.text
+    EpisodeDay.Unknown -> ""
+}

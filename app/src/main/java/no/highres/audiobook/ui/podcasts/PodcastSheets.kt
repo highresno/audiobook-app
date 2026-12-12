@@ -1,0 +1,319 @@
+package no.highres.audiobook.ui.podcasts
+
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.dp
+import coil3.compose.AsyncImage
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import no.highres.audiobook.R
+import no.highres.audiobook.data.DownloadState
+import no.highres.audiobook.data.Episode
+import no.highres.audiobook.data.Podcast
+import no.highres.audiobook.podcast.IntroOutro
+import no.highres.audiobook.ui.LocalContainer
+import no.highres.audiobook.ui.components.CoverImage
+import no.highres.audiobook.ui.components.ListRow
+import no.highres.audiobook.ui.components.PrimaryButton
+import no.highres.audiobook.ui.components.SecondaryButton
+import no.highres.audiobook.ui.components.Segmented
+import no.highres.audiobook.ui.components.Sheet
+import no.highres.audiobook.ui.components.fieldColors
+import no.highres.audiobook.ui.format.hoursMinutes
+import no.highres.audiobook.ui.format.speedLabel
+import no.highres.audiobook.ui.player.AudioSettingsSheet
+import no.highres.audiobook.ui.theme.Radius
+import no.highres.audiobook.ui.theme.Space
+import no.highres.audiobook.ui.theme.Theme
+
+private val INTRO_CHOICES = listOf(0, 15, 30, 45, 60)
+private val OUTRO_CHOICES = listOf(0, 30, 60)
+
+/** Speed, intro and outro skips, edit, and unsubscribe for one podcast. */
+@Composable
+fun PodcastSettingsSheet(p: Podcast, onEdit: () -> Unit, onUnsubscribe: () -> Unit, onDismiss: () -> Unit) {
+    val container = LocalContainer.current
+    val scope = rememberCoroutineScope()
+    val c = Theme.colors
+    var audio by rememberSaveable { mutableStateOf(false) }
+    if (audio) {
+        PodcastAudioSheet(p, onDismiss = { audio = false })
+        return
+    }
+    Sheet(onDismiss, title = p.shownTitle) {
+        ListRow(stringResource(R.string.speed), icon = R.drawable.ic_gauge, onClick = { audio = true }) {
+            Text(speedLabel(p.speed), style = Theme.type.body, color = c.textMuted)
+        }
+        SkipChoice(
+            stringResource(R.string.skip_intro),
+            stringResource(R.string.skip_intro_hint),
+            INTRO_CHOICES,
+            p.introSkipSec
+        ) { v -> scope.launch { container.podcasts.setSkips(p.id, v, p.outroSkipSec) } }
+        SkipChoice(
+            stringResource(R.string.skip_outro),
+            stringResource(R.string.skip_outro_hint),
+            OUTRO_CHOICES,
+            p.outroSkipSec
+        ) { v -> scope.launch { container.podcasts.setSkips(p.id, p.introSkipSec, v) } }
+        ListRow(stringResource(R.string.edit_name_and_image), icon = R.drawable.ic_pencil, onClick = onEdit)
+        ListRow(stringResource(R.string.unsubscribe), titleColor = c.danger, onClick = onUnsubscribe)
+    }
+}
+
+@Composable
+private fun SkipChoice(title: String, hint: String, choices: List<Int>, value: Int, onPick: (Int) -> Unit) {
+    val off = stringResource(R.string.off)
+    val labels = choices.map { if (it == 0) off else stringResource(R.string.seconds_short, it) }
+    Column(Modifier.padding(vertical = Space.s1)) {
+        ListRow(title, subtitle = hint)
+        Segmented(
+            labels,
+            selected = choices.indexOf(value).coerceAtLeast(0),
+            onSelect = { onPick(choices[it]) },
+            modifier = Modifier.padding(horizontal = Space.s5)
+        )
+    }
+}
+
+/** Speed and effects for a podcast. Goes through the player when one of its episodes is loaded. */
+@Composable
+private fun PodcastAudioSheet(p: Podcast, onDismiss: () -> Unit) {
+    val container = LocalContainer.current
+    val scope = rememberCoroutineScope()
+    val engine = container.engine
+    val live = engine.state.value?.item?.podcastId == p.id
+    var speed by remember { mutableFloatStateOf(p.speed) }
+    var silence by remember { mutableStateOf(p.skipSilence) }
+    var boost by remember { mutableStateOf(p.voiceBoost) }
+    fun save() = scope.launch { container.db.podcasts().saveAudio(p.id, speed, silence, boost) }
+    AudioSettingsSheet(
+        speed = p.speed,
+        skipSilence = p.skipSilence,
+        voiceBoost = p.voiceBoost,
+        footer = stringResource(R.string.saved_for_this_podcast),
+        onSpeed = {
+            speed = it
+            if (live) engine.setSpeed(it) else save()
+        },
+        onSkipSilence = {
+            silence = it
+            if (live) engine.setSkipSilence(it) else save()
+        },
+        onVoiceBoost = {
+            boost = it
+            if (live) engine.setVoiceBoost(it) else save()
+        },
+        onDismiss = onDismiss
+    )
+}
+
+/** Name and image. A picked image is only a preview until Save. */
+@Composable
+fun EditPodcastSheet(p: Podcast, onDismiss: () -> Unit) {
+    val container = LocalContainer.current
+    val scope = rememberCoroutineScope()
+    val c = Theme.colors
+    var name by rememberSaveable { mutableStateOf(p.shownTitle) }
+    var picked by remember { mutableStateOf<Uri?>(null) }
+    var useFeedImage by remember { mutableStateOf(false) }
+    val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) {
+            picked = uri
+            useFeedImage = false
+        }
+    }
+    Sheet(onDismiss, title = stringResource(R.string.edit)) {
+        Column(
+            Modifier.fillMaxWidth().padding(horizontal = Space.s5),
+            verticalArrangement = Arrangement.spacedBy(Space.s3)
+        ) {
+            Row(
+                Modifier
+                    .clip(RoundedCornerShape(Radius.md))
+                    .clickable(role = Role.Button) {
+                        pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                    }
+                    .padding(vertical = Space.s1),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(Space.s4)
+            ) {
+                val preview = picked
+                if (preview != null) {
+                    AsyncImage(
+                        model = preview,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.size(72.dp).clip(RoundedCornerShape(Radius.md))
+                    )
+                } else {
+                    CoverImage(if (useFeedImage) p.imageUrl else p.artwork, name, Modifier.size(72.dp))
+                }
+                Column {
+                    Text(stringResource(R.string.change_image), style = Theme.type.bodyStrong, color = c.accent)
+                    Text(stringResource(R.string.image_from_phone), style = Theme.type.caption, color = c.textMuted)
+                }
+            }
+            if ((p.customImagePath != null || picked != null) && !useFeedImage) {
+                ListRow(
+                    stringResource(R.string.use_feed_image),
+                    icon = R.drawable.ic_rss,
+                    horizontalPadding = 0.dp,
+                    onClick = {
+                        picked = null
+                        useFeedImage = true
+                    }
+                )
+            }
+            OutlinedTextField(
+                name,
+                { name = it },
+                label = { Text(stringResource(R.string.podcast_name)) },
+                singleLine = true,
+                colors = fieldColors(),
+                modifier = Modifier.fillMaxWidth()
+            )
+            PrimaryButton(
+                stringResource(R.string.save),
+                onClick = {
+                    scope.launch {
+                        picked?.let { container.podcasts.setImage(p.id, it) }
+                        if (useFeedImage) container.podcasts.resetImage(p.id)
+                        container.podcasts.rename(p.id, name)
+                        onDismiss()
+                    }
+                },
+                modifier = Modifier.fillMaxWidth().padding(top = Space.s2)
+            )
+        }
+    }
+}
+
+/** Asks first, because downloaded episodes are deleted from the phone. */
+@Composable
+fun UnsubscribeSheet(p: Podcast, onDone: () -> Unit, onDismiss: () -> Unit) {
+    val container = LocalContainer.current
+    val scope = rememberCoroutineScope()
+    Sheet(onDismiss, title = stringResource(R.string.unsubscribe_title)) {
+        Text(
+            stringResource(R.string.unsubscribe_body, p.shownTitle),
+            style = Theme.type.body,
+            color = Theme.colors.textMuted,
+            modifier = Modifier.padding(horizontal = Space.s5, vertical = Space.s2)
+        )
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = Space.s5, vertical = Space.s3),
+            horizontalArrangement = Arrangement.spacedBy(Space.s3)
+        ) {
+            SecondaryButton(stringResource(R.string.cancel), onClick = onDismiss, modifier = Modifier.weight(1f))
+            PrimaryButton(
+                stringResource(R.string.unsubscribe),
+                onClick = {
+                    scope.launch {
+                        container.podcasts.unsubscribe(p.id) {
+                            withContext(Dispatchers.Main) {
+                                if (container.engine.state.value?.item?.podcastId == p.id) container.engine.unload()
+                            }
+                        }
+                        onDismiss()
+                        onDone()
+                    }
+                },
+                modifier = Modifier.weight(1f)
+            )
+        }
+    }
+}
+
+/** An episode's actions: play, download or remove it, and played state. */
+@Composable
+fun EpisodeSheet(e: Episode, onPlay: () -> Unit, onDismiss: () -> Unit) {
+    val container = LocalContainer.current
+    val scope = rememberCoroutineScope()
+    val now by container.engine.state.collectAsState()
+    val loaded = now?.item?.id == e.id
+    val played = e.played || IntroOutro.isPlayed(e.positionMs, e.durationMs)
+    Sheet(onDismiss, title = e.title) {
+        Text(
+            listOf(dayText(e.publishedAt), e.durationMs.takeIf { it > 0 }?.let(::hoursMinutes).orEmpty())
+                .filter { it.isNotBlank() }
+                .joinToString(" · "),
+            style = Theme.type.caption,
+            color = Theme.colors.textMuted,
+            modifier = Modifier.padding(horizontal = Space.s5)
+        )
+        PrimaryButton(
+            stringResource(if (loaded && now?.isPlaying == true) R.string.pause else R.string.play),
+            icon = R.drawable.ic_player_play_filled,
+            onClick = onPlay,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = Space.s5, vertical = Space.s3)
+        )
+        when (e.download) {
+            DownloadState.NONE -> ListRow(
+                stringResource(R.string.download_episode),
+                icon = R.drawable.ic_download,
+                onClick = {
+                    container.podcasts.download(e.id)
+                    onDismiss()
+                }
+            )
+
+            DownloadState.QUEUED, DownloadState.DOWNLOADING -> ListRow(
+                stringResource(R.string.cancel_download),
+                icon = R.drawable.ic_x,
+                onClick = {
+                    scope.launch { container.podcasts.removeDownload(e.id) }
+                    onDismiss()
+                }
+            )
+
+            // The file can't go while it is the one playing; it streams again after removal.
+            DownloadState.DONE -> if (!loaded) {
+                ListRow(
+                    stringResource(R.string.remove_download),
+                    icon = R.drawable.ic_trash,
+                    onClick = {
+                        scope.launch { container.podcasts.removeDownload(e.id) }
+                        onDismiss()
+                    }
+                )
+            }
+        }
+        ListRow(
+            stringResource(if (played) R.string.mark_unplayed else R.string.mark_played),
+            icon = R.drawable.ic_circle_check,
+            onClick = {
+                scope.launch { container.podcasts.setPlayed(e.id, !played) }
+                onDismiss()
+            }
+        )
+    }
+}

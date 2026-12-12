@@ -1,25 +1,152 @@
 package no.highres.audiobook.ui.podcasts
 
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
 import no.highres.audiobook.R
+import no.highres.audiobook.data.PodcastWithNew
+import no.highres.audiobook.ui.LocalContainer
+import no.highres.audiobook.ui.components.CoverImage
+import no.highres.audiobook.ui.components.GhostCover
+import no.highres.audiobook.ui.components.IconAction
+import no.highres.audiobook.ui.theme.Radius
 import no.highres.audiobook.ui.theme.Space
 import no.highres.audiobook.ui.theme.Theme
 
+private const val REFRESH_EVERY_MS = 15 * 60_000L
+private val ROW_COVER = 64.dp
+
+/** The Podcasts tab: followed podcasts with how many new episodes each has, and a dashed "Add podcast" row. */
 @Composable
-fun PodcastsScreen() {
-    Column(Modifier.fillMaxSize().padding(horizontal = Space.s5, vertical = Space.s4)) {
-        Text(stringResource(R.string.tab_podcasts), style = Theme.type.titleLg, color = Theme.colors.text)
-        Text(
-            stringResource(R.string.coming_later),
-            style = Theme.type.body,
-            color = Theme.colors.textMuted,
-            modifier = Modifier.padding(top = Space.s2)
+fun PodcastsScreen(onOpenPodcast: (String) -> Unit) {
+    val container = LocalContainer.current
+    val podcasts by remember { container.db.podcasts().observeAll() }.collectAsState(initial = null)
+    var adding by rememberSaveable { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) { container.podcasts.refreshAll(REFRESH_EVERY_MS) }
+
+    val list = podcasts ?: return
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = Space.s8)) {
+        item {
+            Row(
+                Modifier.fillMaxWidth().padding(start = Space.s5, end = Space.s3, top = Space.s4, bottom = Space.s2),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    stringResource(R.string.tab_podcasts),
+                    style = Theme.type.titleLg,
+                    color = Theme.colors.text,
+                    modifier = Modifier.weight(1f)
+                )
+                IconAction(R.drawable.ic_plus, stringResource(R.string.add_podcast), { adding = true })
+            }
+        }
+        items(list, key = { it.podcast.id }) { row ->
+            PodcastRow(row, onClick = { onOpenPodcast(row.podcast.id) })
+        }
+        item { AddPodcastRow(onClick = { adding = true }) }
+    }
+
+    if (adding) {
+        AddPodcastSheet(
+            onDismiss = { adding = false },
+            onFollowedFromLink = { id ->
+                adding = false
+                onOpenPodcast(id)
+            }
         )
+    }
+}
+
+@Composable
+private fun PodcastRow(row: PodcastWithNew, onClick: () -> Unit) {
+    val c = Theme.colors
+    val p = row.podcast
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = ROW_COVER + Space.s5)
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = Space.s5, vertical = Space.s2),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(Space.s4)
+    ) {
+        CoverImage(p.artwork, p.shownTitle, Modifier.size(ROW_COVER))
+        Column(Modifier.weight(1f)) {
+            Text(
+                p.shownTitle,
+                style = Theme.type.bodyStrong,
+                color = c.text,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+            if (p.author.isNotBlank()) {
+                Text(
+                    p.author,
+                    style = Theme.type.caption,
+                    color = c.textMuted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+        if (row.newCount > 0) {
+            Text(
+                pluralStringResource(R.plurals.new_episodes, row.newCount, row.newCount),
+                style = Theme.type.caption,
+                color = c.accent
+            )
+        }
+        Icon(painterResource(R.drawable.ic_chevron_right), null, tint = c.textMuted, modifier = Modifier.size(16.dp))
+    }
+}
+
+@Composable
+private fun AddPodcastRow(onClick: () -> Unit) {
+    val c = Theme.colors
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = Space.s3)
+            .clip(RoundedCornerShape(Radius.md))
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = Space.s2, vertical = Space.s2),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(Space.s4)
+    ) {
+        GhostCover(Modifier.size(ROW_COVER))
+        Column(Modifier.weight(1f)) {
+            Text(stringResource(R.string.add_podcast), style = Theme.type.bodyStrong, color = c.textMuted)
+            Text(stringResource(R.string.add_podcast_hint), style = Theme.type.caption, color = c.textMuted)
+        }
     }
 }

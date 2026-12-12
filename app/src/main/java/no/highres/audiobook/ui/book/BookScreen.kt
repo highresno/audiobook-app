@@ -50,6 +50,7 @@ import no.highres.audiobook.ui.components.CoverImage
 import no.highres.audiobook.ui.components.IconAction
 import no.highres.audiobook.ui.components.ListRow
 import no.highres.audiobook.ui.components.PrimaryButton
+import no.highres.audiobook.ui.components.RoundAction
 import no.highres.audiobook.ui.components.Sheet
 import no.highres.audiobook.ui.format.clock
 import no.highres.audiobook.ui.format.fileSize
@@ -95,7 +96,7 @@ fun BookScreen(bookId: String, onBack: () -> Unit, onPlay: (String) -> Unit, onD
         return
     }
     val c = Theme.colors
-    val loaded = now?.book?.id == b.id
+    val loaded = now?.item?.id == b.id
     val position = if (loaded) now!!.positionMs else b.positionMs
     val current = chapterAt(chapters.map { it.startMs }, position)
     val started = b.status == BookStatus.IN_PROGRESS
@@ -291,7 +292,7 @@ fun BookScreen(bookId: String, onBack: () -> Unit, onPlay: (String) -> Unit, onD
                 confirmFreeUp = false
                 scope.launch {
                     val result = container.drive.freeUp(b.id) {
-                        if (container.engine.state.value?.book?.id == b.id) container.engine.unload()
+                        if (container.engine.state.value?.item?.id == b.id) container.engine.unload()
                     }
                     freeUpMessage = when (result) {
                         FreeUpResult.FREED -> null
@@ -316,7 +317,7 @@ fun BookScreen(bookId: String, onBack: () -> Unit, onPlay: (String) -> Unit, onD
             ListRow(stringResource(R.string.delete_book), icon = R.drawable.ic_trash, titleColor = c.danger, onClick = {
                 confirmDelete = false
                 scope.launch {
-                    if (container.engine.state.value?.book?.id == b.id) container.engine.unload()
+                    if (container.engine.state.value?.item?.id == b.id) container.engine.unload()
                     container.drive.cancelTransfers(b.id)
                     container.editor.delete(b.id)
                     onDeleted()
@@ -411,29 +412,6 @@ private fun SectionHead(title: String, action: String? = null, onAction: () -> U
                     .padding(Space.s2)
             )
         }
-    }
-}
-
-@Composable
-private fun RoundAction(@DrawableRes icon: Int, label: String, onClick: () -> Unit) {
-    val c = Theme.colors
-    Column(
-        Modifier
-            .clip(RoundedCornerShape(Radius.md))
-            .clickable(role = Role.Button, onClick = onClick)
-            .padding(Space.s2),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(Space.s1)
-    ) {
-        Box(
-            Modifier
-                .size(TouchTarget)
-                .border(1.dp, c.border, CircleShape),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(painterResource(icon), null, tint = c.text, modifier = Modifier.size(20.dp))
-        }
-        Text(label, style = Theme.type.caption, color = c.textMuted)
     }
 }
 
