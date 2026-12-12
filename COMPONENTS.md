@@ -20,7 +20,8 @@ Reusable Compose building blocks. Check here before creating a new one. Add a ro
 | SmallButton | ui/components/Buttons.kt | Compact pill button inside a row (Follow). `primary` fills it. The whole 48 dp height takes the tap. |
 | TextAction | ui/components/Buttons.kt | Short accent text action (Retry, See all, Search, Cancel) with a 48 dp touch target. Use it instead of a clickable Text. |
 | fieldColors | ui/components/Fields.kt | Colours for every text field. |
-| SearchField | ui/components/Fields.kt | The pill search field with a Clear button (Library search, podcast search). `autoFocus` opens the keyboard. |
+| SearchField | ui/components/Fields.kt | The pill search field with a Clear button (Library search, podcast search, cover search). `autoFocus` opens the keyboard; `onSearch` runs on the keyboard's Search key. |
+| CoverWebSearch | ui/book/CoverWebSearch.kt | "Search the web" for a cover inside the Edit sheet: query field and covers three to a row. |
 | BookmarkAddedSheet | ui/player/PlayerSheets.kt | "Bookmark added": saves the bookmark at once and offers an optional note (Skip / Save note), as in the prototype. |
 | AudioSettingsSheet | ui/player/PlayerSheets.kt | Speed, skip silence and voice boost, for the player and a podcast's settings. |
 | UpNextSheet | ui/upnext/UpNextSheet.kt | The Up next queue: Play now, Remove, long-press to drag (Move up/down for TalkBack). Opened from the Podcasts tab and the player's More. |

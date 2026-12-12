@@ -30,6 +30,24 @@ class MetadataSearch(private val http: OkHttpClient = defaultClient()) {
         sources.flatten().distinctBy { "${it.title.lowercase()}|${it.author.lowercase()}|${it.coverUrl}" }
     }
 
+    /**
+     * "Search the web" for a cover: any words (a title, an author, a series), answered with the covers that Google
+     * Books, Apple Books and Open Library have for them. Only matches with a cover count; each cover once. No API
+     * keys are needed.
+     */
+    suspend fun covers(query: String): List<MetadataMatch> = coroutineScope {
+        val q = query.trim()
+        if (q.isBlank()) return@coroutineScope emptyList()
+        val n = MAX_COVERS_PER_SOURCE
+        val sources = listOf(
+            async { lookUp(googleFreeUrl(q), MetadataParsers::googleBooks, n) },
+            async { lookUp(itunesUrl(q, "audiobook", n), MetadataParsers::itunes, n) },
+            async { lookUp(itunesUrl(q, "ebook", n), MetadataParsers::itunes, n) },
+            async { lookUp(openLibraryFreeUrl(q), MetadataParsers::openLibrary, n) }
+        ).awaitAll()
+        CoverResults.merge(sources)
+    }
+
     /** Downloads image bytes, or null. */
     suspend fun download(url: String): ByteArray? = withContext(Dispatchers.IO) {
         runCatching {
@@ -40,9 +58,13 @@ class MetadataSearch(private val http: OkHttpClient = defaultClient()) {
     }
 
     /** One source: an error page or a body that isn't the JSON we expect gives no matches, never a crash. */
-    private suspend fun lookUp(url: String, parse: (String) -> List<MetadataMatch>): List<MetadataMatch> {
+    private suspend fun lookUp(
+        url: String,
+        parse: (String) -> List<MetadataMatch>,
+        limit: Int = MAX_PER_SOURCE
+    ): List<MetadataMatch> {
         val body = fetch(url) ?: return emptyList()
-        return runCatching { parse(body) }.getOrDefault(emptyList()).take(MAX_PER_SOURCE)
+        return runCatching { parse(body) }.getOrDefault(emptyList()).take(limit)
     }
 
     private suspend fun fetch(url: String): String? = withContext(Dispatchers.IO) {
@@ -64,8 +86,15 @@ class MetadataSearch(private val http: OkHttpClient = defaultClient()) {
         return "https://www.googleapis.com/books/v1/volumes?maxResults=5&q=${enc(q)}"
     }
 
-    private fun itunesUrl(q: String) =
-        "https://itunes.apple.com/search?media=audiobook&entity=audiobook&limit=5&term=${enc(q)}"
+    private fun itunesUrl(q: String, media: String = "audiobook", limit: Int = 5) =
+        "https://itunes.apple.com/search?media=$media&entity=$media&limit=$limit&term=${enc(q)}"
+
+    private fun googleFreeUrl(q: String) =
+        "https://www.googleapis.com/books/v1/volumes?maxResults=$MAX_COVERS_PER_SOURCE&q=${enc(q)}"
+
+    private fun openLibraryFreeUrl(q: String) =
+        "https://openlibrary.org/search.json?limit=$MAX_COVERS_PER_SOURCE&fields=title,author_name,cover_i," +
+            "first_publish_year&q=${enc(q)}"
 
     private fun openLibraryUrl(title: String, author: String): String {
         val a = if (author.isNotBlank()) "&author=${enc(author)}" else ""
@@ -75,6 +104,7 @@ class MetadataSearch(private val http: OkHttpClient = defaultClient()) {
 
     companion object {
         private const val MAX_PER_SOURCE = 4
+        private const val MAX_COVERS_PER_SOURCE = 12
 
         fun defaultClient(): OkHttpClient = OkHttpClient.Builder()
             .callTimeout(5, TimeUnit.SECONDS)

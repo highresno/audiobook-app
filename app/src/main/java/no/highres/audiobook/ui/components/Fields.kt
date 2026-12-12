@@ -2,6 +2,7 @@ package no.highres.audiobook.ui.components
 
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
@@ -49,7 +50,8 @@ fun SearchField(
     onQueryChange: (String) -> Unit,
     hint: String,
     modifier: Modifier = Modifier,
-    autoFocus: Boolean = false
+    autoFocus: Boolean = false,
+    onSearch: (() -> Unit)? = null
 ) {
     val focus = remember { FocusRequester() }
     OutlinedTextField(
@@ -73,6 +75,7 @@ fun SearchField(
         singleLine = true,
         shape = RoundedCornerShape(Radius.full),
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+        keyboardActions = KeyboardActions(onSearch = { onSearch?.invoke() }),
         colors = fieldColors(),
         modifier = modifier.focusRequester(focus)
     )

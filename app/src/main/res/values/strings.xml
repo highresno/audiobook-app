@@ -98,7 +98,10 @@
     <string name="download_failed">Couldn’t bring this book back from Google Drive. Tap Download to try again.</string>
     <string name="edit_book">Edit book</string>
     <string name="change_cover">Change cover</string>
-    <string name="change_cover_hint">Pick an image from your phone</string>
+    <string name="search_the_web">Search the web</string>
+    <string name="cover_search_hint">Title, author or series</string>
+    <string name="cover_search_empty">No covers found. Try other words.</string>
+    <string name="cover_from">Cover from %1$s</string>
     <string name="find_online">Find details online</string>
     <string name="find_online_hint">Search Google Books, Apple Books and Open Library for the title, author and cover.</string>
     <string name="search">Search</string>

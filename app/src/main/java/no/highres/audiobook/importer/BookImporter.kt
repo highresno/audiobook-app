@@ -8,7 +8,9 @@ import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.provider.DocumentsContract
 import android.provider.OpenableColumns
+import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.InputStream
 import java.io.RandomAccessFile
 import java.security.MessageDigest
 import java.util.UUID
@@ -51,10 +53,14 @@ class BookImporter(private val context: Context, private val books: BookDao) {
         onFindingChapters: (Float) -> Unit = {}
     ): ImportOutcome =
         withContext(Dispatchers.IO) {
-            val picked = when (source) {
+            val everything = when (source) {
                 is ImportSource.SingleFile -> listOfNotNull(describe(source.uri))
                 is ImportSource.Folder -> listFolder(source.treeUri)
-            }.filter { isAudio(it.name) }.sortedWith { a, b -> NaturalOrder.compare(a.path, b.path) }
+            }
+            val picked = everything.filter { isAudio(it.name) }
+                .sortedWith { a, b -> NaturalOrder.compare(a.path, b.path) }
+            val folderCover = FolderCover.pick(everything.map { it.path })
+                ?.let { path -> everything.firstOrNull { it.path == path } }
             if (picked.isEmpty()) return@withContext ImportOutcome.NoAudio
 
             val key = sourceKey(picked)
@@ -84,7 +90,16 @@ class BookImporter(private val context: Context, private val books: BookDao) {
                     p to target
                 }
 
-                val tags = readTags(local.first().second, dir)
+                val tags = readTags(local.first().second, dir).let { t ->
+                    // No picture in the audio: the folder's own cover.jpg or folder.jpg, if it has one.
+                    if (t.coverPath != null ||
+                        folderCover == null
+                    ) {
+                        t
+                    } else {
+                        t.copy(coverPath = copyCover(folderCover, dir))
+                    }
+                }
                 val imported = local.map { (p, f) ->
                     val marks = if (f.extension in MP4_EXTENSIONS) {
                         RandomAccessFile(f, "r").use { Mp4Chapters.read(FileByteSource(it)) }
@@ -206,6 +221,27 @@ class BookImporter(private val context: Context, private val books: BookDao) {
         return out
     }
 
+    /** Copies a folder's cover image next to the book, or null when it can't be read or is too big to be one. */
+    private fun copyCover(image: Picked, dir: File): String? = runCatching {
+        if (image.size > MAX_COVER_BYTES) return null
+        val bytes = resolver.openInputStream(image.uri)?.use { it.readNBytesCapped(MAX_COVER_BYTES) } ?: return null
+        File(dir, "cover.jpg").apply { writeBytes(bytes) }.absolutePath
+    }.getOrNull()
+
+    private fun InputStream.readNBytesCapped(max: Long): ByteArray? {
+        val out = ByteArrayOutputStream()
+        val buffer = ByteArray(BUFFER_BYTES)
+        var total = 0L
+        while (true) {
+            val n = read(buffer)
+            if (n < 0) break
+            total += n
+            if (total > max) return null
+            out.write(buffer, 0, n)
+        }
+        return out.toByteArray().takeIf { it.isNotEmpty() }
+    }
+
     private fun folderName(treeUri: Uri): String? =
         DocumentsContract.getTreeDocumentId(treeUri).substringAfterLast(':').substringAfterLast('/').ifBlank { null }
 
@@ -281,6 +317,10 @@ class BookImporter(private val context: Context, private val books: BookDao) {
 
         /** A book folder with no book row older than this is a leftover from an import that never finished. */
         private const val LEFTOVER_AGE_MS = 10 * 60_000L
+
+        /** A folder image larger than this is not a cover (a scan or a poster); the generated cover is used. */
+        private const val MAX_COVER_BYTES = 15L * 1024 * 1024
+        private const val BUFFER_BYTES = 64 * 1024
         private val AUDIO_EXTENSIONS = MP4_EXTENSIONS + setOf("aac", "mp3", "ogg", "opus", "flac", "wav")
 
         fun isAudio(name: String) = name.substringAfterLast('.', "").lowercase() in AUDIO_EXTENSIONS

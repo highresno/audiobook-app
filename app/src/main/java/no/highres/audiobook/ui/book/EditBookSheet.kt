@@ -54,6 +54,7 @@ import no.highres.audiobook.ui.LocalContainer
 import no.highres.audiobook.ui.components.CoverImage
 import no.highres.audiobook.ui.components.PrimaryButton
 import no.highres.audiobook.ui.components.Sheet
+import no.highres.audiobook.ui.components.SmallButton
 import no.highres.audiobook.ui.components.TextAction
 import no.highres.audiobook.ui.components.fieldColors
 import no.highres.audiobook.ui.library.formatIndex
@@ -116,129 +117,149 @@ fun EditBookSheet(
         }
     }
     LaunchedEffect(Unit) { if (searchOnOpen) search() }
+    // Downloads a cover found online into the preview. Only the cover: the title and author stay as typed.
+    fun takeCover(m: MetadataMatch) {
+        val url = m.coverUrl ?: return
+        applying = m
+        scope.launch {
+            try {
+                container.metadata.download(url)?.let { bytes ->
+                    PendingImage.save(context, book.id, bytes)?.let { path ->
+                        PendingImage.discard(pendingCover)
+                        pendingCover = path
+                    }
+                }
+            } finally {
+                applying = null
+            }
+        }
+    }
+    var webSearch by rememberSaveable { mutableStateOf(false) }
     val c = Theme.colors
     val fieldColors = fieldColors()
 
     Sheet(onDismiss = dismiss, title = title, scrollable = false) {
         // Scrolls and makes room for the keyboard, so Save is always reachable on small phones and with large text.
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .imePadding()
-                .padding(horizontal = Space.s5),
-            verticalArrangement = Arrangement.spacedBy(Space.s3)
-        ) {
-            Row(
-                Modifier
-                    .clip(RoundedCornerShape(Radius.md))
-                    .clickable(role = Role.Button) {
-                        pickCover.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+        val body = Modifier
+            .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
+            .imePadding()
+            .padding(horizontal = Space.s5)
+        if (webSearch) {
+            Column(body, verticalArrangement = Arrangement.spacedBy(Space.s3)) {
+                CoverWebSearch(
+                    initialQuery = listOf(name, author).filter { it.isNotBlank() }.joinToString(" "),
+                    applying = applying,
+                    onPick = { m ->
+                        takeCover(m)
+                        webSearch = false
+                    },
+                    onCancel = { webSearch = false }
+                )
+            }
+        } else {
+            Column(body, verticalArrangement = Arrangement.spacedBy(Space.s3)) {
+                Row(
+                    Modifier.padding(vertical = Space.s1),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(Space.s4)
+                ) {
+                    val preview = pendingCover
+                    if (preview == null) {
+                        CoverImage(book.coverPath, name, Modifier.size(72.dp))
+                    } else {
+                        AsyncImage(
+                            model = pendingCoverModel(preview),
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.size(72.dp).clip(RoundedCornerShape(Radius.md))
+                        )
                     }
-                    .padding(vertical = Space.s1),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(Space.s4)
-            ) {
-                val preview = pendingCover
-                if (preview == null) {
-                    CoverImage(book.coverPath, name, Modifier.size(72.dp))
-                } else {
-                    AsyncImage(
-                        model = pendingCoverModel(preview),
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.size(72.dp).clip(RoundedCornerShape(Radius.md))
+                    Column {
+                        Text(stringResource(R.string.change_cover), style = Theme.type.bodyStrong, color = c.text)
+                        Row(horizontalArrangement = Arrangement.spacedBy(Space.s2)) {
+                            SmallButton(stringResource(R.string.search_the_web), onClick = { webSearch = true })
+                            SmallButton(stringResource(R.string.image_from_phone), onClick = {
+                                pickCover.launch(
+                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                )
+                            })
+                        }
+                    }
+                }
+                OnlineMatches(
+                    matches = matches,
+                    searching = searching,
+                    applying = applying,
+                    onSearch = ::search,
+                    onPick = { m ->
+                        name = m.title
+                        if (m.author.isNotBlank()) author = m.author
+                        takeCover(m)
+                    }
+                )
+                OutlinedTextField(
+                    name,
+                    { name = it },
+                    label = { Text(stringResource(R.string.field_title)) },
+                    singleLine = true,
+                    colors = fieldColors,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    author,
+                    { author = it },
+                    label = { Text(stringResource(R.string.field_author)) },
+                    singleLine = true,
+                    colors = fieldColors,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(Space.s3)) {
+                    OutlinedTextField(
+                        series,
+                        { series = it },
+                        label = { Text(stringResource(R.string.field_series)) },
+                        singleLine = true,
+                        colors = fieldColors,
+                        modifier = Modifier.weight(1f)
+                    )
+                    OutlinedTextField(
+                        number,
+                        { v ->
+                            // A Norwegian keyboard types a decimal comma: "2,5" is book 2.5.
+                            val typed = v.replace(',', '.')
+                            if (typed.matches(SERIES_NUMBER)) number = typed
+                        },
+                        label = { Text(stringResource(R.string.field_number)) },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        colors = fieldColors,
+                        modifier = Modifier.width(96.dp)
                     )
                 }
-                Column {
-                    Text(stringResource(R.string.change_cover), style = Theme.type.bodyStrong, color = c.accent)
-                    Text(stringResource(R.string.change_cover_hint), style = Theme.type.caption, color = c.textMuted)
+                if (saveFailed) {
+                    Text(stringResource(R.string.save_failed), style = Theme.type.caption, color = c.warning)
                 }
-            }
-            OnlineMatches(
-                matches = matches,
-                searching = searching,
-                applying = applying,
-                onSearch = ::search,
-                onPick = { m ->
-                    name = m.title
-                    if (m.author.isNotBlank()) author = m.author
-                    val url = m.coverUrl
-                    if (url != null) {
-                        applying = m
-                        scope.launch {
-                            container.metadata.download(url)?.let { bytes ->
-                                PendingImage.save(context, book.id, bytes)?.let { path ->
-                                    PendingImage.discard(pendingCover)
-                                    pendingCover = path
+                // Waits for a cover that is still being copied or downloaded, so Save never drops it.
+                PrimaryButton(
+                    stringResource(R.string.save),
+                    enabled = !copying && applying == null,
+                    onClick = {
+                        // Saved in the app's scope, so closing the sheet never cancels it half-way.
+                        container.appScope.launch {
+                            val saved = runCatching {
+                                pendingCover?.let { cover ->
+                                    PendingImage.read(cover)?.let { container.editor.setCoverFromBytes(book.id, it) }
+                                    PendingImage.discard(cover)
                                 }
+                                container.editor.saveDetails(book.id, name, author, series, number.toDoubleOrNull())
                             }
-                            applying = null
+                            if (saved.isSuccess) onDismiss() else saveFailed = true
                         }
-                    }
-                }
-            )
-            OutlinedTextField(
-                name,
-                { name = it },
-                label = { Text(stringResource(R.string.field_title)) },
-                singleLine = true,
-                colors = fieldColors,
-                modifier = Modifier.fillMaxWidth()
-            )
-            OutlinedTextField(
-                author,
-                { author = it },
-                label = { Text(stringResource(R.string.field_author)) },
-                singleLine = true,
-                colors = fieldColors,
-                modifier = Modifier.fillMaxWidth()
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(Space.s3)) {
-                OutlinedTextField(
-                    series,
-                    { series = it },
-                    label = { Text(stringResource(R.string.field_series)) },
-                    singleLine = true,
-                    colors = fieldColors,
-                    modifier = Modifier.weight(1f)
-                )
-                OutlinedTextField(
-                    number,
-                    { v ->
-                        // A Norwegian keyboard types a decimal comma: "2,5" is book 2.5.
-                        val typed = v.replace(',', '.')
-                        if (typed.matches(SERIES_NUMBER)) number = typed
                     },
-                    label = { Text(stringResource(R.string.field_number)) },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    colors = fieldColors,
-                    modifier = Modifier.width(96.dp)
+                    modifier = Modifier.fillMaxWidth().padding(top = Space.s2)
                 )
             }
-            if (saveFailed) {
-                Text(stringResource(R.string.save_failed), style = Theme.type.caption, color = c.warning)
-            }
-            // Waits for a cover that is still being copied or downloaded, so Save never drops it.
-            PrimaryButton(
-                stringResource(R.string.save),
-                enabled = !copying && applying == null,
-                onClick = {
-                    // Saved in the app's scope, so closing the sheet never cancels it half-way.
-                    container.appScope.launch {
-                        val saved = runCatching {
-                            pendingCover?.let { cover ->
-                                PendingImage.read(cover)?.let { container.editor.setCoverFromBytes(book.id, it) }
-                                PendingImage.discard(cover)
-                            }
-                            container.editor.saveDetails(book.id, name, author, series, number.toDoubleOrNull())
-                        }
-                        if (saved.isSuccess) onDismiss() else saveFailed = true
-                    }
-                },
-                modifier = Modifier.fillMaxWidth().padding(top = Space.s2)
-            )
         }
     }
 }

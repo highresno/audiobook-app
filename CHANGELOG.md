@@ -6,6 +6,10 @@ Every change to the app, newest first. Each improvement round links its full aud
 
 Audit: [docs/audits/round-09-2026-12-12.md](docs/audits/round-09-2026-12-12.md)
 
+### Added
+- Search the web for a cover (spec: [docs/specs/covers-and-series.md](docs/specs/covers-and-series.md)). The Edit book sheet has Search the web and From phone under the cover, as in the prototype. Search the web looks in Google Books, Apple Books and Open Library for any words you type (it starts with the title and author) and shows the covers three to a row. A tap takes the cover only; Save keeps it.
+- MP3 folders that come with their own cover image (cover.jpg, folder.jpg and the like) get that cover when the audio has no picture of its own.
+
 ### Changed
 - "By series" shows each series under its own heading with its number of books, the books in order, and each book's number quietly in front of its title, as in the prototype. The count at the top counts series (U6).
 - A book that lives only in Google Drive says "In Drive" with the Drive mark under its cover, and books that are downloading or uploading show how far along they are there too. TalkBack reads it as well (U2).
@@ -34,6 +38,11 @@ Audit: [docs/audits/round-09-2026-12-12.md](docs/audits/round-09-2026-12-12.md)
 - B11, removing a downloaded episode while it plays: the podcast page already hides Remove download for the episode that is loaded, and the player's own sheet only shows "Downloaded".
 - Episode downloads following "Upload on Wi-Fi only": that switch is about Google Drive, and an episode download is something you just asked for; making it wait silently for Wi-Fi would look broken. Streaming already uses mobile data.
 - B16: the code (the ended item leaves Up next) is right; the Up next spec was updated to say so.
+
+### Deferred
+- Engine tests with a real ExoPlayer (media3-test-utils under Robolectric) and splitting `PlaybackEngine` into smaller parts. The new rules this round (session checkpoints, chapters that lose their length, Up next never replacing your pick, the next playable item on resume) sit in small tested pieces or behind one lock, but the engine as a whole still has no test.
+- Committed Room schema files (B4): they can only be generated on a build machine. `MigrationTest` still checks every upgrade from version 1.
+- Undo for one-tap actions (U4), a drag handle in Up next (U8), book time left in the player (U10), the episode date in the player's pill (U11), Edit in the player's More sheet (U12), moving the remaining raw sizes into theme tokens (U13), and Reset for chapter names (U14).
 
 ## Round 8 — 2026-12-12
 
