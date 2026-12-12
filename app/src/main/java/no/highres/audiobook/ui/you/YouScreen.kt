@@ -121,13 +121,16 @@ fun YouScreen(onOpenPlayer: () -> Unit) {
             color = c.textMuted,
             modifier = Modifier.padding(horizontal = Space.s5, vertical = Space.s3)
         )
+        PlaybackSection()
+        ResumeSection()
+        AppearanceSection()
         UpdatesSection()
     }
 }
 
 /** A section heading on the You tab, with room above it. */
 @Composable
-private fun SectionTitle(text: String) {
+internal fun SectionTitle(text: String) {
     Text(
         text,
         style = Theme.type.titleSm,

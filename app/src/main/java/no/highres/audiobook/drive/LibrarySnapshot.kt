@@ -11,7 +11,18 @@ data class LibrarySnapshot(
     val savedAt: Long,
     val books: List<SnapshotBook>,
     /** Followed podcasts with their own names, images and settings. Never episodes. */
-    val podcasts: List<SnapshotPodcast> = emptyList()
+    val podcasts: List<SnapshotPodcast> = emptyList(),
+    /** The You tab's choices. Missing in files from before they were backed up. */
+    val settings: SnapshotSettings? = null
+)
+
+@Serializable
+data class SnapshotSettings(
+    val skipBackSec: Int = 15,
+    val skipForwardSec: Int = 30,
+    val smartRewind: Boolean = true,
+    val theme: String = "SYSTEM",
+    val wifiOnly: Boolean = true
 )
 
 @Serializable

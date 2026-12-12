@@ -81,6 +81,18 @@ class DrivePureTest {
     }
 
     @Test
+    fun settingsTravelInLibraryJson() {
+        val snap = LibrarySnapshot(
+            savedAt = 1,
+            books = emptyList(),
+            settings = SnapshotSettings(skipBackSec = 10, skipForwardSec = 60, smartRewind = false, theme = "DARK")
+        )
+        assertEquals(snap, LibrarySnapshotJson.decode(LibrarySnapshotJson.encode(snap)))
+        // Files from before settings were backed up still read, without settings.
+        assertNull(LibrarySnapshotJson.decode("""{"version":1,"savedAt":1,"books":[]}""")?.settings)
+    }
+
+    @Test
     fun snapshotFromNewerAppIsRejected() {
         val text = """{"version":${LibrarySnapshotJson.VERSION + 1},"savedAt":1,"books":[]}"""
         assertNull(LibrarySnapshotJson.decode(text))

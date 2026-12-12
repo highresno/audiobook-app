@@ -6,6 +6,13 @@ Every change to the app, newest first. Each improvement round links its full aud
 
 Audit: [docs/audits/round-04-2026-12-12.md](docs/audits/round-04-2026-12-12.md)
 
+### Added
+- Playback settings, theme and Resume when connected (build step 4, third part; spec in [docs/specs/step4-settings-bluetooth.md](docs/specs/step4-settings-bluetooth.md)):
+  - The You tab has a Playback group: Skip back (10, 15 or 30 s), Skip forward (15, 30 or 60 s) and a Smart rewind switch. The player, the lock screen, the notification and Bluetooth buttons use the new intervals at once; with Smart rewind off, Play continues exactly where you stopped.
+  - An Appearance group with Theme: System, Light or Dark. The status bar follows the chosen theme too.
+  - Resume when connected (Android 13 and later): Add device opens Android's own device picker (no Bluetooth permission needed). With a device switched on, connecting your car or earbuds continues the last book or episode, but only once the sound actually goes to Bluetooth, never on the phone speaker, and only once if the device reconnects within a minute.
+  - Skip intervals, smart rewind, theme and the Wi‑Fi rule are now part of the Drive backup and come back on a new phone's first connect.
+
 ### Fixed
 - Books made of MP3 files no longer lose your place or drift out of their chapters (audit B1). The length of each file read at import can be wrong (VBR MP3s) or missing; the player now measures every file and corrects the book's timeline, chapter times and total length, and saves them. A file with no readable length at import is asked a second way, and a saved place that can't be placed yet waits for the player's measurement instead of falling back to the start.
 - Reconnecting Google Drive after the sign-in expired no longer brings back books you deleted or podcasts you unfollowed meanwhile (B2). Restoring from Drive now happens only the first time this phone connects.
@@ -30,13 +37,15 @@ Audit: [docs/audits/round-04-2026-12-12.md](docs/audits/round-04-2026-12-12.md)
 - TalkBack hears progress bars as a percentage, and the sleep timer button is announced once instead of twice (U13, U14).
 
 ### Safety net
-- New unit tests for learning file lengths (longer, shorter and unknown files, chapters moving with them, and when a saved place can be placed) and for books carried through a restore.
+- New unit tests for learning file lengths (longer, shorter and unknown files, chapters moving with them, and when a saved place can be placed), for books carried through a restore, for settings in library.json and for when a connecting device should resume.
 
 ### Not done (and why)
 - U2, fewer controls in episode rows: the frozen design prototype has download, Up next and play in each row.
 - B10, B15, B16, B18, B19 and the rest of B20: small or theoretical risks; left for a later round.
 - A Drive-only badge on tiles (they are already dimmed), undo for a deleted bookmark (it is deleted from its own edit sheet on purpose), filter chips and the notification's skip icons: left for a later round.
 - Tests for Free up, upload/download and the playback engine on a build machine (audit §7): still planned.
+- Removing a device from Resume when connected (turn its switch off instead), and Resume when connected on Android 12: left for later. Whether Android reports a classic Bluetooth connection to the app depends on the phone, so this needs a test in the car.
+- The widget and Android Auto: the last parts of step 4, next.
 
 ## Round 3 — 2026-12-12
 

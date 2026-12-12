@@ -71,7 +71,7 @@ class PlaybackEngine(
     private val context: Context,
     private val store: ListeningStore,
     private val scope: CoroutineScope,
-    val settings: PlaybackSettings,
+    initialSettings: PlaybackSettings,
     private val upNext: UpNext,
     private val sessions: SessionRecorder
 ) {
@@ -171,6 +171,9 @@ class PlaybackEngine(
 
         override fun getSeekForwardIncrement(): Long = settings.skipForwardMs
     }
+
+    /** Skip intervals and smart rewind, kept up to date from the You tab. */
+    var settings: PlaybackSettings = initialSettings
 
     private val _state = MutableStateFlow<NowPlaying?>(null)
     val state: StateFlow<NowPlaying?> = _state.asStateFlow()
@@ -631,11 +634,14 @@ class PlaybackEngine(
         unfinishIfListeningAgain()
         val pausedAt = pausedAtWallMs
         if (pausedAt != null) {
-            val floor = chapterStarts.getOrNull(chapterAt(chapterStarts, position())) ?: 0L
-            val target = SmartRewind.resumePositionMs(position(), System.currentTimeMillis() - pausedAt, floor)
-            if (target < position()) {
-                val (index, pos) = timeline.toFile(target)
-                player.seekTo(index, pos)
+            // Smart rewind can be turned off on the You tab: then Play continues exactly where it stopped.
+            if (settings.smartRewind) {
+                val floor = chapterStarts.getOrNull(chapterAt(chapterStarts, position())) ?: 0L
+                val target = SmartRewind.resumePositionMs(position(), System.currentTimeMillis() - pausedAt, floor)
+                if (target < position()) {
+                    val (index, pos) = timeline.toFile(target)
+                    player.seekTo(index, pos)
+                }
             }
             clearPause()
         }

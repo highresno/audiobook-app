@@ -4,11 +4,16 @@ import android.content.Context
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.json.Json
 
 private val Context.store by preferencesDataStore(name = "settings")
 
@@ -32,6 +37,21 @@ data class UpdateSettings(
     val skipVersion: Int? = null
 )
 
+/** How the app looks: follow the phone, or always light or dark. */
+enum class ThemeMode { SYSTEM, LIGHT, DARK }
+
+/** The You tab's Playback and Appearance choices. They go into library.json. */
+data class PlaybackPrefs(
+    val skipBackSec: Int = 15,
+    val skipForwardSec: Int = 30,
+    val smartRewind: Boolean = true,
+    val theme: ThemeMode = ThemeMode.SYSTEM
+)
+
+/** A car or earbuds chosen in "Resume when connected": an Android companion association on this phone. */
+@Serializable
+data class ResumeDevice(val associationId: Int, val address: String, val name: String, val enabled: Boolean = true)
+
 /** App preferences kept with DataStore. */
 class AppSettings(private val context: Context) {
     private object Keys {
@@ -45,9 +65,63 @@ class AppSettings(private val context: Context) {
         val updateChannel = stringPreferencesKey("update_channel")
         val updateCheckedAt = stringPreferencesKey("update_checked_at")
         val updateSkipVersion = stringPreferencesKey("update_skip_version")
+        val skipBackSec = intPreferencesKey("skip_back_sec")
+        val skipForwardSec = intPreferencesKey("skip_forward_sec")
+        val smartRewind = booleanPreferencesKey("smart_rewind")
+        val theme = stringPreferencesKey("theme")
+        val resumeDevices = stringPreferencesKey("resume_devices")
     }
 
     val drive: Flow<DriveSettings> = context.store.data.map { it.toDrive() }
+
+    val playback: Flow<PlaybackPrefs> = context.store.data.map {
+        PlaybackPrefs(
+            skipBackSec = it[Keys.skipBackSec] ?: 15,
+            skipForwardSec = it[Keys.skipForwardSec] ?: 30,
+            smartRewind = it[Keys.smartRewind] ?: true,
+            theme = it[Keys.theme]?.let { t -> runCatching { ThemeMode.valueOf(t) }.getOrNull() } ?: ThemeMode.SYSTEM
+        )
+    }.distinctUntilChanged()
+
+    suspend fun playbackNow(): PlaybackPrefs = playback.first()
+
+    suspend fun setSkipBack(sec: Int) = context.store.edit { it[Keys.skipBackSec] = sec }
+
+    suspend fun setSkipForward(sec: Int) = context.store.edit { it[Keys.skipForwardSec] = sec }
+
+    suspend fun setSmartRewind(on: Boolean) = context.store.edit { it[Keys.smartRewind] = on }
+
+    suspend fun setTheme(mode: ThemeMode) = context.store.edit { it[Keys.theme] = mode.name }
+
+    /** Puts back what library.json held, on a fresh install's first connect. */
+    suspend fun restorePlayback(prefs: PlaybackPrefs, wifiOnly: Boolean) = context.store.edit {
+        it[Keys.skipBackSec] = prefs.skipBackSec
+        it[Keys.skipForwardSec] = prefs.skipForwardSec
+        it[Keys.smartRewind] = prefs.smartRewind
+        it[Keys.theme] = prefs.theme.name
+        it[Keys.wifiOnly] = wifiOnly
+    }
+
+    val resumeDevices: Flow<List<ResumeDevice>> = context.store.data.map { decodeDevices(it[Keys.resumeDevices]) }
+        .distinctUntilChanged()
+
+    suspend fun resumeDevicesNow(): List<ResumeDevice> = resumeDevices.first()
+
+    /** Adds the device, or turns it on again if it is already in the list. */
+    suspend fun addResumeDevice(device: ResumeDevice) = context.store.edit {
+        val list = decodeDevices(it[Keys.resumeDevices]).filter { d -> d.associationId != device.associationId }
+        it[Keys.resumeDevices] = devicesJson.encodeToString(DEVICE_LIST, list + device)
+    }
+
+    suspend fun setResumeDeviceEnabled(associationId: Int, enabled: Boolean) = context.store.edit {
+        val list = decodeDevices(it[Keys.resumeDevices]).map { d ->
+            if (d.associationId == associationId) d.copy(enabled = enabled) else d
+        }
+        it[Keys.resumeDevices] = devicesJson.encodeToString(DEVICE_LIST, list)
+    }
+
+    private fun decodeDevices(text: String?): List<ResumeDevice> =
+        text?.let { runCatching { devicesJson.decodeFromString(DEVICE_LIST, it) }.getOrNull() } ?: emptyList()
 
     suspend fun driveNow(): DriveSettings = drive.first()
 
@@ -97,3 +171,6 @@ class AppSettings(private val context: Context) {
         it.remove(Keys.rootFolderId)
     }
 }
+
+private val devicesJson = Json { ignoreUnknownKeys = true }
+private val DEVICE_LIST = ListSerializer(ResumeDevice.serializer())

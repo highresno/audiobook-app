@@ -39,6 +39,8 @@ import no.highres.audiobook.data.StorageState
 import no.highres.audiobook.importer.BookImporter
 import no.highres.audiobook.podcast.Podcasts
 import no.highres.audiobook.settings.AppSettings
+import no.highres.audiobook.settings.PlaybackPrefs
+import no.highres.audiobook.settings.ThemeMode
 
 /** Progress of a book's upload or download, for tiles and the book page. */
 sealed interface TransferState {
@@ -342,6 +344,15 @@ class DriveSync(
                     }
                 )
             },
+            settings = settings.playbackNow().let { p ->
+                SnapshotSettings(
+                    p.skipBackSec,
+                    p.skipForwardSec,
+                    p.smartRewind,
+                    p.theme.name,
+                    settings.driveNow().wifiOnly
+                )
+            },
             podcasts = db.podcasts().all().map { p ->
                 SnapshotPodcast(
                     id = p.id,
@@ -434,6 +445,13 @@ class DriveSync(
             count++
         }
         restoreMissingPodcasts(snapshot)
+        snapshot.settings?.let { st ->
+            val theme = runCatching { ThemeMode.valueOf(st.theme) }.getOrDefault(ThemeMode.SYSTEM)
+            settings.restorePlayback(
+                PlaybackPrefs(st.skipBackSec, st.skipForwardSec, st.smartRewind, theme),
+                st.wifiOnly
+            )
+        }
         return count
     }
 

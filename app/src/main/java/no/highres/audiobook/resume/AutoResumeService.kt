@@ -1,0 +1,93 @@
+package no.highres.audiobook.resume
+
+import android.companion.AssociationInfo
+import android.companion.CompanionDeviceService
+import android.companion.DevicePresenceEvent
+import android.content.ComponentName
+import android.media.AudioDeviceInfo
+import android.media.AudioManager
+import android.os.Build
+import android.util.Log
+import androidx.annotation.RequiresApi
+import androidx.media3.session.MediaController
+import androidx.media3.session.SessionToken
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.guava.await
+import kotlinx.coroutines.launch
+import no.highres.audiobook.AudiobookApp
+import no.highres.audiobook.player.PlaybackService
+
+/**
+ * Woken by Android when a car or earbuds chosen in "Resume when connected" connects. Once the phone's audio really
+ * goes to Bluetooth, it continues the last book or episode through the media session, so the playback
+ * notification starts as usual.
+ */
+@RequiresApi(Build.VERSION_CODES.TIRAMISU)
+class AutoResumeService : CompanionDeviceService() {
+    @Deprecated("Android 16 sends onDevicePresenceEvent instead")
+    override fun onDeviceAppeared(associationInfo: AssociationInfo) {
+        resume(associationInfo.id)
+    }
+
+    @RequiresApi(Build.VERSION_CODES.BAKLAVA)
+    override fun onDevicePresenceEvent(event: DevicePresenceEvent) {
+        if (event.event == DevicePresenceEvent.EVENT_BT_CONNECTED) resume(event.associationId)
+    }
+
+    private fun resume(associationId: Int) {
+        val container = (application as AudiobookApp).container
+        container.appScope.launch {
+            val device = container.settings.resumeDevicesNow().firstOrNull { it.associationId == associationId }
+            val engine = container.engine
+            val now = System.currentTimeMillis()
+            val go = ResumeRules.shouldResume(
+                deviceEnabled = device?.enabled == true,
+                alreadyPlaying = engine.state.value?.isPlaying == true,
+                hasLastItem = engine.loadedId() != null || container.listening.lastPlayedId() != null,
+                lastResumeAtMs = lastResumeAt[associationId],
+                nowMs = now
+            )
+            if (!go) return@launch
+            lastResumeAt[associationId] = now
+            // Never start on the phone speaker: wait until the car or earbuds are the audio output.
+            if (!waitForBluetoothAudio()) return@launch
+            if (engine.loadedId() == null) {
+                val id = container.listening.lastPlayedId() ?: return@launch
+                if (!engine.load(id, play = false)) return@launch
+            }
+            runCatching {
+                val token = SessionToken(this@AutoResumeService, ComponentName(this@AutoResumeService, PlaybackService::class.java))
+                val controller = MediaController.Builder(this@AutoResumeService, token).buildAsync().await()
+                controller.play()
+                // The session keeps playing on its own; the notification is up by now.
+                delay(CONTROLLER_HOLD_MS)
+                controller.release()
+            }.onFailure { Log.w(TAG, "Couldn't resume on connect", it) }
+        }
+    }
+
+    private suspend fun waitForBluetoothAudio(): Boolean {
+        val audio = getSystemService(AudioManager::class.java) ?: return false
+        repeat(WAIT_STEPS) {
+            val outputs = audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
+            if (outputs.any { it.type in BLUETOOTH_OUTPUTS }) return true
+            delay(WAIT_STEP_MS)
+        }
+        return false
+    }
+
+    private companion object {
+        const val TAG = "AutoResume"
+        const val WAIT_STEPS = 30
+        const val WAIT_STEP_MS = 500L
+        const val CONTROLLER_HOLD_MS = 5_000L
+        val BLUETOOTH_OUTPUTS = setOf(
+            AudioDeviceInfo.TYPE_BLUETOOTH_A2DP,
+            AudioDeviceInfo.TYPE_BLE_HEADSET,
+            AudioDeviceInfo.TYPE_BLE_SPEAKER
+        )
+
+        /** Per device, when it last resumed; Bluetooth often connects twice in a row. */
+        val lastResumeAt = mutableMapOf<Int, Long>()
+    }
+}

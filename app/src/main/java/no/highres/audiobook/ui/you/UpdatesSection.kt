@@ -45,12 +45,7 @@ fun UpdatesSection() {
     }
     val channel = UpdateChannel.of(prefs.channel) ?: UpdateChannel.of(BuildConfig.UPDATE_CHANNEL)
 
-    Text(
-        stringResource(R.string.updates),
-        style = Theme.type.titleSm,
-        color = c.text,
-        modifier = Modifier.padding(horizontal = Space.s5, vertical = Space.s2)
-    )
+    SectionTitle(stringResource(R.string.updates))
     val s = state
     ListRow(
         title = stringResource(R.string.version_installed, updater.installedVersion),

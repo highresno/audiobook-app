@@ -24,6 +24,7 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -44,6 +45,7 @@ import androidx.compose.ui.unit.dp
 import no.highres.audiobook.R
 import no.highres.audiobook.player.NowPlaying
 import no.highres.audiobook.player.SleepTimerMode
+import no.highres.audiobook.settings.PlaybackPrefs
 import no.highres.audiobook.ui.LocalContainer
 import no.highres.audiobook.ui.components.CoverImage
 import no.highres.audiobook.ui.components.IconAction
@@ -64,6 +66,7 @@ private enum class PlayerSheet { SPEED, SLEEP, CHAPTERS, MORE, BOOKMARKS, UP_NEX
 @Composable
 fun PlayerScreen(now: NowPlaying, onClose: () -> Unit) {
     val engine = LocalContainer.current.engine
+    val prefs by LocalContainer.current.settings.playback.collectAsState(initial = PlaybackPrefs())
     val c = Theme.colors
     var sheet by rememberSaveable { mutableStateOf<PlayerSheet?>(null) }
     var dragging by remember { mutableStateOf<Float?>(null) }
@@ -188,8 +191,8 @@ fun PlayerScreen(now: NowPlaying, onClose: () -> Unit) {
             horizontalArrangement = Arrangement.SpaceEvenly,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            val back = (engine.settings.skipBackMs / 1000).toInt()
-            val forward = (engine.settings.skipForwardMs / 1000).toInt()
+            val back = prefs.skipBackSec
+            val forward = prefs.skipForwardSec
             RoundTextButton(
                 stringResource(R.string.skip_back_label, back),
                 pluralStringResource(R.plurals.skip_back, back, back),

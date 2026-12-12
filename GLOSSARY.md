@@ -55,3 +55,6 @@ One row per concept. Code names are generic and stable. UI names can change.
 | Update channel | `UpdateChannel` | update/Releases.kt | Stable follows `main`, Experimental follows `experimental`. A build follows the channel it was built from until changed in You. |
 | App release | `AppRelease` | update/Releases.kt | One CI build published as a GitHub release. Tag `v0.1.<run>` (stable) or `v0.1.<run>-exp`. |
 | Updater | `Updater` | update/Updater.kt | Checks, downloads and installs new app builds. |
+| Playback prefs | `PlaybackPrefs`, `PlaybackSettings` | settings/AppSettings.kt, player/PlaybackSettings.kt | The You tab's skip intervals, smart rewind on/off and theme. `PlaybackSettings` is the engine's copy. Backed up in `library.json`. |
+| Theme mode | `ThemeMode` | settings/AppSettings.kt | System, Light or Dark. |
+| Resume when connected | `AutoResume`, `AutoResumeService`, `ResumeDevice` | resume/ | Chosen cars and earbuds (Android companion associations). When one connects, the last book or episode continues once audio goes to Bluetooth. Never called "autoplay". |

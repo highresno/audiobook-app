@@ -1,0 +1,187 @@
+package no.highres.audiobook.ui.you
+
+import android.app.Activity
+import android.companion.AssociationInfo
+import android.companion.CompanionDeviceManager
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.IntentSenderRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.DrawableRes
+import androidx.annotation.RequiresApi
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
+import no.highres.audiobook.R
+import no.highres.audiobook.settings.PlaybackPrefs
+import no.highres.audiobook.settings.ThemeMode
+import no.highres.audiobook.ui.LocalContainer
+import no.highres.audiobook.ui.components.ListRow
+import no.highres.audiobook.ui.components.Segmented
+import no.highres.audiobook.ui.components.ToggleRow
+import no.highres.audiobook.ui.theme.Space
+import no.highres.audiobook.ui.theme.Theme
+import no.highres.audiobook.ui.theme.TouchTarget
+
+private val SKIP_BACK_CHOICES = listOf(10, 15, 30)
+private val SKIP_FORWARD_CHOICES = listOf(15, 30, 60)
+
+/** The You tab's Playback group: skip intervals and smart rewind. */
+@Composable
+fun PlaybackSection() {
+    val container = LocalContainer.current
+    val prefs by container.settings.playback.collectAsState(initial = PlaybackPrefs())
+    val scope = container.appScope
+    SectionTitle(stringResource(R.string.playback))
+    SegmentedRow(
+        R.drawable.ic_rewind_backward_15,
+        stringResource(R.string.skip_back_setting),
+        SKIP_BACK_CHOICES,
+        prefs.skipBackSec
+    ) {
+        scope.launch { container.settings.setSkipBack(it) }
+    }
+    SegmentedRow(
+        R.drawable.ic_rewind_forward_30,
+        stringResource(R.string.skip_forward_setting),
+        SKIP_FORWARD_CHOICES,
+        prefs.skipForwardSec
+    ) { scope.launch { container.settings.setSkipForward(it) } }
+    ToggleRow(
+        stringResource(R.string.smart_rewind),
+        stringResource(R.string.smart_rewind_hint),
+        prefs.smartRewind,
+        icon = R.drawable.ic_arrow_back_up
+    ) { on -> scope.launch { container.settings.setSmartRewind(on) } }
+}
+
+/** The You tab's Appearance group: System, Light or Dark. */
+@Composable
+fun AppearanceSection() {
+    val container = LocalContainer.current
+    val prefs by container.settings.playback.collectAsState(initial = PlaybackPrefs())
+    val modes = ThemeMode.entries
+    val labels = listOf(
+        stringResource(R.string.theme_system),
+        stringResource(R.string.theme_light),
+        stringResource(R.string.theme_dark)
+    )
+    SectionTitle(stringResource(R.string.appearance))
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = TouchTarget).padding(horizontal = Space.s5, vertical = Space.s2),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            stringResource(R.string.theme),
+            style = Theme.type.body,
+            color = Theme.colors.text,
+            modifier = Modifier.weight(1f)
+        )
+        Segmented(labels, modes.indexOf(prefs.theme), { i ->
+            container.appScope.launch { container.settings.setTheme(modes[i]) }
+        }, Modifier.width(SEGMENTED_WIDE))
+    }
+}
+
+/** "Resume when connected": chosen cars and earbuds, each with a switch, and Add device. Android 13 and later. */
+@Composable
+fun ResumeSection() {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+    ResumeDevices()
+}
+
+@RequiresApi(Build.VERSION_CODES.TIRAMISU)
+@Composable
+private fun ResumeDevices() {
+    val container = LocalContainer.current
+    val autoResume = container.autoResume ?: return
+    val devices by container.settings.resumeDevices.collectAsState(initial = emptyList())
+    var failed by remember { mutableStateOf(false) }
+    val fallbackName = stringResource(R.string.bluetooth_device)
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
+        if (result.resultCode != Activity.RESULT_OK) return@rememberLauncherForActivityResult
+        val info = result.data?.getParcelableExtra(
+            CompanionDeviceManager.EXTRA_ASSOCIATION,
+            AssociationInfo::class.java
+        )
+        if (info != null) container.appScope.launch { autoResume.added(info, fallbackName) }
+    }
+    SectionTitle(stringResource(R.string.resume_when_connected))
+    devices.forEach { d ->
+        ToggleRow(
+            d.name,
+            if (d.enabled) stringResource(R.string.resume_device_hint) else null,
+            d.enabled,
+            icon = R.drawable.ic_bluetooth
+        ) { on -> container.appScope.launch { autoResume.setEnabled(d, on) } }
+    }
+    ListRow(
+        title = stringResource(R.string.add_device),
+        subtitle = if (devices.isEmpty()) stringResource(R.string.add_device_hint) else null,
+        icon = R.drawable.ic_plus,
+        titleColor = Theme.colors.accent,
+        onClick = {
+            failed = false
+            autoResume.pick(
+                onPending = { sender -> picker.launch(IntentSenderRequest.Builder(sender).build()) },
+                onAdded = { info -> container.appScope.launch { autoResume.added(info, fallbackName) } },
+                onFailed = { failed = true }
+            )
+        }
+    )
+    if (failed) {
+        Text(
+            stringResource(R.string.add_device_failed),
+            style = Theme.type.caption,
+            color = Theme.colors.textMuted,
+            modifier = Modifier.padding(horizontal = Space.s5)
+        )
+    }
+}
+
+/** A setting row with an icon, a label and a few choices on the right. */
+@Composable
+private fun SegmentedRow(
+    @DrawableRes icon: Int,
+    label: String,
+    choices: List<Int>,
+    value: Int,
+    onChoose: (Int) -> Unit
+) {
+    val c = Theme.colors
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = TouchTarget).padding(horizontal = Space.s5, vertical = Space.s2),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(Space.s4)
+    ) {
+        Icon(painterResource(icon), null, tint = c.textMuted, modifier = Modifier.size(20.dp))
+        Text(label, style = Theme.type.body, color = c.text, modifier = Modifier.weight(1f))
+        Segmented(
+            choices.map { stringResource(R.string.seconds_short, it) },
+            choices.indexOf(value).coerceAtLeast(0),
+            { i -> onChoose(choices[i]) },
+            Modifier.width(SEGMENTED_NARROW)
+        )
+    }
+}
+
+private val SEGMENTED_NARROW = 168.dp
+private val SEGMENTED_WIDE = 216.dp
