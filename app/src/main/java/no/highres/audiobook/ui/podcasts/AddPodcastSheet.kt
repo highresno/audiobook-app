@@ -144,7 +144,10 @@ private fun SearchPane() {
                         followFailed = false
                         scope.launch {
                             runCatching { container.podcasts.followUrl(hit.feedUrl, hit.imageUrl) }
-                                .onFailure { e -> if (e is CancellationException) throw e else followFailed = true }
+                                .onFailure { e ->
+                                    if (e is CancellationException) throw e
+                                    followFailed = true
+                                }
                             following = following - hit.feedUrl
                         }
                     })
@@ -220,7 +223,10 @@ private fun LinkPane(onFollowed: (String) -> Unit) {
                     scope.launch {
                         runCatching { container.podcasts.follow(p) }
                             .onSuccess(onFollowed)
-                            .onFailure { e -> if (e is CancellationException) throw e else error = R.string.follow_failed }
+                            .onFailure { e ->
+                                if (e is CancellationException) throw e
+                                error = R.string.follow_failed
+                            }
                     }
                 })
             }
