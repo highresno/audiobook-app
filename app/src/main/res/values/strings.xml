@@ -119,6 +119,8 @@
     <string name="speed_title">Speed %1$s</string>
     <string name="speed_value">%1$s×</string>
     <string name="audio_output">Audio output</string>
+    <string name="car_continue">Continue</string>
+    <string name="car_books">Books</string>
     <string name="skip_silence">Skip silence</string>
     <string name="skip_silence_hint">Shortens long pauses</string>
     <string name="voice_boost">Voice boost</string>

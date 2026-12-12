@@ -170,6 +170,33 @@ class PlaybackEngine(
         override fun getSeekBackIncrement(): Long = settings.skipBackMs
 
         override fun getSeekForwardIncrement(): Long = settings.skipForwardMs
+
+        // Android Auto: a picked row is loaded by the engine first (PlaybackService), then the session hands
+        // the engine's own items back here. They are already loaded, so loading them again is skipped.
+        override fun setMediaItems(mediaItems: List<MediaItem>, resetPosition: Boolean) {
+            if (!isLoaded(mediaItems)) super.setMediaItems(mediaItems, resetPosition)
+        }
+
+        override fun setMediaItems(mediaItems: List<MediaItem>, startIndex: Int, startPositionMs: Long) {
+            if (!isLoaded(mediaItems)) super.setMediaItems(mediaItems, startIndex, startPositionMs)
+        }
+
+        override fun setMediaItems(mediaItems: List<MediaItem>) {
+            if (!isLoaded(mediaItems)) super.setMediaItems(mediaItems)
+        }
+    }
+
+    /** True when [items] are the files of the item loaded now (their ids are "<item id>/<file index>"). */
+    private fun isLoaded(items: List<MediaItem>): Boolean {
+        val id = item?.id ?: return false
+        return items.isNotEmpty() && items.all { it.mediaId.startsWith("$id/") }
+    }
+
+    /** What Android Auto is told plays now, right after [load]: the loaded files and where in them. */
+    fun sessionItemsNow(): MediaSession.MediaItemsWithStartPosition? {
+        if (item == null || player.mediaItemCount == 0) return null
+        val items = (0 until player.mediaItemCount).map { player.getMediaItemAt(it) }
+        return MediaSession.MediaItemsWithStartPosition(items, player.currentMediaItemIndex, player.currentPosition)
     }
 
     /** Skip intervals and smart rewind, kept up to date from the You tab. */

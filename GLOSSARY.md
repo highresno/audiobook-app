@@ -13,6 +13,7 @@ One row per concept. Code names are generic and stable. UI names can change.
 | Feed | `Feed` / `FeedParser` | podcast/FeedParser.kt | A podcast's RSS feed as read by the app. |
 | Search (podcasts) | `PodcastSearch` / `PodcastHit` | podcast/PodcastSearch.kt | iTunes Search API results. |
 | Search (library) | `LibrarySearch` | ui/library/LibrarySearch.kt | Finds books on the phone by title, author or series. Not the podcast search. |
+| Android Auto / car | `auto` (`BrowseTree`, `CarLibrary`, `CoverProvider`) | auto/ | The car's browse tree: Continue, Up next, Books, Podcasts. UI says "Android Auto"; code says car. |
 | Download (episode) | `DownloadState` / `EpisodeDownloadWorker` | data/Episode.kt, podcast/ | Manual download of one episode to the phone. Not the same as a book's Drive download. |
 | New (episode) | `Episode.isNew` | data/Episode.kt | Arrived since the listener last opened the podcast. Shown as "N new" and a dot. |
 | Played | `Episode.played` | data/Episode.kt | Finished, or stopped within 30 s of the end or at the outro skip. |

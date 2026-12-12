@@ -106,6 +106,16 @@ interface PodcastDao {
     @Query("SELECT * FROM episodes WHERE lastPlayedAt IS NOT NULL ORDER BY lastPlayedAt DESC LIMIT 1")
     suspend fun lastPlayed(): Episode?
 
+    /** Episodes listened to lately and not played to the end, newest first (Android Auto's Continue). */
+    @Query(
+        "SELECT * FROM episodes WHERE lastPlayedAt IS NOT NULL AND played = 0 ORDER BY lastPlayedAt DESC LIMIT :limit"
+    )
+    suspend fun recentlyPlayed(limit: Int): List<Episode>
+
+    /** A podcast's newest episodes (Android Auto). */
+    @Query("SELECT * FROM episodes WHERE podcastId = :podcastId ORDER BY publishedAt DESC LIMIT :limit")
+    suspend fun newestEpisodes(podcastId: String, limit: Int): List<Episode>
+
     /** Played stays as it is: only the player decides when listening again makes an episode unplayed. */
     @Query("UPDATE episodes SET positionMs = :positionMs, lastPlayedAt = :now, isNew = 0 WHERE id = :id")
     suspend fun savePosition(id: String, positionMs: Long, now: Long)

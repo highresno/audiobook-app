@@ -7,6 +7,7 @@ Every change to the app, newest first. Each improvement round links its full aud
 Audit: [docs/audits/round-06-2026-12-12.md](docs/audits/round-06-2026-12-12.md)
 
 ### Added
+- Android Auto (build step 4, last part; spec and how to switch it on in [docs/specs/step4-android-auto.md](docs/specs/step4-android-auto.md)). In the car the app has four tabs: Continue (what you were listening to), Up next, Books and Podcasts (each podcast opens its newest episodes). Rows show the cover, the author or podcast, and how far you are. Picking one plays it from its saved place with its own speed and skips, just like on the phone, and the car's buttons use your skip intervals. Voice search ("play Dune on Audiobook") finds books and episodes by title or author. Books that are only in Google Drive are left out in the car. Because the app comes from GitHub, Android Auto's "Unknown sources" developer setting must be on once.
 - Search the library: the search button next to + on the Library tab finds books by title, author or series. It ignores capitals and accents, and every word you type must match, so "nesbo sno" finds "Snømannen" by Jo Nesbø. Back or Cancel closes it.
 - An audio output button in the player, between speed and the sleep timer, as in the design: it opens Android's own picker for the phone, earbuds, car or speakers (Android 14 and later).
 
@@ -34,6 +35,7 @@ Audit: [docs/audits/round-06-2026-12-12.md](docs/audits/round-06-2026-12-12.md)
 - Removed an unused navigation library and three texts nothing showed.
 
 ### Deferred
+- Android Auto has only been checked by CI, not in a car: the first drive is its real test.
 - B4: an MP3 book whose earlier files have no readable length can still start at its first file until the player has measured them. Needs a phone to test the fix.
 - B5: the lock screen and notification still show progress per file for MP3 books (a custom Media3 timeline, needs a phone).
 - B14 in full: user-initiated data transfer jobs on Android 14+ for very large first uploads.
