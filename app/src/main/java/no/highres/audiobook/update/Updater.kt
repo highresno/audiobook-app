@@ -37,7 +37,7 @@ class Updater(
     private val settings: AppSettings,
     private val scope: CoroutineScope,
     /** True while something must not be interrupted, such as playback. */
-    private val isBusy: () -> Boolean
+    private val isBusy: suspend () -> Boolean
 ) {
     private val http = Http.base.newBuilder()
         .connectTimeout(20, TimeUnit.SECONDS)

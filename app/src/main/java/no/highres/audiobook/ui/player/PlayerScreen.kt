@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
@@ -67,8 +68,10 @@ import no.highres.audiobook.ui.components.CoverImage
 import no.highres.audiobook.ui.components.IconAction
 import no.highres.audiobook.ui.components.PlayButton
 import no.highres.audiobook.ui.components.RoundTextButton
+import no.highres.audiobook.ui.components.rememberSlowBuffering
 import no.highres.audiobook.ui.format.clock
 import no.highres.audiobook.ui.format.speedLabel
+import no.highres.audiobook.ui.format.timeLeftMs
 import no.highres.audiobook.ui.podcasts.EditPodcastSheet
 import no.highres.audiobook.ui.podcasts.dayText
 import no.highres.audiobook.ui.theme.IconSize
@@ -160,7 +163,15 @@ fun PlayerScreen(now: NowPlaying, onClose: () -> Unit) {
                 modifier = Modifier.fillMaxWidth()
             )
             if (now.item.subtitle.isNotBlank()) {
-                Text(now.item.subtitle, style = Theme.type.body, color = c.textMuted, maxLines = 1)
+                Text(
+                    now.item.subtitle,
+                    style = Theme.type.body,
+                    color = c.textMuted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth()
+                )
             }
             if (now.playbackError) {
                 Text(
@@ -235,7 +246,7 @@ fun PlayerScreen(now: NowPlaying, onClose: () -> Unit) {
                 Text(clock(shownPos), style = Theme.type.mono, color = c.textMuted, modifier = Modifier.weight(1f))
                 if (!lengthUnknown) {
                     Text(
-                        stringResource(R.string.time_left_short, clock(((length - shownPos) / now.speed).toLong())),
+                        stringResource(R.string.time_left_short, clock(timeLeftMs(length - shownPos, now.speed))),
                         style = Theme.type.mono,
                         color = c.textMuted
                     )
@@ -262,7 +273,8 @@ fun PlayerScreen(now: NowPlaying, onClose: () -> Unit) {
                     {
                         tick()
                         engine.togglePlay()
-                    }
+                    },
+                    buffering = now.buffering
                 )
                 RoundTextButton(
                     stringResource(R.string.skip_forward_label, forward),
@@ -490,13 +502,22 @@ fun MiniPlayer(now: NowPlaying, onOpen: () -> Unit) {
                 }
             )
         }
-        Box(Modifier.fillMaxWidth().height(2.dp).background(c.border)) {
-            Box(
-                Modifier
-                    .fillMaxWidth(if (now.durationMs > 0) now.positionMs.toFloat() / now.durationMs else 0f)
-                    .height(2.dp)
-                    .background(c.accent)
+        // While a stream connects the line moves on its own, so a silent Pause button never looks broken.
+        if (rememberSlowBuffering(now.buffering)) {
+            LinearProgressIndicator(
+                modifier = Modifier.fillMaxWidth().height(2.dp),
+                color = c.accent,
+                trackColor = c.border
             )
+        } else {
+            Box(Modifier.fillMaxWidth().height(2.dp).background(c.border)) {
+                Box(
+                    Modifier
+                        .fillMaxWidth(if (now.durationMs > 0) now.positionMs.toFloat() / now.durationMs else 0f)
+                        .height(2.dp)
+                        .background(c.accent)
+                )
+            }
         }
     }
 }

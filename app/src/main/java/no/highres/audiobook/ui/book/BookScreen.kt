@@ -53,6 +53,7 @@ import no.highres.audiobook.ui.components.Toast
 import no.highres.audiobook.ui.format.clock
 import no.highres.audiobook.ui.format.fileSize
 import no.highres.audiobook.ui.format.hoursMinutes
+import no.highres.audiobook.ui.format.timeLeftMs
 import no.highres.audiobook.ui.library.formatIndex
 import no.highres.audiobook.ui.player.ChaptersSheet
 import no.highres.audiobook.ui.theme.IconSize
@@ -61,7 +62,7 @@ import no.highres.audiobook.ui.theme.Space
 import no.highres.audiobook.ui.theme.Theme
 
 @Composable
-fun BookScreen(bookId: String, onBack: () -> Unit, onPlay: (String) -> Unit, onDeleted: () -> Unit) {
+fun BookScreen(bookId: String, onBack: () -> Unit, onPlay: (String, Boolean) -> Unit, onDeleted: () -> Unit) {
     val container = LocalContainer.current
     val dao = container.db.books()
     // Null while loading; BookLookup(null) when the book is gone.
@@ -193,7 +194,10 @@ fun BookScreen(bookId: String, onBack: () -> Unit, onPlay: (String) -> Unit, onD
 
                         b.status == BookStatus.FINISHED -> stringResource(R.string.listen_again)
 
-                        started -> stringResource(R.string.resume_left, hoursMinutes(b.durationMs - position))
+                        started -> stringResource(
+                            R.string.resume_left,
+                            hoursMinutes(timeLeftMs(b.durationMs - position, b.speed))
+                        )
 
                         else -> stringResource(R.string.play)
                     },
@@ -213,9 +217,10 @@ fun BookScreen(bookId: String, onBack: () -> Unit, onPlay: (String) -> Unit, onD
                             // Pause in place: the button says Pause, so it never opens the player or plays on.
                             playingThis -> container.engine.togglePlay()
 
-                            b.status == BookStatus.FINISHED -> playAt(0)
+                            // Same as Play: from the start, and the player opens.
+                            b.status == BookStatus.FINISHED -> onPlay(b.id, true)
 
-                            else -> onPlay(b.id)
+                            else -> onPlay(b.id, false)
                         }
                     },
                     modifier = Modifier.fillMaxWidth().padding(top = Space.s5)

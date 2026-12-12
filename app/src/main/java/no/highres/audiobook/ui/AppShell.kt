@@ -34,6 +34,7 @@ import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -42,6 +43,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -71,8 +74,8 @@ import no.highres.audiobook.ui.you.YouScreen
 
 private const val NOTE_MS = 3_000L
 
-/** Lifts toasts clear of the mini player and the tab bar. */
-private val TOAST_ABOVE_BARS = 150.dp
+/** Where toasts sit over the full player, clear of its controls. */
+private val TOAST_OVER_PLAYER = 150.dp
 
 enum class Tab(@param:StringRes val label: Int, @param:DrawableRes val icon: Int) {
     Library(R.string.tab_library, R.drawable.ic_books),
@@ -93,6 +96,7 @@ fun AppShell() {
     var openBook by rememberSaveable { mutableStateOf<String?>(null) }
     var openPodcast by rememberSaveable { mutableStateOf<String?>(null) }
     var playerOpen by rememberSaveable { mutableStateOf(false) }
+    var bottomBarPx by remember { mutableIntStateOf(0) }
     var importChooser by rememberSaveable { mutableStateOf(false) }
     var confirmBook by rememberSaveable { mutableStateOf<String?>(null) }
     var alreadyInLibrary by remember { mutableStateOf(false) }
@@ -193,7 +197,7 @@ fun AppShell() {
             modifier = if (playerOpen && hasItem) Modifier.clearAndSetSemantics {} else Modifier,
             containerColor = c.bg,
             bottomBar = {
-                Column {
+                Column(Modifier.onGloballyPositioned { bottomBarPx = it.size.height }) {
                     when (val s = importState) {
                         is ImportState.Copying -> ImportBanner(
                             stringResource(
@@ -249,9 +253,14 @@ fun AppShell() {
                     is Screen.BookPage -> BookScreen(
                         bookId = shown.id,
                         onBack = { openBook = null },
-                        onPlay = { id ->
+                        onPlay = { id, fromStart ->
                             // Open the player only on this book, never on whatever else is loaded.
-                            scope.launch { if (container.engine.load(id, play = true)) playerOpen = true }
+                            scope.launch {
+                                if (container.engine.load(id, play = true)) {
+                                    if (fromStart) container.engine.seekTo(0)
+                                    playerOpen = true
+                                }
+                            }
                         },
                         onDeleted = { openBook = null }
                     )
@@ -287,14 +296,22 @@ fun AppShell() {
         ) {
             nowState.value?.let { PlayerScreen(it, onClose = { playerOpen = false }) }
         }
-        // Above the mini player and the tabs, as in the prototype, and above the full player too.
+        // Just above the import banner, mini player and tabs, as in the prototype, however tall they are now.
+        // Over the full player they sit clear of its controls.
+        val density = LocalDensity.current
         ToastHost(
             container.toasts,
             Modifier
                 .align(Alignment.BottomCenter)
-                .navigationBarsPadding()
+                .then(if (playerOpen && hasItem) Modifier.navigationBarsPadding() else Modifier)
                 .padding(horizontal = Space.s4)
-                .padding(bottom = TOAST_ABOVE_BARS)
+                .padding(
+                    bottom = if (playerOpen && hasItem) {
+                        TOAST_OVER_PLAYER
+                    } else {
+                        with(density) { bottomBarPx.toDp() } + Space.s2
+                    }
+                )
         )
     }
 

@@ -491,12 +491,23 @@ private fun EpisodeMoreSheet(
                     }
                 )
 
-                // Playing from the file now: removing it is done from the podcast page, after listening.
-                DownloadState.DONE -> ListRow(
-                    stringResource(R.string.downloaded),
-                    icon = R.drawable.ic_circle_check,
-                    onClick = null
-                )
+                // While it plays the file stays; paused, removing it keeps the place and streams from there.
+                DownloadState.DONE -> if (now.isPlaying) {
+                    ListRow(
+                        stringResource(R.string.downloaded),
+                        icon = R.drawable.ic_circle_check,
+                        onClick = null
+                    )
+                } else {
+                    ListRow(
+                        stringResource(R.string.remove_download),
+                        icon = R.drawable.ic_trash,
+                        onClick = {
+                            container.appScope.launch { container.removeEpisodeDownload(e.id) }
+                            onDismiss()
+                        }
+                    )
+                }
             }
         }
         ListRow(stringResource(R.string.bookmarks), icon = R.drawable.ic_bookmarks, onClick = onBookmarks)

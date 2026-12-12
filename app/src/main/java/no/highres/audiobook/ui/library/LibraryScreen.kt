@@ -71,6 +71,7 @@ import no.highres.audiobook.ui.components.TextAction
 import no.highres.audiobook.ui.drive.WelcomeScreen
 import no.highres.audiobook.ui.drive.rememberDriveConnector
 import no.highres.audiobook.ui.format.hoursMinutes
+import no.highres.audiobook.ui.format.timeLeftMs
 import no.highres.audiobook.ui.theme.IconSize
 import no.highres.audiobook.ui.theme.Radius
 import no.highres.audiobook.ui.theme.Space
@@ -289,7 +290,8 @@ fun LibraryScreen(onImport: () -> Unit, onOpenBook: (String) -> Unit, onPlay: (S
 
 /** The books a filter shows. Authors shows one author's books once one is picked. */
 private fun filteredBooks(all: List<Book>, filter: LibraryFilter, author: String?): List<Book> = when (filter) {
-    LibraryFilter.ALL -> all
+    // As in the prototype, All is about what's next: finished books live under Finished (and in search).
+    LibraryFilter.ALL -> all.filter { it.status != BookStatus.FINISHED }
 
     LibraryFilter.IN_PROGRESS -> all.filter { it.status == BookStatus.IN_PROGRESS }
 
@@ -355,7 +357,7 @@ private fun ContinueCard(book: Book, nowState: State<NowPlaying?>, onOpen: () ->
             Text(
                 listOfNotNull(
                     chapterTitle,
-                    stringResource(R.string.time_left, hoursMinutes(book.durationMs - position))
+                    stringResource(R.string.time_left, hoursMinutes(timeLeftMs(book.durationMs - position, book.speed)))
                 ).joinToString(" · "),
                 style = Theme.type.caption,
                 color = c.textMuted,
@@ -499,7 +501,7 @@ private fun BookTile(book: Book, active: Boolean, seriesNumber: String? = null, 
 
                 BookStatus.IN_PROGRESS -> stringResource(
                     R.string.time_left,
-                    hoursMinutes(book.durationMs - book.positionMs)
+                    hoursMinutes(timeLeftMs(book.durationMs - book.positionMs, book.speed))
                 )
 
                 BookStatus.NOT_STARTED -> listOf(book.author, hoursMinutes(book.durationMs))

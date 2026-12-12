@@ -331,13 +331,13 @@ fun EpisodeSheet(e: Episode, onPlay: () -> Unit, onDismiss: () -> Unit) {
                 }
             )
 
-            // The file can't go while it is the one playing; it streams again after removal.
-            DownloadState.DONE -> if (!loaded) {
+            // The file can't go while it plays; a paused episode in the player streams from the same place after.
+            DownloadState.DONE -> if (!playing) {
                 ListRow(
                     stringResource(R.string.remove_download),
                     icon = R.drawable.ic_trash,
                     onClick = {
-                        container.appScope.launch { container.podcasts.removeDownload(e.id) }
+                        container.appScope.launch { container.removeEpisodeDownload(e.id) }
                         onDismiss()
                     }
                 )

@@ -13,6 +13,16 @@ fun clock(ms: Long): String {
     return if (h > 0) "%d:%02d:%02d".format(h, m, sec) else "%d:%02d".format(m, sec)
 }
 
+/**
+ * Time left as it will really pass: what remains of the audio at the listening speed. Every "left" in the app
+ * uses this, so the player, the Continue card and the book page agree.
+ */
+fun timeLeftMs(remainingAudioMs: Long, speed: Float): Long =
+    (remainingAudioMs.coerceAtLeast(0) / speed.coerceIn(MIN_SPEED, MAX_SPEED)).toLong()
+
+private const val MIN_SPEED = 0.25f
+private const val MAX_SPEED = 4f
+
 /** Whole hours and the minutes left over, for [hoursMinutes]. */
 fun hoursAndMinutes(ms: Long): Pair<Long, Long> {
     val totalMin = ms.coerceAtLeast(0) / 60_000

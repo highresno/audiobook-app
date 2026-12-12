@@ -12,7 +12,9 @@ Reusable Compose building blocks. Check here before creating a new one. Add a ro
 | Sheet | ui/components/Sheet.kt | Bottom sheet with optional title, for every choice and confirm. Scrolls its content; pass `scrollable = false` when the content scrolls itself. |
 | PrimaryButton / SecondaryButton | ui/components/Buttons.kt | The one main action on a screen, and its quieter alternative. |
 | IconAction | ui/components/Buttons.kt | Icon-only button with a content description, 48 dp touch target. |
-| PlayButton / RoundTextButton | ui/components/Buttons.kt | Round play/pause, and round outline skip buttons with text (-15, +30). |
+| PlayButton / RoundTextButton | ui/components/Buttons.kt | Round play/pause, and round outline skip buttons with text (-15, +30). PlayButton takes `buffering` and then shows a thin turning ring once a stream has kept the listener waiting a moment. |
+| rememberSlowBuffering | ui/components/Buffering.kt | True once buffering has lasted 600 ms, so quick seeks never flash a loading sign. Used by PlayButton and the mini player's line. |
+| timeLeftMs | ui/format/TimeFormat.kt | The one "time left" rule: remaining audio divided by the listening speed. Every "left" label uses it. |
 | MiniPlayer | ui/player/PlayerScreen.kt | Bar above the tabs while something is loaded. |
 | ImportBanner | ui/library/ImportBanner.kt | Quiet, non-blocking bar above the mini player for import progress and short notes. |
 | RoundAction | ui/components/RoundAction.kt | Round outlined icon with a label below, for the quiet action row on book and podcast pages. |

@@ -59,7 +59,9 @@ data class NowPlaying(
     /** True when the error came from the network (a stream with no connection), so Play can try again. */
     val playbackOffline: Boolean = false,
     /** The minutes option the sleep timer was set with, so the sleep sheet can show it as chosen. */
-    val sleepChoiceMinutes: Int? = null
+    val sleepChoiceMinutes: Int? = null,
+    /** True while Play was pressed but the audio isn't coming yet (a stream connecting). */
+    val buffering: Boolean = false
 ) {
     val chapter: Chapter? get() = chapters.getOrNull(chapterIndex)
 }
@@ -271,6 +273,16 @@ class PlaybackEngine(
     private var lastSavedAt = 0L
     private var lastTickAt = 0L
     private var pausedAtWallMs: Long? = null
+
+    /** Read from other threads by the updater: whether something plays or is about to, and when it last did. */
+    @Volatile var wantsToPlay = false
+        private set
+
+    @Volatile var lastActiveWallMs = 0L
+        private set
+
+    /** Android Auto or a car's media app is connected to the session (set by the playback service). */
+    @Volatile var carConnected = false
     private var playbackError = false
     private var playbackOffline = false
 
@@ -303,6 +315,7 @@ class PlaybackEngine(
         player.addListener(
             object : Player.Listener {
                 override fun onIsPlayingChanged(isPlaying: Boolean) {
+                    lastActiveWallMs = System.currentTimeMillis()
                     if (isPlaying) {
                         if (!listening) {
                             listening = true
@@ -316,6 +329,8 @@ class PlaybackEngine(
                 }
 
                 override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+                    wantsToPlay = playWhenReady
+                    lastActiveWallMs = System.currentTimeMillis()
                     // Paused while a seek was still buffering: that is a real stop.
                     if (!playWhenReady && listening && !player.isPlaying) {
                         listening = false
@@ -468,7 +483,7 @@ class PlaybackEngine(
 
     fun skipBack() = seekTo(listenerPosition() - settings.skipBackMs)
 
-    fun skipForward() = seekTo(listenerPosition() + settings.skipForwardMs)
+    fun skipForward() = seekTo(SkipRules.forwardTarget(listenerPosition(), settings.skipForwardMs, knownDuration()))
 
     /**
      * Where the listener is in the item. While a saved place waits for file lengths it is that saved place, not
@@ -1053,7 +1068,8 @@ class PlaybackEngine(
             sleepRemainingMs = sleepRemaining(),
             playbackError = playbackError,
             playbackOffline = playbackOffline,
-            sleepChoiceMinutes = sleepChoiceMinutes.takeIf { sleepMode is SleepTimerMode.Minutes }
+            sleepChoiceMinutes = sleepChoiceMinutes.takeIf { sleepMode is SleepTimerMode.Minutes },
+            buffering = isBuffering()
         )
     }
 

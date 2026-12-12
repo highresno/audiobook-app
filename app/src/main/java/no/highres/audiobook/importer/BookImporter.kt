@@ -60,7 +60,7 @@ class BookImporter(private val context: Context, private val books: BookDao) {
                 is ImportSource.SingleFile -> listOfNotNull(describe(source.uri))
                 is ImportSource.Folder -> listFolder(source.treeUri)
             }
-            val picked = everything.filter { isAudio(it.name) }
+            val picked = everything.filter { ImportFilter.isBookAudio(it.name, it.size) }
                 .sortedWith { a, b -> NaturalOrder.compare(a.path, b.path) }
             val folderCover = FolderCover.pick(everything.map { it.path })
                 ?.let { path -> everything.firstOrNull { it.path == path } }
@@ -207,6 +207,7 @@ class BookImporter(private val context: Context, private val books: BookDao) {
                 while (c.moveToNext()) {
                     val id = c.getString(0)
                     val name = c.getString(1) ?: continue
+                    if (ImportFilter.isHidden(name)) continue
                     if (c.getString(2) == DocumentsContract.Document.MIME_TYPE_DIR) {
                         if (depth < 2) walk(id, depth + 1, "$prefix$name/")
                     } else {
@@ -324,9 +325,7 @@ class BookImporter(private val context: Context, private val books: BookDao) {
         /** A folder image larger than this is not a cover (a scan or a poster); the generated cover is used. */
         private const val MAX_COVER_BYTES = 15L * 1024 * 1024
         private const val BUFFER_BYTES = 64 * 1024
-        private val AUDIO_EXTENSIONS = MP4_EXTENSIONS + setOf("aac", "mp3", "ogg", "opus", "flac", "wav")
-
-        fun isAudio(name: String) = name.substringAfterLast('.', "").lowercase() in AUDIO_EXTENSIONS
+        fun isAudio(name: String) = ImportFilter.hasAudioExtension(name)
 
         fun bookDir(context: Context, bookId: String) = File(context.filesDir, "books/$bookId")
     }

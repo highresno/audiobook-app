@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
@@ -147,33 +148,51 @@ fun RoundTextButton(text: String, label: String, onClick: () -> Unit, modifier: 
     }
 }
 
-/** Filled round play/pause button. */
+/** Filled round play/pause button. While [buffering] lasts a moment, a thin ring turns around it. */
 @Composable
-fun PlayButton(playing: Boolean, label: String, onClick: () -> Unit, modifier: Modifier = Modifier, size: Dp = 76.dp) {
+fun PlayButton(
+    playing: Boolean,
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    size: Dp = 76.dp,
+    buffering: Boolean = false
+) {
     val c = Theme.colors
-    Box(
-        modifier
-            // Smaller play buttons (episode rows) still keep a 48 dp place to tap.
-            .minimumInteractiveComponentSize()
-            .size(size)
-            .clip(CircleShape)
-            .background(c.text)
-            .clickable(role = Role.Button, onClick = onClick)
-            .semantics { contentDescription = label },
-        contentAlignment = Alignment.Center
-    ) {
-        Icon(
-            painterResource(
-                if (playing) {
-                    R.drawable.ic_player_pause_filled
-                } else {
-                    R.drawable.ic_player_play_filled
-                }
-            ),
-            null,
-            tint = c.bg,
-            modifier = Modifier.size(size * 0.38f)
-        )
+    val showRing = rememberSlowBuffering(buffering)
+    Box(modifier, contentAlignment = Alignment.Center) {
+        Box(
+            Modifier
+                // Smaller play buttons (episode rows) still keep a 48 dp place to tap.
+                .minimumInteractiveComponentSize()
+                .size(size)
+                .clip(CircleShape)
+                .background(c.text)
+                .clickable(role = Role.Button, onClick = onClick)
+                .semantics { contentDescription = label },
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                painterResource(
+                    if (playing) {
+                        R.drawable.ic_player_pause_filled
+                    } else {
+                        R.drawable.ic_player_play_filled
+                    }
+                ),
+                null,
+                tint = c.bg,
+                modifier = Modifier.size(size * 0.38f)
+            )
+        }
+        if (showRing) {
+            CircularProgressIndicator(
+                modifier = Modifier.size(size + Space.s2),
+                color = c.accent,
+                strokeWidth = 2.dp,
+                trackColor = Color.Transparent
+            )
+        }
     }
 }
 

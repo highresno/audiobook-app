@@ -30,11 +30,11 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
 import no.highres.audiobook.auto.CarLibrary
 import no.highres.audiobook.importer.ImportState
 import no.highres.audiobook.player.PlaybackService
+import no.highres.audiobook.settings.PlaybackPrefs
 import no.highres.audiobook.settings.ThemeMode
 import no.highres.audiobook.ui.AppShell
 import no.highres.audiobook.ui.LocalContainer
@@ -66,9 +66,16 @@ class MainActivity : ComponentActivity() {
         }
         // A screen turn recreates the activity with the same intent: act on it only the first time.
         if (savedInstanceState == null) handleIntent(intent)
-        // Read once before the first frame, so a Light or Dark choice that differs from the phone's doesn't flash
-        // the phone's theme first. The settings file is tiny; the wait is capped in case storage is slow.
-        val startPrefs = runBlocking { withTimeoutOrNull(START_PREFS_WAIT_MS) { container.settings.playbackNow() } }
+        // The settings are read before the first frame, so a Light or Dark choice that differs from the phone's
+        // doesn't flash the phone's theme first. The main thread isn't held: the window's own background shows until
+        // then, and the wait is capped in case storage is slow.
+        lifecycleScope.launch {
+            val startPrefs = withTimeoutOrNull(START_PREFS_WAIT_MS) { container.settings.playbackNow() }
+            showContent(container, startPrefs)
+        }
+    }
+
+    private fun showContent(container: AppContainer, startPrefs: PlaybackPrefs?) {
         setContent {
             CompositionLocalProvider(LocalContainer provides container) {
                 val prefs by container.settings.playback.collectAsState(initial = startPrefs)

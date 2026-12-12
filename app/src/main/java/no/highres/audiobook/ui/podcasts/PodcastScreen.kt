@@ -59,6 +59,7 @@ import no.highres.audiobook.ui.format.EpisodeDay
 import no.highres.audiobook.ui.format.episodeDay
 import no.highres.audiobook.ui.format.hoursMinutes
 import no.highres.audiobook.ui.format.speedLabel
+import no.highres.audiobook.ui.format.timeLeftMs
 import no.highres.audiobook.ui.theme.IconSize
 import no.highres.audiobook.ui.theme.Radius
 import no.highres.audiobook.ui.theme.Space
@@ -181,6 +182,7 @@ fun PodcastScreen(podcastId: String, onBack: () -> Unit, onOpenPlayer: () -> Uni
                 e,
                 playing = l?.playing == true,
                 positionMs = l?.positionMs ?: e.positionMs,
+                speed = p.speed,
                 queued = e.id in queued,
                 onOpen = { openEpisode = e.id },
                 onPlay = { play(e) },
@@ -258,6 +260,7 @@ private fun EpisodeRow(
     e: Episode,
     playing: Boolean,
     positionMs: Long,
+    speed: Float,
     queued: Boolean,
     onOpen: () -> Unit,
     onPlay: () -> Unit,
@@ -294,7 +297,7 @@ private fun EpisodeRow(
                     played -> stringResource(R.string.episode_played)
 
                     positionMs > 0 && e.durationMs > 0 ->
-                        stringResource(R.string.time_left, hoursMinutes(e.durationMs - positionMs))
+                        stringResource(R.string.time_left, hoursMinutes(timeLeftMs(e.durationMs - positionMs, speed)))
 
                     e.durationMs > 0 -> hoursMinutes(e.durationMs)
 

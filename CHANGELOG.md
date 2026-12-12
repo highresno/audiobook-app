@@ -2,6 +2,39 @@
 
 Every change to the app, newest first. Each improvement round links its full audit report in `docs/audits/`.
 
+## Round 13 — 2026-12-13
+
+Audit: [docs/audits/round-13-2026-12-12.md](docs/audits/round-13-2026-12-12.md)
+
+### Changed
+- All in the Library shows what's next, as the prototype does: finished books are under Finished (and still found by search). This reverses the choice made in round 1 and kept in later rounds; the frozen prototype is the spec here (U1).
+- "Time left" means the same everywhere: the time that will really pass at the book's or podcast's speed. The Continue card, book tiles, the book page and episode rows now agree with the player (U2).
+- Listen again on a finished book's page starts it from the beginning and opens the player, like Play does (U6).
+- Notes at the bottom of the screen sit just above the import banner, mini player and tabs, however tall those are now, instead of at a fixed height that could float too high or cover the banner (U4).
+- A long author or podcast name under the player's title ends with "…" instead of being cut mid-letter (U5).
+- The app reads the Light/Dark choice before its first frame without holding up the phone: the window's own background shows for those few milliseconds instead (B10).
+- Drive asks Google Play services for a sign-in token once every 40 minutes instead of before every request, which was more than 130 extra calls for a 1 GB upload (B9).
+
+### Added
+- A thin ring turns around the play button, and the mini player's line moves, while a stream takes more than a moment to start, so a Pause button with no sound never looks broken (U3).
+- A paused episode in the player can have its download removed; it then streams from the same place, so the player stays as it was (B5).
+
+### Fixed
+- A book download whose file doesn't match what was backed up no longer downloads again and again. The app first checks that Drive's copy is still the one backed up, and a full download that still doesn't match is tried once more, then stops with the usual "couldn't download" note (B1).
+- Hidden files in an imported folder (Mac "._01.mp3" files, ".trashed-…" files, "__MACOSX" folders) and audio files too small to be real are skipped, so they no longer become empty chapters that stop the book (B2).
+- An update never restarts the app while something plays or is about to, within 15 minutes of a pause (a phone call, a stop in the car), while Android Auto is connected, or while a book is uploading or downloading. Before, only playing, an import and a Drive connect counted (B3).
+- "+30" in the last seconds stops a second before the end instead of finishing the book and starting the next item in Up next (B4).
+- A book that couldn't be restored is no longer carried in the Drive backup twice, and is dropped once the same book is on the phone again (B6).
+- Podcast feeds are read without their DOCTYPE, so a feed with its own entity list can't make the app expand text without end (B8).
+- A change made just before the app was closed (a bookmark seconds before swiping it away) is backed up at the next start instead of waiting for another change (B12).
+- An unused "backup needed" flag is gone (B11).
+
+### Deferred
+- B7, a signing-certificate check for Android Auto and the assistant: a wrong certificate list would silently break Android Auto, and it can't be tried without a car.
+- Needs Magnus's decision: "Also delete from Google Drive" when deleting a book. ADR 0003 keeps the Drive copy on delete, so old audio stays in Lydbøker (§4.2). The earlier list (two-line player title and larger body text, a speaker icon for audio output, the empty library, Resume when connected on Android 12, one time readout in the player) still waits too.
+- B13: committing the schemas for database versions 1–5 needs a build of each old version.
+- Manual "Restore from Drive", the R8 release, UI tests, Android Auto grid style, the widget following the app's theme, and the U7–U14 ideas not listed above.
+
 ## Round 12 — 2026-12-12
 
 Audit: [docs/audits/round-12-2026-12-12.md](docs/audits/round-12-2026-12-12.md)

@@ -25,7 +25,7 @@ class LibraryBackupWorker(context: Context, params: WorkerParameters) : Coroutin
         if (!settings.connected || root == null) return Result.success()
         val api = container.drive.api
         val books = container.db.books()
-        container.drive.takeBackupDirty()
+        container.drive.onBackupStarted()
         var imagesLeft = false
         return try {
             // If the Lydbøker folder was deleted or trashed, make it again instead of silently skipping the backup.

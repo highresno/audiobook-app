@@ -19,6 +19,7 @@ import no.highres.audiobook.data.Bookmarks
 import no.highres.audiobook.drive.ConnectState
 import no.highres.audiobook.drive.DriveAuth
 import no.highres.audiobook.drive.DriveSync
+import no.highres.audiobook.drive.backupFingerprint
 import no.highres.audiobook.drive.backupTriggers
 import no.highres.audiobook.importer.BookImporter
 import no.highres.audiobook.importer.ImportController
@@ -36,6 +37,7 @@ import no.highres.audiobook.resume.AutoResume
 import no.highres.audiobook.settings.AppSettings
 import no.highres.audiobook.settings.PlaybackPrefs
 import no.highres.audiobook.ui.components.Toaster
+import no.highres.audiobook.update.UpdateTiming
 import no.highres.audiobook.update.Updater
 import no.highres.audiobook.widget.WidgetInfo
 import no.highres.audiobook.widget.WidgetRenderer
@@ -90,11 +92,20 @@ class AppContainer(val context: Context) {
     }
     val engine: PlaybackEngine by engineLazy
     val updater: Updater by lazy {
-        // Never restart the app for an update in the middle of listening, an import or connecting to Drive.
+        // Never restart the app for an update while listening or just paused, in the car, or during an import,
+        // a Drive connect or a book transfer.
         Updater(context, settings, appScope) {
-            (engineLazy.isInitialized() && engine.state.value?.isPlaying == true) ||
-                imports.isRunning() ||
-                drive.connectState.value is ConnectState.Working
+            val e = if (engineLazy.isInitialized()) engine else null
+            val idle = UpdateTiming.mayRestart(
+                wantsToPlay = e?.wantsToPlay == true || e?.state?.value?.isPlaying == true,
+                lastActiveWallMs = e?.lastActiveWallMs ?: 0L,
+                nowWallMs = System.currentTimeMillis(),
+                carConnected = e?.carConnected == true,
+                workRunning = imports.isRunning() ||
+                    drive.connectState.value is ConnectState.Working ||
+                    drive.transferRunning()
+            )
+            !idle
         }
     }
 
@@ -110,15 +121,41 @@ class AppContainer(val context: Context) {
                 // The You tab's choices go into library.json too.
                 .combine(settings.playback) { library, prefs -> library to prefs }
                 .combine(settings.drive.map { it.wifiOnly }.distinctUntilChanged()) { a, wifi -> a to wifi }
-                .backupTriggers(BACKUP_DEBOUNCE_MS)
-                .collect { if (settings.driveNow().connected) drive.scheduleBackup() }
+                .backupTriggers(BACKUP_DEBOUNCE_MS) { backupFingerprint(it) == lastBackupFingerprint() }
+                .collect {
+                    if (settings.driveNow().connected) drive.scheduleBackup()
+                    rememberBackupFingerprint(backupFingerprint(it))
+                }
         }
+    }
+
+    /**
+     * The library as it was when a backup was last scheduled, kept across app runs: a change made seconds before
+     * the app was closed is noticed at the next start instead of waiting for another change.
+     */
+    private val backupState by lazy { context.getSharedPreferences("backup_state", Context.MODE_PRIVATE) }
+
+    private fun lastBackupFingerprint(): String? = backupState.getString(KEY_BACKUP_FINGERPRINT, null)
+
+    private fun rememberBackupFingerprint(value: String) {
+        backupState.edit().putString(KEY_BACKUP_FINGERPRINT, value).apply()
     }
 
     /** Set by the widget's taps (open the player, or its sleep timer); the app shell acts on it and clears it. */
     val playerRequest = MutableStateFlow<PlayerRequest?>(null)
 
     private var widgetWatcherStarted = false
+
+    /**
+     * Removes an episode's download. When that episode is the one in the player (paused), it is loaded again as
+     * a stream at the same place, so the mini player stays and nothing is lost. Call from the main thread.
+     */
+    suspend fun removeEpisodeDownload(episodeId: String) {
+        val wasLoaded = engineLazy.isInitialized() && engine.loadedId() == episodeId
+        if (wasLoaded) engine.unloadIf { it.id == episodeId }
+        podcasts.removeDownload(episodeId)
+        if (wasLoaded) engine.load(episodeId, play = false)
+    }
 
     /** What the home-screen widget shows now: the item loaded, or else the last one played. */
     suspend fun widgetInfoNow(): WidgetInfo = widgetInfo(engine.state.value, settings.playbackNow())
@@ -151,6 +188,7 @@ class AppContainer(val context: Context) {
 
     private companion object {
         const val BACKUP_DEBOUNCE_MS = 2_000L
+        const val KEY_BACKUP_FINGERPRINT = "library_fingerprint"
         const val TAG = "Audiobook"
     }
 }

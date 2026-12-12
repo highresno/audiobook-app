@@ -50,4 +50,22 @@ class BackupTriggersTest {
             }
             assertEquals(listOf(3), key.backupTriggers(2_000).toList())
         }
+
+    @Test
+    fun aChangeMissedLastTimeIsCaughtAtStart() =
+        runTest {
+            // The app was closed seconds after a change, before it was backed up: the first value differs.
+            val key = flow { emit(listOf("book-a" to 2L)) }
+            val saved = backupFingerprint(listOf("book-a" to 1L))
+            val out = key.backupTriggers(2_000) { backupFingerprint(it) == saved }.toList()
+            assertEquals(listOf(listOf("book-a" to 2L)), out)
+        }
+
+    @Test
+    fun aFirstValueAlreadyBackedUpIsSkipped() =
+        runTest {
+            val key = flow { emit(listOf("book-a" to 1L)) }
+            val saved = backupFingerprint(listOf("book-a" to 1L))
+            assertEquals(emptyList<Any>(), key.backupTriggers(2_000) { backupFingerprint(it) == saved }.toList())
+        }
 }

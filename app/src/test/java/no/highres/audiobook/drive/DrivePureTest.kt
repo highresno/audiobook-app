@@ -108,6 +108,30 @@ class DrivePureTest {
     }
 
     @Test
+    fun carriedBooksArePrunedOnceTheBookIsBack() {
+        val carried = SnapshotBook(
+            id = "old",
+            title = "Book",
+            author = "Author",
+            durationMs = 1000,
+            positionMs = 10,
+            speed = 1f,
+            skipSilence = false,
+            voiceBoost = false,
+            status = "IN_PROGRESS",
+            sourceKey = "files",
+            addedAt = 1,
+            files = listOf(SnapshotFile(0, "b.mp3", 10, 1000, "abc", null)),
+            chapters = emptyList()
+        )
+        val other = carried.copy(id = "other", sourceKey = "other-files")
+        val list = listOf(carried, other, other)
+        assertEquals(listOf(other), LibrarySnapshotJson.stillCarried(list, setOf("new"), setOf("files")))
+        assertEquals(listOf(other), LibrarySnapshotJson.stillCarried(list, setOf("old"), emptySet()))
+        assertEquals(listOf(carried, other), LibrarySnapshotJson.stillCarried(list, emptySet(), emptySet()))
+    }
+
+    @Test
     fun settingsTravelInLibraryJson() {
         val snap = LibrarySnapshot(
             savedAt = 1,

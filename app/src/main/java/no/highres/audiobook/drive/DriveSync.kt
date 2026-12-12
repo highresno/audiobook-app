@@ -237,6 +237,7 @@ class DriveSync(
             }
         }
         settings.disconnect()
+        auth.forget()
         _connectState.value = ConnectState.Idle
     }
 
@@ -245,17 +246,13 @@ class DriveSync(
         work.cancelUniqueWork(downloadName(bookId))
     }
 
-    /** Set by every change that needs a backup. */
-    private val backupDirty = AtomicBoolean(false)
-
     /** True once a follow-up backup is queued behind the running one; the next run clears it. */
     private val followUpQueued = AtomicBoolean(false)
     private val scheduleLock = Mutex()
 
-    /** Called by the backup as it starts: true if a change arrived since the last run started. */
-    fun takeBackupDirty(): Boolean {
+    /** Called by the backup as it starts: a change from now on needs a follow-up run again. */
+    fun onBackupStarted() {
         followUpQueued.set(false)
-        return backupDirty.getAndSet(false)
     }
 
     /**
@@ -263,7 +260,6 @@ class DriveSync(
      * a backup sleeping in its backoff is replaced, and a running one gets one follow-up queued after it.
      */
     fun scheduleBackup(now: Boolean = false) {
-        backupDirty.set(true)
         scope.launch {
             scheduleLock.withLock {
                 val infos = work.getWorkInfosForUniqueWorkFlow(BACKUP_NAME).first().filter { !it.state.isFinished }
@@ -370,9 +366,13 @@ class DriveSync(
     suspend fun snapshot(): LibrarySnapshot {
         val books = db.books().all()
         val ids = books.map { it.id }.toSet()
+        val loaded = carriedBooks.load()
+        val keys = books.map { it.sourceKey }.filter { it.isNotEmpty() }.toSet()
+        val carried = LibrarySnapshotJson.stillCarried(loaded, ids, keys)
+        if (carried.size != loaded.size) carriedBooks.save(carried)
         return LibrarySnapshot(
             savedAt = System.currentTimeMillis(),
-            books = carriedBooks.load().filter { it.id !in ids } + books.map { b ->
+            books = carried + books.map { b ->
                 SnapshotBook(
                     id = b.id,
                     title = b.title,
@@ -569,7 +569,12 @@ class DriveSync(
                 .build()
         )
         .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
+        .addTag(TRANSFER_TAG)
         .build()
+
+    /** True while a book upload or download is moving bytes; restarting the app now would cut it off. */
+    suspend fun transferRunning(): Boolean =
+        work.getWorkInfosByTagFlow(TRANSFER_TAG).first().any { it.state == WorkInfo.State.RUNNING }
 
     companion object {
         const val ROOT_FOLDER = "Lydbøker"
@@ -578,6 +583,7 @@ class DriveSync(
         const val KEY_PROGRESS = "progress"
         private const val TAG = "DriveSync"
         private const val BACKUP_NAME = "library-backup"
+        private const val TRANSFER_TAG = "book-transfer"
         private const val BACKUP_DELAY_MIN = 3L
         private const val BACKUP_BACKOFF_MIN = 2L
 

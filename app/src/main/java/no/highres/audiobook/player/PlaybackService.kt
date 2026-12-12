@@ -91,6 +91,23 @@ class PlaybackService : MediaLibraryService() {
     private class Callback(private val container: AppContainer, private val library: CarLibrary) :
         MediaLibrarySession.Callback {
         private val engine get() = container.engine
+        private val cars = mutableSetOf<MediaSession.ControllerInfo>()
+
+        // The updater must not restart the app while a car is connected, so connected car controllers are tracked.
+        override fun onConnect(
+            session: MediaSession,
+            controller: MediaSession.ControllerInfo
+        ): MediaSession.ConnectionResult {
+            if (controller.packageName in TrustedCallers.CAR) {
+                cars += controller
+                engine.carConnected = true
+            }
+            return super.onConnect(session, controller)
+        }
+
+        override fun onDisconnected(session: MediaSession, controller: MediaSession.ControllerInfo) {
+            if (cars.remove(controller)) engine.carConnected = cars.isNotEmpty()
+        }
 
         // A headset or car pressed play while nothing was loaded: continue the last book.
         override fun onPlaybackResumption(

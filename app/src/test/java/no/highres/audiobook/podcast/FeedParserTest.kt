@@ -157,4 +157,27 @@ class FeedParserTest {
         assertEquals("https://new.example.com/feed.xml", moved.newFeedUrl)
         assertNull(FeedParser.parse(feed)!!.newFeedUrl)
     }
+
+    @Test
+    fun aDoctypeWithItsOwnEntitiesIsDropped() {
+        val bomb = """<?xml version="1.0"?>
+<!DOCTYPE rss [
+  <!ENTITY a "aaaaaaaaaa">
+  <!ENTITY b "&a;&a;&a;&a;&a;&a;&a;&a;&a;&a;">
+]>
+<rss version="2.0"><channel><title>Safe</title>
+<item><title>One</title><enclosure url="https://example.com/1.mp3" type="audio/mpeg" length="1"/></item>
+</channel></rss>"""
+        val feed = FeedParser.parse(bomb)!!
+        assertEquals("Safe", feed.title)
+        assertEquals(1, feed.items.size)
+    }
+
+    @Test
+    fun aFeedWithoutDoctypeIsUntouched() {
+        val bytes = "<?xml version=\"1.0\"?><rss><channel><title>A</title></channel></rss>".toByteArray()
+        assertTrue(bytes.contentEquals(FeedParser.withoutDoctype(bytes)))
+        val doctypeInText = "<rss><channel><title>&lt;!DOCTYPE x&gt;</title></channel></rss>".toByteArray()
+        assertTrue(doctypeInText.contentEquals(FeedParser.withoutDoctype(doctypeInText)))
+    }
 }

@@ -3,6 +3,7 @@ package no.highres.audiobook
 import no.highres.audiobook.ui.format.clock
 import no.highres.audiobook.ui.format.hoursAndMinutes
 import no.highres.audiobook.ui.format.speedNumber
+import no.highres.audiobook.ui.format.timeLeftMs
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -16,5 +17,12 @@ class TimeFormatTest {
         assertEquals(0L to 0L, hoursAndMinutes(-5))
         assertEquals("1", speedNumber(1f))
         assertEquals("1.25", speedNumber(1.25f))
+    }
+
+    @Test
+    fun timeLeftFollowsTheSpeed() {
+        assertEquals(40 * 60_000L, timeLeftMs(60 * 60_000L, 1.5f))
+        assertEquals(60 * 60_000L, timeLeftMs(60 * 60_000L, 1f))
+        assertEquals(0L, timeLeftMs(-5_000L, 1f))
     }
 }

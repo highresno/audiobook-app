@@ -33,6 +33,7 @@ enum class ConnectFailure { CANCELLED, NETWORK, SETUP, UNREADABLE_LIBRARY, OTHER
 /** Gets OAuth access tokens for the drive.file scope through Google Play services. No password ever touches the app. */
 class DriveAuth(private val context: Context) {
     private val client get() = Identity.getAuthorizationClient(context)
+    private val cache = TokenCache()
 
     private val request = AuthorizationRequest.builder()
         .setRequestedScopes(listOf(Scope(DRIVE_FILE_SCOPE)))
@@ -67,14 +68,18 @@ class DriveAuth(private val context: Context) {
      * A token for background work. Throws [DriveAuthException] when the user has to act, and a plain IOException
      * for temporary problems (no network, Play services busy) so the work is retried instead.
      */
-    suspend fun token(): String = when (val a = authorize()) {
-        is DriveAccess.Granted -> a.token
+    suspend fun token(): String = cache.get() ?: when (val a = authorize()) {
+        is DriveAccess.Granted -> a.token.also { cache.put(it) }
         is DriveAccess.NeedsUser -> throw DriveAuthException()
         is DriveAccess.Failed -> throw IOException("Google sign-in unavailable: ${a.message}")
     }
 
+    /** Forgets the token kept in memory, for example after disconnecting. */
+    fun forget() = cache.clear()
+
     /** Drops a token Google rejected, so the next [token] call gets a fresh one instead of the cached one. */
     suspend fun invalidate(token: String) {
+        cache.clear()
         withContext(Dispatchers.IO) { runCatching { GoogleAuthUtil.clearToken(context, token) } }
     }
 

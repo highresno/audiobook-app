@@ -134,6 +134,16 @@ object LibrarySnapshotJson {
     fun missing(snapshot: LibrarySnapshot, knownIds: Set<String>, knownSourceKeys: Set<String>): List<SnapshotBook> =
         restorable(snapshot).filter { !isOnPhone(it, knownIds, knownSourceKeys) }
 
+    /**
+     * Carried books still worth carrying: once the same book is on the phone (by id, or the same audio imported
+     * again under a new id) the old entry goes, and each book is carried once.
+     */
+    fun stillCarried(
+        carried: List<SnapshotBook>,
+        knownIds: Set<String>,
+        knownSourceKeys: Set<String>
+    ): List<SnapshotBook> = carried.filter { !isOnPhone(it, knownIds, knownSourceKeys) }.distinctBy { it.id }
+
     private fun isOnPhone(b: SnapshotBook, knownIds: Set<String>, knownSourceKeys: Set<String>): Boolean =
         b.id in knownIds || (b.sourceKey.isNotEmpty() && b.sourceKey in knownSourceKeys)
 

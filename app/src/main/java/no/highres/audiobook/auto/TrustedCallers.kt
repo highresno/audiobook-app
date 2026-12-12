@@ -16,6 +16,9 @@ object TrustedCallers {
         "com.android.bluetooth"
     )
 
+    /** Packages that mean a car is connected: Android Auto and a car's own media app. */
+    val CAR: Set<String> = setOf("com.google.android.projection.gearhead", "com.android.car.media")
+
     /** Uids below this belong to the system itself, not to installed apps (android.os.Process.FIRST_APPLICATION_UID). */
     private const val FIRST_APP_UID = 10_000
 

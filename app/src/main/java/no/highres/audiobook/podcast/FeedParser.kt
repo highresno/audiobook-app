@@ -45,7 +45,9 @@ object FeedParser {
     fun parse(xml: String): Feed? = parse(xml.toByteArray(Charsets.UTF_8))
 
     /** Parses raw bytes, so the encoding the feed declares (for example ISO-8859-1) is honoured. */
-    fun parse(bytes: ByteArray): Feed? {
+    fun parse(raw: ByteArray): Feed? {
+        // Feeds never need a DOCTYPE, and one with its own entities could make the parser expand text without end.
+        val bytes = withoutDoctype(raw)
         val first = parseOnce(bytes)
         // Android's parser only knows UTF-8/16, ISO-8859-1 and ASCII. A feed in another declared encoding (often
         // windows-1252) is decoded here and parsed again as UTF-8.
@@ -76,6 +78,32 @@ object FeedParser {
         val text = String(bytes, charset).replaceFirst(Regex("""encoding\s*=\s*["'][^"']+["']"""), "encoding=\"UTF-8\"")
         return text.toByteArray(Charsets.UTF_8)
     }
+
+    /**
+     * The feed without its `<!DOCTYPE …>` (and any `[…]` entity list in it). Only the start of the file is looked
+     * at, where a DOCTYPE has to be. Byte offsets are found through ISO-8859-1, which keeps one char per byte.
+     */
+    fun withoutDoctype(bytes: ByteArray): ByteArray {
+        val head = String(bytes, 0, minOf(bytes.size, DOCTYPE_SEARCH_BYTES), Charsets.ISO_8859_1)
+        val start = head.indexOf("<!DOCTYPE", ignoreCase = true)
+        if (start < 0) return bytes
+        // The first element must come after the DOCTYPE; a "<!DOCTYPE" inside content is not one.
+        val firstElement = Regex("<[A-Za-z]").find(head)?.range?.first ?: Int.MAX_VALUE
+        if (firstElement < start) return bytes
+        var i = start + "<!DOCTYPE".length
+        var inSubset = false
+        while (i < bytes.size) {
+            when (bytes[i].toInt().toChar()) {
+                '[' -> inSubset = true
+                ']' -> inSubset = false
+                '>' -> if (!inSubset) return bytes.copyOfRange(0, start) + bytes.copyOfRange(i + 1, bytes.size)
+            }
+            i++
+        }
+        return bytes
+    }
+
+    private const val DOCTYPE_SEARCH_BYTES = 4096
 
     private fun parseOnce(bytes: ByteArray): Pair<Handler, Boolean> {
         val handler = Handler()

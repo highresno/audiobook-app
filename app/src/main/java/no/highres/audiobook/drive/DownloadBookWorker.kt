@@ -51,6 +51,12 @@ class DownloadBookWorker(context: Context, params: WorkerParameters) : Coroutine
                     books.setStorage(bookId, StorageState.FREED)
                     return Result.failure()
                 }
+                // Drive's copy must still be the one that was backed up, or downloading it is wasted data.
+                val remote = api.getFile(driveId)
+                if (remote == null || remote.trashed || !Md5.matches(f.md5, remote.md5)) {
+                    books.setStorage(bookId, StorageState.FREED)
+                    return Result.failure()
+                }
                 val before = target.length()
                 api.download(driveId, target) { have ->
                     if (have > before) progressed = true
@@ -65,7 +71,7 @@ class DownloadBookWorker(context: Context, params: WorkerParameters) : Coroutine
                 }
                 if (!Md5.matches(f.md5, Md5.of(target))) {
                     target.delete()
-                    throw IOException("Checksum mismatch for ${f.name}")
+                    throw ChecksumMismatchException(f.name)
                 }
                 done += f.sizeBytes
             }
@@ -77,6 +83,14 @@ class DownloadBookWorker(context: Context, params: WorkerParameters) : Coroutine
             Result.failure()
         } catch (e: CancellationException) {
             throw e
+        } catch (_: ChecksumMismatchException) {
+            // A whole file came down and still didn't match: try once more, then stop spending data on it.
+            if (runAttemptCount + 1 >= MAX_MISMATCH_ATTEMPTS) {
+                books.setStorage(bookId, StorageState.FREED)
+                Result.failure()
+            } else {
+                Result.retry()
+            }
         } catch (_: IOException) {
             if (runAttemptCount >= MAX_ATTEMPTS && !progressed) {
                 books.setStorage(bookId, StorageState.FREED)
@@ -90,7 +104,13 @@ class DownloadBookWorker(context: Context, params: WorkerParameters) : Coroutine
         }
     }
 
+    /** A downloaded file came out different from the copy that was backed up. */
+    private class ChecksumMismatchException(name: String) : IOException("Checksum mismatch for $name")
+
     private companion object {
         const val MAX_ATTEMPTS = 8
+
+        /** A full download that doesn't match is tried this many times in all. */
+        const val MAX_MISMATCH_ATTEMPTS = 2
     }
 }
