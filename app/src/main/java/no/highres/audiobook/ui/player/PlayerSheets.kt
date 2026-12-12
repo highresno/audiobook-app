@@ -36,6 +36,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
+import java.util.UUID
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.launch
 import no.highres.audiobook.R
@@ -294,10 +295,11 @@ fun MoreSheet(
     onAddBookmark: (Long) -> Unit,
     onUpNext: () -> Unit,
     onHistory: () -> Unit,
+    onEdit: () -> Unit,
     onDismiss: () -> Unit
 ) {
     if (now.item.isEpisode) {
-        EpisodeMoreSheet(now, onBookmarks, onAddBookmark, onUpNext, onHistory, onDismiss)
+        EpisodeMoreSheet(now, onBookmarks, onAddBookmark, onUpNext, onHistory, onEdit, onDismiss)
         return
     }
     Sheet(onDismiss) {
@@ -318,6 +320,7 @@ fun MoreSheet(
         ListRow(stringResource(R.string.bookmarks), icon = R.drawable.ic_bookmarks, onClick = onBookmarks)
         UpNextRow(onUpNext)
         ListRow(stringResource(R.string.history), icon = R.drawable.ic_history, onClick = onHistory)
+        ListRow(stringResource(R.string.edit_title_and_cover), icon = R.drawable.ic_pencil, onClick = onEdit)
     }
 }
 
@@ -341,9 +344,11 @@ fun BookmarkAddedSheet(now: NowPlaying, atMs: Long, onDismiss: () -> Unit) {
     var bookmarkId by rememberSaveable(atMs) { mutableStateOf<Long?>(null) }
     var note by rememberSaveable(atMs) { mutableStateOf("") }
     val pending = remember(atMs) { mutableStateOf<Deferred<Long>?>(null) }
+    // One token per sheet, kept across a turn of the phone: the same sheet never adds twice, a new one always adds.
+    val token = rememberSaveable(atMs) { UUID.randomUUID().toString() }
     LaunchedEffect(atMs) {
         if (bookmarkId != null) return@LaunchedEffect
-        val adding = container.bookmarks.addOnce(container.appScope, now.item.id, now.item.isEpisode, atMs)
+        val adding = container.bookmarks.addOnce(container.appScope, token, now.item.id, now.item.isEpisode, atMs)
         pending.value = adding
         bookmarkId = adding.await()
     }
@@ -407,6 +412,7 @@ private fun EpisodeMoreSheet(
     onAddBookmark: (Long) -> Unit,
     onUpNext: () -> Unit,
     onHistory: () -> Unit,
+    onEdit: () -> Unit,
     onDismiss: () -> Unit
 ) {
     val container = LocalContainer.current
@@ -454,6 +460,7 @@ private fun EpisodeMoreSheet(
         ListRow(stringResource(R.string.bookmarks), icon = R.drawable.ic_bookmarks, onClick = onBookmarks)
         UpNextRow(onUpNext)
         ListRow(stringResource(R.string.history), icon = R.drawable.ic_history, onClick = onHistory)
+        ListRow(stringResource(R.string.edit_name_and_image), icon = R.drawable.ic_pencil, onClick = onEdit)
     }
 }
 

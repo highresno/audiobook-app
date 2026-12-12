@@ -13,12 +13,17 @@ fun clock(ms: Long): String {
     return if (h > 0) "%d:%02d:%02d".format(h, m, sec) else "%d:%02d".format(m, sec)
 }
 
-/** Short duration: 4h 12m, 35m, 0m. */
-fun hoursMinutes(ms: Long): String {
+/** Whole hours and the minutes left over, for [hoursMinutes]. */
+fun hoursAndMinutes(ms: Long): Pair<Long, Long> {
     val totalMin = ms.coerceAtLeast(0) / 60_000
-    val h = totalMin / 60
-    val m = totalMin % 60
-    return if (h > 0) "${h}h ${m}m" else "${m}m"
+    return totalMin / 60 to totalMin % 60
+}
+
+/** Short duration: 4h 12m, 35m, 0m. */
+@Composable
+fun hoursMinutes(ms: Long): String {
+    val (h, m) = hoursAndMinutes(ms)
+    return if (h > 0) stringResource(R.string.duration_hm, h, m) else stringResource(R.string.duration_m, m)
 }
 
 /** The number in a speed label: 1, 1.25, 0.8. */

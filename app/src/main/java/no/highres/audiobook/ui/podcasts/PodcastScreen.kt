@@ -84,7 +84,11 @@ fun PodcastScreen(podcastId: String, onBack: () -> Unit, onOpenPlayer: () -> Uni
     var refreshFailed by remember(podcastId) { mutableStateOf(false) }
     var refreshing by remember(podcastId) { mutableStateOf(true) }
     LaunchedEffect(podcastId) {
-        refreshFailed = !container.podcasts.refresh(podcastId)
+        // Checked a moment ago (opening the page again, or a screen turn): no need to fetch the whole feed again.
+        val last = container.db.podcasts().get(podcastId)?.lastRefreshedAt ?: 0L
+        if (System.currentTimeMillis() - last >= PAGE_REFRESH_MIN_MS) {
+            refreshFailed = !container.podcasts.refresh(podcastId)
+        }
         refreshing = false
     }
     // Episodes stay marked new while the page is open, so the listener sees which ones arrived.
@@ -358,6 +362,9 @@ internal fun dayText(ms: Long): String = when (val d = episodeDay(ms, System.cur
     is EpisodeDay.On -> d.text
     EpisodeDay.Unknown -> ""
 }
+
+/** A podcast page fetches its feed when opened, but not again within this long. */
+private const val PAGE_REFRESH_MIN_MS = 5 * 60_000L
 
 /** Wraps the observed row so "still loading" (null) and "gone" (podcast == null) differ. */
 private class PodcastLookup(val podcast: Podcast?)

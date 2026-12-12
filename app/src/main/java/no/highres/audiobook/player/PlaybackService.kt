@@ -191,7 +191,7 @@ class PlaybackService : MediaLibraryService() {
                     ?: query?.let { library.bestMatch(it) }
                     // "Play Audiobook" with no title: continue what was playing.
                     ?: engine.loadedId()
-                    ?: container.listening.lastPlayedId()
+                    ?: container.listening.lastPlayableId()
                     ?: throw UnsupportedOperationException("Nothing to play")
                 if (!engine.load(itemId, play = true)) throw UnsupportedOperationException("Not on the phone")
                 if (BrowseIds.isQueued(picked.mediaId)) container.upNext.remove(itemId)

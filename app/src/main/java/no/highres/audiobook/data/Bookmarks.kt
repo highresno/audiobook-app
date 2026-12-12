@@ -27,16 +27,24 @@ class Bookmarks(private val db: AppDatabase) {
         db.bookmarks().observe(itemId)
     }
 
-    private val adding = HashMap<Pair<String, Long>, Deferred<Long>>()
+    private val adding = HashMap<String, Deferred<Long>>()
 
     /**
-     * Adds a bookmark at [positionMs] once, however often it is asked for: the "Bookmark added" sheet asks again
-     * when the phone turns, and must not leave a second bookmark behind. The answer is the bookmark's id.
+     * Adds a bookmark at [positionMs] once per [token], however often it is asked for: the "Bookmark added" sheet
+     * asks again when the phone turns, and must not leave a second bookmark behind. Each sheet brings its own
+     * token, so adding at the same spot again later (after a delete, say) makes a new bookmark. A failed insert
+     * is forgotten, so the next ask tries again. The answer is the bookmark's id.
      */
-    fun addOnce(scope: CoroutineScope, itemId: String, isEpisode: Boolean, positionMs: Long): Deferred<Long> =
-        synchronized(adding) {
-            adding.getOrPut(itemId to positionMs) { scope.async { add(itemId, isEpisode, positionMs) } }
-        }
+    fun addOnce(
+        scope: CoroutineScope,
+        token: String,
+        itemId: String,
+        isEpisode: Boolean,
+        positionMs: Long
+    ): Deferred<Long> = synchronized(adding) {
+        adding[token]?.takeUnless { it.isCancelled }
+            ?: scope.async { add(itemId, isEpisode, positionMs) }.also { adding[token] = it }
+    }
 
     /** Returns the new bookmark's id, so a note can be added to it right away. */
     suspend fun add(itemId: String, isEpisode: Boolean, positionMs: Long): Long = if (isEpisode) {

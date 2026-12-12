@@ -2,6 +2,44 @@
 
 Every change to the app, newest first. Each improvement round links its full audit report in `docs/audits/`.
 
+## Round 10 — 2026-12-12
+
+Audit: [docs/audits/round-10-2026-12-12.md](docs/audits/round-10-2026-12-12.md)
+
+### Changed
+- The player has the prototype's soft glow of the cover behind it (Android 12 and later; older phones keep the plain background).
+- An episode in the player shows the day it came out under its title, as in the prototype.
+- The player's More sheet has "Edit title and cover" for a book and "Edit name and image" for a podcast, as in the prototype.
+- A podcast page doesn't fetch its whole feed again when it was checked less than 5 minutes ago.
+- Smart rewind steps back before the sound starts, so the old spot is never heard for a moment first (B8).
+- Deleting a book leaves its page first, so the delete can never pull you back from wherever you went next (B9, part).
+- Updates the app finds on its own download on Wi-Fi only. The Google Drive "Wi-Fi only" switch no longer decides this; an update you ask for still downloads on any network (B15).
+- Durations ("4h 12m") and automatic chapter names ("Chapter 3") come from the app's text resources, as the English-strings decision says (B11).
+- The build check prints Kotlin compile errors in its problems step, so a failed build says why (B16).
+
+### Fixed
+- Play from the car, Resume when connected, the widget's skip buttons and the mini player after a restart continue the last thing that can play. Before, they did nothing when the last item was a book that is only in Google Drive (B1).
+- The lock screen, notification and car get the book cover or podcast image through the app's cover link instead of a private file they can't open (B2).
+- Adding a bookmark, deleting it and adding one at the same spot again makes a new bookmark. Before, the second one said "Bookmark added" but saved nothing (B3).
+- A podcast refresh writes the whole feed in one go and leaves unchanged episodes alone, so open lists re-read once instead of once per episode (B4).
+- The You tab works out its listening figures off the main thread, and only redraws when they change (B5).
+- An episode is no longer cut off at the length its feed claims. Streams with added ads are often longer, and the outro skip and "Played" waited for the wrong end. The feed's figure is still shown until the player has measured the real length (B6).
+- A book upload whose copy in Drive keeps coming out different is tried twice, then shows "Upload failed – Retry", instead of uploading the whole book again and again. The phone's own checksum is worked out again before it decides (B7).
+- Restoring from Drive saves a book and its bookmarks together, so a crash in between can't lose the bookmarks (B10).
+- An episode marked downloaded whose file is gone streams and offers Download again (B13).
+
+### Rejected
+- A progress bar on the book page (section 4.5): the prototype's book page shows progress in its main button ("Resume · 3h left"), and a second bar would add clutter.
+- Skip silence and voice boost in the player's More sheet (section 4.6): they are in the Speed sheet already, next to speed, and a second copy would add clutter.
+
+### Deferred
+- B9, keeping the "Free up space" result when you leave the page while Drive is checked.
+- B12, checking Android Auto's signing certificate as well as its package name.
+- B14, renaming a book's Drive folder after its title is confirmed.
+- B17, release notes that include pushes whose builds were cancelled.
+- Android 12 support for Resume when connected, deleting a book's Drive folder from the app, hiding the per-file queue in Android Auto, and new-episode notifications.
+- UI items U1 to U12 not listed above.
+
 ## Round 9 — 2026-12-12
 
 Audit: [docs/audits/round-09-2026-12-12.md](docs/audits/round-09-2026-12-12.md)

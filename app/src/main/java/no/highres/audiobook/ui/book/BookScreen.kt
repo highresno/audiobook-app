@@ -374,12 +374,13 @@ fun BookScreen(bookId: String, onBack: () -> Unit, onPlay: (String) -> Unit, onD
             )
             ListRow(stringResource(R.string.delete_book), icon = R.drawable.ic_trash, titleColor = c.danger, onClick = {
                 confirmDelete = false
+                // Leave the page first: wherever the listener goes next, the delete never pulls them back.
+                onDeleted()
                 container.appScope.launch {
                     if (container.engine.state.value?.item?.id == b.id) container.engine.unload()
                     container.drive.cancelTransfers(b.id)
                     container.editor.delete(b.id)
                     container.upNext.removeGone()
-                    onDeleted()
                 }
             })
             ListRow(stringResource(R.string.cancel), onClick = { confirmDelete = false })

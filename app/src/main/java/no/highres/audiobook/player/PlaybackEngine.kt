@@ -24,7 +24,6 @@ import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.extractor.DefaultExtractorsFactory
 import androidx.media3.extractor.mp3.Mp3Extractor
 import androidx.media3.session.MediaSession
-import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -35,6 +34,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import no.highres.audiobook.auto.CoverProvider
 import no.highres.audiobook.data.Chapter
 import no.highres.audiobook.data.SessionEnd
 import no.highres.audiobook.podcast.IntroOutro
@@ -590,8 +590,9 @@ class PlaybackEngine(
         val it = loaded.item
         val streams = loaded.sources.any { s -> s.isStream }
         val timeline = if (it.isEpisode) {
-            // A stream's real length is learned when it is ready; until then never clamp the saved position.
-            BookTimeline(listOf(loaded.sources.first().durationMs.takeIf { d -> d > it.positionMs } ?: UNKNOWN_MS))
+            // An episode's length is what the player measures once it is ready. The feed's figure is often short
+            // (ads are added into the stream), so it never clamps the position nor triggers the outro or Played.
+            BookTimeline(listOf(UNKNOWN_MS))
         } else {
             BookTimeline(loaded.sources.map { s -> s.durationMs })
         }
@@ -624,7 +625,14 @@ class PlaybackEngine(
     }
 
     private fun metadataFor(it: PlayableItem): MediaMetadata {
-        val artwork = it.artwork?.let { a -> if (a.startsWith("http")) Uri.parse(a) else Uri.fromFile(File(a)) }
+        // Local images go out as content links: the car and System UI can't read the app's own files.
+        val artwork = it.artwork?.let { a ->
+            when {
+                a.startsWith("http") -> Uri.parse(a)
+                it.isEpisode -> it.podcastId?.let { p -> CoverProvider.podcastUri(p, a) }
+                else -> CoverProvider.bookUri(it.id, a)
+            }
+        }
         return MediaMetadata.Builder()
             .setTitle(it.title)
             .setArtist(it.subtitle)
@@ -713,7 +721,7 @@ class PlaybackEngine(
         if (SleepTimerLogic.waitsForLength(sleepMode)) {
             setSleep(SleepTimerMode.EndOfChapter(EndOfItem.episodeEndMs(real, it.outroSkipSec)))
         }
-        scope.launch { store.setDuration(it, real) }
+        if (real != it.durationMs) scope.launch { store.setDuration(it, real) }
     }
 
     /**
@@ -776,7 +784,23 @@ class PlaybackEngine(
             (pos >= total - RESTART_WITHIN_MS || (it.isEpisode && IntroOutro.reachedEnd(pos, total, it.outroSkipSec)))
         if (player.playbackState == Player.STATE_ENDED || (it?.finished == true && atEnd)) restartItem()
         if (player.playbackState == Player.STATE_IDLE) player.prepare()
+        // Rewind before the sound starts, so the old spot is never heard for a moment first.
+        if (!listening) applySmartRewind()
         player.play()
+    }
+
+    /** After a pause, step back a little (3 to 30 s by how long it was), once. Smart rewind can be turned off. */
+    private fun applySmartRewind() {
+        val pausedAt = pausedAtWallMs ?: return
+        if (settings.smartRewind) {
+            val floor = chapterStarts.getOrNull(chapterAt(chapterStarts, position())) ?: 0L
+            val target = SmartRewind.resumePositionMs(position(), System.currentTimeMillis() - pausedAt, floor)
+            if (target < position()) {
+                val (index, pos) = timeline.toFile(target)
+                placeTo(index, pos)
+            }
+        }
+        clearPause()
     }
 
     /** Listening again to a finished item: back to the start (after the intro), and no longer finished. */
@@ -805,19 +829,8 @@ class PlaybackEngine(
 
     private fun onStartedPlaying() {
         unfinishIfListeningAgain()
-        val pausedAt = pausedAtWallMs
-        if (pausedAt != null) {
-            // Smart rewind can be turned off on the You tab: then Play continues exactly where it stopped.
-            if (settings.smartRewind) {
-                val floor = chapterStarts.getOrNull(chapterAt(chapterStarts, position())) ?: 0L
-                val target = SmartRewind.resumePositionMs(position(), System.currentTimeMillis() - pausedAt, floor)
-                if (target < position()) {
-                    val (index, pos) = timeline.toFile(target)
-                    player.seekTo(index, pos)
-                }
-            }
-            clearPause()
-        }
+        // Normally done before play() already; this covers a start that came another way.
+        applySmartRewind()
         item?.let { sessions.start(it.id, position()) }
         if (pendingStartMs != null && pendingPlayingSince == null) pendingPlayingSince = SystemClock.elapsedRealtime()
         if (sleepMode != SleepTimerMode.Off) shake.start()
@@ -979,7 +992,8 @@ class PlaybackEngine(
             item = it,
             chapters = chapters,
             positionMs = pos,
-            durationMs = knownDuration(),
+            // Until an episode's length is measured, the feed's figure is shown (but never acted on).
+            durationMs = knownDuration().takeIf { d -> d > 0 } ?: if (it.isEpisode) it.durationMs else 0L,
             // Steady through a seek's short buffering, so the play button doesn't flicker.
             isPlaying = listening || player.isPlaying,
             chapterIndex = chapterAt(chapterStarts, pos),

@@ -17,6 +17,7 @@ import java.util.UUID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
+import no.highres.audiobook.R
 import no.highres.audiobook.data.Book
 import no.highres.audiobook.data.BookDao
 import no.highres.audiobook.data.BookFile
@@ -40,6 +41,8 @@ sealed interface ImportOutcome {
 /** Copies picked audio into app storage, reads tags and chapters, and stores a new [Book]. */
 class BookImporter(private val context: Context, private val books: BookDao) {
     private data class Picked(val uri: Uri, val name: String, val size: Long, val path: String = name)
+
+    private fun chapterName(number: Int): String = context.getString(R.string.chapter_n, number)
 
     private val resolver: ContentResolver get() = context.contentResolver
 
@@ -108,7 +111,7 @@ class BookImporter(private val context: Context, private val books: BookDao) {
                     }
                     ImportedFile(p.name, durationOf(f), marks)
                 }.let { files -> withFoundChapters(files, local.map { it.second }, onFindingChapters) }
-                val planned = ChapterPlan.build(imported)
+                val planned = ChapterPlan.build(imported, ::chapterName)
                 val title = tags.album ?: tags.title ?: when (source) {
                     is ImportSource.Folder -> folderName(source.treeUri)
                     is ImportSource.SingleFile -> null
@@ -161,7 +164,7 @@ class BookImporter(private val context: Context, private val books: BookDao) {
             val breaks = levels?.let { SilenceChapters.breaks(it, SilenceScanner.WINDOW_MS, f.durationMs) }
                 ?.takeIf { it.isNotEmpty() }
                 ?: SilenceChapters.evenBreaks(f.durationMs)
-            f.copy(marks = SilenceChapters.marks(breaks))
+            f.copy(marks = SilenceChapters.marks(breaks, ::chapterName))
         }
     }
 

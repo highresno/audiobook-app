@@ -22,7 +22,9 @@ data class PlayableItem(
     val finished: Boolean,
     val podcastId: String? = null,
     val introSkipSec: Int = 0,
-    val outroSkipSec: Int = 0
+    val outroSkipSec: Int = 0,
+    /** When an episode came out; null for a book. */
+    val publishedAt: Long? = null
 ) {
     val isEpisode: Boolean get() = kind == ItemKind.EPISODE
 }

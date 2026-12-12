@@ -94,9 +94,9 @@ object SilenceChapters {
     }
 
     /** Chapter marks for the file: "Chapter 1" at the start, then one at each break. */
-    fun marks(breaks: List<Long>): List<FileChapterMark> {
+    fun marks(breaks: List<Long>, chapterName: (Int) -> String = ::defaultChapterName): List<FileChapterMark> {
         if (breaks.isEmpty()) return emptyList()
-        return (listOf(0L) + breaks).mapIndexed { i, ms -> FileChapterMark("Chapter ${i + 1}", ms) }
+        return (listOf(0L) + breaks).mapIndexed { i, ms -> FileChapterMark(chapterName(i + 1), ms) }
     }
 }
 

@@ -12,9 +12,10 @@ data class ImportedFile(val name: String, val durationMs: Long, val marks: List<
 object ChapterPlan {
     /**
      * Builds book chapters. Files with embedded chapter marks keep them; files without get one chapter each,
-     * named from the file name.
+     * named from the file name. [chapterName] names an untitled chapter by its number (1-based); the app passes
+     * its own string.
      */
-    fun build(files: List<ImportedFile>): List<PlannedChapter> {
+    fun build(files: List<ImportedFile>, chapterName: (Int) -> String = ::defaultChapterName): List<PlannedChapter> {
         val out = mutableListOf<PlannedChapter>()
         var offset = 0L
         files.forEachIndexed { index, file ->
@@ -40,7 +41,7 @@ object ChapterPlan {
                         maxOf(m.startMs, file.durationMs)
                     }
                     out += PlannedChapter(
-                        m.title.ifBlank { "Chapter ${out.size + 1}" },
+                        m.title.ifBlank { chapterName(out.size + 1) },
                         offset + m.startMs,
                         offset + end,
                         index
@@ -59,3 +60,6 @@ object ChapterPlan {
         return stripped.ifEmpty { base.trim() }
     }
 }
+
+/** For tests; the app names chapters from its own strings. */
+internal fun defaultChapterName(number: Int): String = "Chapter $number"

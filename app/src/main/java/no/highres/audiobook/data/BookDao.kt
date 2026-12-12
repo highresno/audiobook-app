@@ -39,9 +39,6 @@ interface BookDao {
     @Query("SELECT * FROM books WHERE sourceKey = :key LIMIT 1")
     suspend fun findBySource(key: String): Book?
 
-    @Query("SELECT * FROM books WHERE lastPlayedAt IS NOT NULL ORDER BY lastPlayedAt DESC LIMIT 1")
-    suspend fun lastPlayed(): Book?
-
     /** The book listened to most recently that has its audio on the phone (not freed, not downloading). */
     @Query(
         "SELECT * FROM books WHERE lastPlayedAt IS NOT NULL AND storage NOT IN ('FREED', 'DOWNLOADING') " +

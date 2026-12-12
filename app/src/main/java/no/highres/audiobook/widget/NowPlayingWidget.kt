@@ -40,7 +40,7 @@ class NowPlayingWidget : AppWidgetProvider() {
         val pending = goAsync()
         container.appScope.launch {
             try {
-                val id = container.listening.lastPlayedId()
+                val id = container.listening.lastPlayableId()
                 if (id != null && engine.load(id, play = false)) {
                     if (back) engine.skipBack() else engine.skipForward()
                 }

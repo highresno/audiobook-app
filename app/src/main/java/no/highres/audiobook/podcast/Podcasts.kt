@@ -113,22 +113,15 @@ class Podcasts(private val context: Context, private val dao: PodcastDao, privat
         PodcastIds.movedFeed(p.feedUrl, f.newFeedUrl)?.let { dao.setFeedUrl(id, it) }
         val known = dao.episodeIds(id).toSet()
         val (old, fresh) = f.items.partition { PodcastIds.episodeId(id, it.guid) in known }
-        old.forEach {
-            dao.updateEpisodeFromFeed(
-                PodcastIds.episodeId(id, it.guid),
-                it.title,
-                it.audioUrl,
-                it.mimeType,
-                it.publishedAt,
-                it.imageUrl,
-                it.durationMs
-            )
-        }
         // A podcast followed with an empty feed should not light up its whole back catalogue later.
         // Unfollowed while the feed loaded: its episodes have nowhere to go, which is fine.
         if (dao.get(id) == null) return false
-        runCatching { dao.insertEpisodes(fresh.map { it.toEpisode(id, isNew = known.isNotEmpty()) }) }
-            .onFailure { Log.i(TAG, "Episodes of an unfollowed podcast were dropped: ${it.message}") }
+        runCatching {
+            dao.applyFeedRefresh(
+                old.map { it.toEpisode(id, isNew = false) },
+                fresh.map { it.toEpisode(id, isNew = known.isNotEmpty()) }
+            )
+        }.onFailure { Log.i(TAG, "Episodes of an unfollowed podcast were dropped: ${it.message}") }
         return true
     }
 

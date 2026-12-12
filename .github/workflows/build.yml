@@ -37,12 +37,21 @@ jobs:
           echo "$SIGNING_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
           echo "SIGNING_KEYSTORE_PATH=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
       - name: Check
-        run: ./gradlew ktlintCheck lintDebug testDebugUnitTest --continue
+        run: |
+          set -o pipefail
+          ./gradlew ktlintCheck lintDebug testDebugUnitTest --continue 2>&1 | tee "$RUNNER_TEMP/check.log"
       - name: Show lint and test problems
         if: failure()
         run: |
+          grep -E "^e: " "$RUNNER_TEMP/check.log" || true
           grep -h -B1 -A3 "Error:" app/build/reports/lint-results-debug.txt || true
           find app/build/test-results -name "*.xml" -exec grep -l "<failure" {} \; | xargs -r grep -h -A5 "<failure" || true
+      - name: Print new database schemas
+        if: always()
+        run: |
+          # Room writes its schema here while compiling. A new or changed one is printed, so it can be committed.
+          git status --porcelain --untracked-files=all app/schemas | awk '{print $2}' | grep '\.json$' \
+            | while read -r f; do echo "===== $f ====="; cat "$f"; echo "===== end $f ====="; done || true
       - name: Build APK
         run: ./gradlew assembleDebug
       - uses: actions/upload-artifact@v4

@@ -120,7 +120,7 @@ class AppContainer(val context: Context) {
     suspend fun widgetInfoNow(): WidgetInfo = widgetInfo(engine.state.value, settings.playbackNow())
 
     private suspend fun widgetInfo(now: NowPlaying?, prefs: PlaybackPrefs): WidgetInfo {
-        val item = now?.item ?: listening.lastPlayedId()?.let { listening.observe(it).first() }
+        val item = now?.item ?: listening.lastPlayableId()?.let { listening.observe(it).first() }
         return WidgetInfo.of(
             item,
             playing = now?.isPlaying == true,

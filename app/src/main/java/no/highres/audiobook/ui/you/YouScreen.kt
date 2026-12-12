@@ -20,11 +20,14 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import java.time.LocalDate
 import java.time.ZoneId
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.launch
 import no.highres.audiobook.R
 import no.highres.audiobook.drive.ConnectState
@@ -57,9 +60,10 @@ fun YouScreen(onOpenPlayer: () -> Unit) {
         val since = remember { System.currentTimeMillis() - STATS_DAYS * DAY_MS }
         // Recomputed when listening is saved and when the day changes, so "today" is never yesterday.
         val stats by remember {
+            // Worked out off the main thread: a year of listening is thousands of rows, saved every few seconds.
             combine(container.db.sessions().observeSince(since), dayChanges()) { sessions, _ ->
                 Stats.compute(sessions, System.currentTimeMillis(), ZoneId.systemDefault())
-            }
+            }.conflate().flowOn(Dispatchers.Default).distinctUntilChanged()
         }.collectAsState(initial = null)
         stats?.let { StatsSection(it) }
         val history = rememberHistory(limit = YOU_HISTORY_LIMIT)

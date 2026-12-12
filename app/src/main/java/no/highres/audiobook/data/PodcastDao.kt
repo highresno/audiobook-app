@@ -4,6 +4,7 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.Transaction
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -98,7 +99,8 @@ interface PodcastDao {
         "UPDATE episodes SET title = :title, audioUrl = :audioUrl, mimeType = :mimeType, publishedAt = :publishedAt, " +
             "imageUrl = :imageUrl, " +
             "durationMs = CASE WHEN durationMs <= 0 AND :durationMs > 0 THEN :durationMs ELSE durationMs END " +
-            "WHERE id = :id"
+            "WHERE id = :id AND (title IS NOT :title OR audioUrl IS NOT :audioUrl OR mimeType IS NOT :mimeType " +
+            "OR publishedAt != :publishedAt OR imageUrl IS NOT :imageUrl OR (durationMs <= 0 AND :durationMs > 0))"
     )
     suspend fun updateEpisodeFromFeed(
         id: String,
@@ -109,6 +111,18 @@ interface PodcastDao {
         imageUrl: String?,
         durationMs: Long
     )
+
+    /**
+     * A whole feed refresh in one go: rows that didn't change are left alone, and open lists re-read once
+     * instead of once per episode.
+     */
+    @Transaction
+    suspend fun applyFeedRefresh(known: List<Episode>, fresh: List<Episode>) {
+        known.forEach {
+            updateEpisodeFromFeed(it.id, it.title, it.audioUrl, it.mimeType, it.publishedAt, it.imageUrl, it.durationMs)
+        }
+        insertEpisodes(fresh)
+    }
 
     @Query("SELECT * FROM episodes WHERE lastPlayedAt IS NOT NULL ORDER BY lastPlayedAt DESC LIMIT 1")
     suspend fun lastPlayed(): Episode?

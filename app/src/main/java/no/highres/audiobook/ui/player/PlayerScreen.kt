@@ -38,12 +38,16 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.BlurredEdgeTreatment
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -56,12 +60,15 @@ import no.highres.audiobook.player.NowPlaying
 import no.highres.audiobook.player.SleepTimerMode
 import no.highres.audiobook.settings.PlaybackPrefs
 import no.highres.audiobook.ui.LocalContainer
+import no.highres.audiobook.ui.book.EditBookSheet
 import no.highres.audiobook.ui.components.CoverImage
 import no.highres.audiobook.ui.components.IconAction
 import no.highres.audiobook.ui.components.PlayButton
 import no.highres.audiobook.ui.components.RoundTextButton
 import no.highres.audiobook.ui.format.clock
 import no.highres.audiobook.ui.format.speedLabel
+import no.highres.audiobook.ui.podcasts.EditPodcastSheet
+import no.highres.audiobook.ui.podcasts.dayText
 import no.highres.audiobook.ui.theme.Radius
 import no.highres.audiobook.ui.theme.Space
 import no.highres.audiobook.ui.theme.Theme
@@ -69,7 +76,7 @@ import no.highres.audiobook.ui.theme.TouchTarget
 import no.highres.audiobook.ui.upnext.UpNextSheet
 import no.highres.audiobook.ui.you.HistorySheet
 
-private enum class PlayerSheet { SPEED, SLEEP, CHAPTERS, MORE, BOOKMARKS, BOOKMARK_ADDED, UP_NEXT, HISTORY }
+private enum class PlayerSheet { SPEED, SLEEP, CHAPTERS, MORE, BOOKMARKS, BOOKMARK_ADDED, UP_NEXT, HISTORY, EDIT }
 
 /** Full-screen player: big cover, chapter-relative scrubber, three round controls, speed and sleep. */
 @Composable
@@ -103,164 +110,182 @@ fun PlayerScreen(now: NowPlaying, onClose: () -> Unit) {
     val fraction = if (lengthUnknown) 0f else dragging ?: (inChapter.toFloat() / length)
     val shownPos = if (lengthUnknown) now.positionMs else (fraction * length).toLong()
 
-    Column(
-        Modifier
-            .fillMaxSize()
-            .background(c.bg)
-            .statusBarsPadding()
-            .navigationBarsPadding()
-            .padding(horizontal = Space.s6),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Row(Modifier.fillMaxWidth().padding(top = Space.s2), verticalAlignment = Alignment.CenterVertically) {
-            IconAction(R.drawable.ic_chevron_down, stringResource(R.string.close_player), onClose)
-            Text(
-                stringResource(if (now.item.isEpisode) R.string.kind_podcast else R.string.kind_audiobook),
-                style = Theme.type.label,
-                color = c.textMuted,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.weight(1f)
-            )
-            IconAction(R.drawable.ic_dots, stringResource(R.string.more), { sheet = PlayerSheet.MORE })
-        }
-        // The cover takes the room the controls leave, so large text shrinks the cover instead of pushing the
-        // controls off the screen.
-        Box(
-            Modifier.weight(1f).fillMaxWidth().padding(vertical = Space.s5),
-            contentAlignment = Alignment.Center
+    Box(Modifier.fillMaxSize().background(c.bg)) {
+        AmbientGlow(now.item.artwork, now.item.title, Modifier.align(Alignment.TopCenter))
+        Column(
+            Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .padding(horizontal = Space.s6),
+            horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            CoverImage(
-                now.item.artwork,
-                now.item.title,
-                Modifier.fillMaxWidth(0.82f).widthIn(max = 360.dp),
-                corner = Radius.xl
-            )
-        }
-        Text(
-            now.item.title,
-            style = Theme.type.titleMd,
-            color = c.text,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.fillMaxWidth()
-        )
-        if (now.item.subtitle.isNotBlank()) {
-            Text(now.item.subtitle, style = Theme.type.body, color = c.textMuted, maxLines = 1)
-        }
-        if (now.playbackError) {
-            Text(
-                stringResource(playbackErrorText(now)),
-                style = Theme.type.small,
-                color = c.danger,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth().padding(top = Space.s2)
-            )
-        } else if (chapter != null) {
-            Text(
-                stringResource(R.string.chapter_pill, chapter.title, clock(inChapter), clock(length)),
-                style = Theme.type.small,
-                color = c.textMuted,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier
-                    .padding(top = Space.s2)
-                    .clip(RoundedCornerShape(Radius.full))
-                    .border(1.dp, c.border, RoundedCornerShape(Radius.full))
-                    .clickable(role = Role.Button, onClickLabel = stringResource(R.string.chapters)) {
-                        sheet = PlayerSheet.CHAPTERS
-                    }
-                    .padding(horizontal = Space.s3, vertical = Space.s1)
-            )
-        }
-        val scrubState = stringResource(R.string.scrubber_state, clock(shownPos), clock(length))
-        Slider(
-            value = fraction,
-            onValueChange = {
-                if (dragChapter == null) dragChapter = liveStart to liveLength
-                dragging = it
-            },
-            onValueChangeFinished = {
-                val frozen = dragChapter
-                dragging?.let { f -> frozen?.let { (s0, len) -> engine.seekTo(s0 + (f * len).toLong()) } }
-                dragging = null
-                dragChapter = null
-            },
-            enabled = !lengthUnknown,
-            colors = SliderDefaults.colors(
-                thumbColor = c.accent,
-                activeTrackColor = c.accent,
-                inactiveTrackColor = c.borderControl,
-                disabledThumbColor = c.border,
-                disabledInactiveTrackColor = c.border
-            ),
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = Space.s4)
-                // TalkBack reads where you are in time, not a percentage.
-                .semantics { stateDescription = scrubState }
-        )
-        Row(Modifier.fillMaxWidth()) {
-            Text(clock(shownPos), style = Theme.type.mono, color = c.textMuted, modifier = Modifier.weight(1f))
-            if (!lengthUnknown) {
+            Row(Modifier.fillMaxWidth().padding(top = Space.s2), verticalAlignment = Alignment.CenterVertically) {
+                IconAction(R.drawable.ic_chevron_down, stringResource(R.string.close_player), onClose)
                 Text(
-                    stringResource(R.string.time_left_short, clock(((length - shownPos) / now.speed).toLong())),
-                    style = Theme.type.mono,
-                    color = c.textMuted
+                    stringResource(if (now.item.isEpisode) R.string.kind_podcast else R.string.kind_audiobook),
+                    style = Theme.type.label,
+                    color = c.textMuted,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.weight(1f)
+                )
+                IconAction(R.drawable.ic_dots, stringResource(R.string.more), { sheet = PlayerSheet.MORE })
+            }
+            // The cover takes the room the controls leave, so large text shrinks the cover instead of pushing the
+            // controls off the screen.
+            Box(
+                Modifier.weight(1f).fillMaxWidth().padding(vertical = Space.s5),
+                contentAlignment = Alignment.Center
+            ) {
+                CoverImage(
+                    now.item.artwork,
+                    now.item.title,
+                    Modifier.fillMaxWidth(0.82f).widthIn(max = 360.dp),
+                    corner = Radius.xl
                 )
             }
-        }
-        Row(
-            Modifier.fillMaxWidth().padding(vertical = Space.s5),
-            horizontalArrangement = Arrangement.SpaceEvenly,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            val back = prefs.skipBackSec
-            val forward = prefs.skipForwardSec
-            RoundTextButton(
-                stringResource(R.string.skip_back_label, back),
-                pluralStringResource(R.plurals.skip_back, back, back),
-                engine::skipBack
+            Text(
+                now.item.title,
+                style = Theme.type.titleMd,
+                color = c.text,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth()
             )
-            PlayButton(
-                now.isPlaying,
-                stringResource(if (now.isPlaying) R.string.pause else R.string.play),
-                engine::togglePlay
-            )
-            RoundTextButton(
-                stringResource(R.string.skip_forward_label, forward),
-                pluralStringResource(R.plurals.skip_forward, forward, forward),
-                engine::skipForward
-            )
-        }
-        Row(
-            Modifier.fillMaxWidth().padding(bottom = Space.s4),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            BottomPill(speedLabel(now.speed), active = now.speed != 1f) { sheet = PlayerSheet.SPEED }
-            // Android's own output switcher (phone, earbuds, car, speakers). Only Android 14+ lets apps open it.
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                val context = LocalContext.current
-                BottomPill(
-                    text = null,
-                    icon = R.drawable.ic_cast,
-                    label = stringResource(R.string.audio_output),
-                    active = false
-                ) { showOutputSwitcher(context) }
+            if (now.item.subtitle.isNotBlank()) {
+                Text(now.item.subtitle, style = Theme.type.body, color = c.textMuted, maxLines = 1)
             }
-            BottomPill(
-                text = when {
-                    now.sleepMode is SleepTimerMode.EndOfChapter -> stringResource(endLabel(now))
-                    now.sleepRemainingMs != null -> clock(now.sleepRemainingMs)
-                    else -> null
+            if (now.playbackError) {
+                Text(
+                    stringResource(playbackErrorText(now)),
+                    style = Theme.type.small,
+                    color = c.danger,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth().padding(top = Space.s2)
+                )
+            } else if (now.item.isEpisode && now.item.publishedAt != null) {
+                // The prototype's date pill: when the episode came out.
+                val day = dayText(now.item.publishedAt)
+                if (day.isNotEmpty()) {
+                    Text(
+                        day,
+                        style = Theme.type.small,
+                        color = c.textMuted,
+                        maxLines = 1,
+                        modifier = Modifier
+                            .padding(top = Space.s2)
+                            .clip(RoundedCornerShape(Radius.full))
+                            .border(1.dp, c.border, RoundedCornerShape(Radius.full))
+                            .padding(horizontal = Space.s3, vertical = Space.s1)
+                    )
+                }
+            } else if (chapter != null) {
+                Text(
+                    stringResource(R.string.chapter_pill, chapter.title, clock(inChapter), clock(length)),
+                    style = Theme.type.small,
+                    color = c.textMuted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .padding(top = Space.s2)
+                        .clip(RoundedCornerShape(Radius.full))
+                        .border(1.dp, c.border, RoundedCornerShape(Radius.full))
+                        .clickable(role = Role.Button, onClickLabel = stringResource(R.string.chapters)) {
+                            sheet = PlayerSheet.CHAPTERS
+                        }
+                        .padding(horizontal = Space.s3, vertical = Space.s1)
+                )
+            }
+            val scrubState = stringResource(R.string.scrubber_state, clock(shownPos), clock(length))
+            Slider(
+                value = fraction,
+                onValueChange = {
+                    if (dragChapter == null) dragChapter = liveStart to liveLength
+                    dragging = it
                 },
-                icon = R.drawable.ic_moon,
-                label = stringResource(R.string.sleep_timer),
-                active = now.sleepMode != SleepTimerMode.Off
-            ) { sheet = PlayerSheet.SLEEP }
+                onValueChangeFinished = {
+                    val frozen = dragChapter
+                    dragging?.let { f -> frozen?.let { (s0, len) -> engine.seekTo(s0 + (f * len).toLong()) } }
+                    dragging = null
+                    dragChapter = null
+                },
+                enabled = !lengthUnknown,
+                colors = SliderDefaults.colors(
+                    thumbColor = c.accent,
+                    activeTrackColor = c.accent,
+                    inactiveTrackColor = c.borderControl,
+                    disabledThumbColor = c.border,
+                    disabledInactiveTrackColor = c.border
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = Space.s4)
+                    // TalkBack reads where you are in time, not a percentage.
+                    .semantics { stateDescription = scrubState }
+            )
+            Row(Modifier.fillMaxWidth()) {
+                Text(clock(shownPos), style = Theme.type.mono, color = c.textMuted, modifier = Modifier.weight(1f))
+                if (!lengthUnknown) {
+                    Text(
+                        stringResource(R.string.time_left_short, clock(((length - shownPos) / now.speed).toLong())),
+                        style = Theme.type.mono,
+                        color = c.textMuted
+                    )
+                }
+            }
+            Row(
+                Modifier.fillMaxWidth().padding(vertical = Space.s5),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                val back = prefs.skipBackSec
+                val forward = prefs.skipForwardSec
+                RoundTextButton(
+                    stringResource(R.string.skip_back_label, back),
+                    pluralStringResource(R.plurals.skip_back, back, back),
+                    engine::skipBack
+                )
+                PlayButton(
+                    now.isPlaying,
+                    stringResource(if (now.isPlaying) R.string.pause else R.string.play),
+                    engine::togglePlay
+                )
+                RoundTextButton(
+                    stringResource(R.string.skip_forward_label, forward),
+                    pluralStringResource(R.plurals.skip_forward, forward, forward),
+                    engine::skipForward
+                )
+            }
+            Row(
+                Modifier.fillMaxWidth().padding(bottom = Space.s4),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                BottomPill(speedLabel(now.speed), active = now.speed != 1f) { sheet = PlayerSheet.SPEED }
+                // Android's own output switcher (phone, earbuds, car, speakers). Only Android 14+ lets apps open it.
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                    val context = LocalContext.current
+                    BottomPill(
+                        text = null,
+                        icon = R.drawable.ic_cast,
+                        label = stringResource(R.string.audio_output),
+                        active = false
+                    ) { showOutputSwitcher(context) }
+                }
+                BottomPill(
+                    text = when {
+                        now.sleepMode is SleepTimerMode.EndOfChapter -> stringResource(endLabel(now))
+                        now.sleepRemainingMs != null -> clock(now.sleepRemainingMs)
+                        else -> null
+                    },
+                    icon = R.drawable.ic_moon,
+                    label = stringResource(R.string.sleep_timer),
+                    active = now.sleepMode != SleepTimerMode.Off
+                ) { sheet = PlayerSheet.SLEEP }
+            }
+            Spacer(Modifier.height(Space.s2))
         }
-        Spacer(Modifier.height(Space.s2))
     }
 
     when (sheet) {
@@ -295,6 +320,7 @@ fun PlayerScreen(now: NowPlaying, onClose: () -> Unit) {
             },
             onUpNext = { sheet = PlayerSheet.UP_NEXT },
             onHistory = { sheet = PlayerSheet.HISTORY },
+            onEdit = { sheet = PlayerSheet.EDIT },
             onDismiss = { sheet = null }
         )
 
@@ -306,9 +332,51 @@ fun PlayerScreen(now: NowPlaying, onClose: () -> Unit) {
 
         PlayerSheet.HISTORY -> HistorySheet(now.item.id, onDismiss = { sheet = null })
 
+        PlayerSheet.EDIT -> EditFromPlayer(now, onDismiss = { sheet = null })
+
         null -> Unit
     }
 }
+
+/** Edit title and cover of the book playing, or name and image of the episode's podcast, as in the prototype. */
+@Composable
+private fun EditFromPlayer(now: NowPlaying, onDismiss: () -> Unit) {
+    val db = LocalContainer.current.db
+    val podcastId = now.item.podcastId
+    if (now.item.isEpisode && podcastId != null) {
+        val podcast by remember(podcastId) { db.podcasts().observe(podcastId) }.collectAsState(initial = null)
+        podcast?.let { EditPodcastSheet(it, onDismiss) }
+    } else {
+        val book by remember(now.item.id) { db.books().observe(now.item.id) }.collectAsState(initial = null)
+        book?.let { EditBookSheet(it, onDismiss) }
+    }
+}
+
+/**
+ * The prototype's soft glow of the cover behind the player. Only where Android can blur (12 and later); older
+ * phones keep the plain background rather than a sharp faded copy of the cover.
+ */
+@Composable
+private fun AmbientGlow(artwork: String?, title: String, modifier: Modifier = Modifier) {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
+    val dark = Theme.colors.isDark
+    CoverImage(
+        artwork,
+        title,
+        modifier
+            .padding(top = Space.s16)
+            .fillMaxWidth(GLOW_WIDTH)
+            .clearAndSetSemantics { }
+            .graphicsLayer { alpha = if (dark) GLOW_ALPHA_DARK else GLOW_ALPHA_LIGHT }
+            .blur(GLOW_BLUR, BlurredEdgeTreatment.Unbounded),
+        corner = Radius.xl
+    )
+}
+
+private const val GLOW_WIDTH = 0.95f
+private const val GLOW_ALPHA_DARK = 0.45f
+private const val GLOW_ALPHA_LIGHT = 0.28f
+private val GLOW_BLUR = 70.dp
 
 /** "End of chapter" for books, "End of episode" for episodes. */
 private fun endLabel(now: NowPlaying): Int =

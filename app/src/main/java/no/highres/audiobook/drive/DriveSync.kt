@@ -2,6 +2,7 @@ package no.highres.audiobook.drive
 
 import android.content.Context
 import android.util.Log
+import androidx.room.withTransaction
 import androidx.work.BackoffPolicy
 import androidx.work.Constraints
 import androidx.work.ExistingWorkPolicy
@@ -452,12 +453,15 @@ class DriveSync(
                 )
             }
             val chapters = s.chapters.map { Chapter(s.id, it.index, it.title, it.startMs, it.endMs, it.fileIndex) }
-            db.books().insertImported(book, files, chapters)
-            db.bookmarks().insertAll(
-                s.bookmarks.map {
-                    Bookmark(bookId = s.id, positionMs = it.positionMs, note = it.note, createdAt = it.createdAt)
-                }
-            )
+            // One transaction: a book is never restored without its bookmarks.
+            db.withTransaction {
+                db.books().insertImported(book, files, chapters)
+                db.bookmarks().insertAll(
+                    s.bookmarks.map {
+                        Bookmark(bookId = s.id, positionMs = it.positionMs, note = it.note, createdAt = it.createdAt)
+                    }
+                )
+            }
             // The cover comes after the row exists, so start-up cleanup never takes the folder for a broken import.
             s.coverDriveId?.let { id ->
                 runCatching {

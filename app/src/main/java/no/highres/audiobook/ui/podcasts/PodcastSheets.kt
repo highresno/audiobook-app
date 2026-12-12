@@ -297,7 +297,7 @@ fun EpisodeSheet(e: Episode, onPlay: () -> Unit, onDismiss: () -> Unit) {
     val played = e.played || IntroOutro.isPlayed(e.positionMs, e.durationMs)
     Sheet(onDismiss, title = e.title) {
         Text(
-            listOf(dayText(e.publishedAt), e.durationMs.takeIf { it > 0 }?.let(::hoursMinutes).orEmpty())
+            listOf(dayText(e.publishedAt), e.durationMs.takeIf { it > 0 }?.let { hoursMinutes(it) }.orEmpty())
                 .filter { it.isNotBlank() }
                 .joinToString(" · "),
             style = Theme.type.caption,

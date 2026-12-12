@@ -40,7 +40,7 @@ class AutoResumeService : CompanionDeviceService() {
             val device = container.settings.resumeDevicesNow().firstOrNull { it.associationId == associationId }
             val engine = container.engine
             val now = System.currentTimeMillis()
-            val lastId = engine.loadedId() ?: container.listening.lastPlayedId()
+            val lastId = engine.loadedId() ?: container.listening.lastPlayableId()
             val lastFinished = engine.state.value?.item?.finished
                 ?: lastId?.let { container.listening.load(it)?.item?.finished }
                 ?: false
@@ -60,7 +60,7 @@ class AutoResumeService : CompanionDeviceService() {
             // The car or another app may have started its own audio while the route came up.
             if (otherAudioPlaying()) return@launch
             if (engine.loadedId() == null) {
-                val id = container.listening.lastPlayedId() ?: return@launch
+                val id = container.listening.lastPlayableId() ?: return@launch
                 if (!engine.load(id, play = false)) return@launch
             }
             runCatching {

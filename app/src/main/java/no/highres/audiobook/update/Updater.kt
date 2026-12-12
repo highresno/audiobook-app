@@ -189,7 +189,8 @@ class Updater(
         val update = check(userAsked = false) ?: return _state.value !is UpdateState.Failed
         if (update.release.versionCode == settings.updatesNow().skipVersion) return true
         if (!apkFile(update).exists()) {
-            if (settings.driveNow().wifiOnly && isMetered()) return true
+            // Downloads nobody asked for wait for Wi-Fi; the Drive "Wi-Fi only" switch is about Drive, not this.
+            if (isMetered()) return true
             if (!download(update)) return false
         }
         if (!foreground && !isBusy()) install()

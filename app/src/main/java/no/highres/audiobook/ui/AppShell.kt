@@ -82,7 +82,7 @@ fun AppShell() {
         // Show the last book in the mini player after a restart, without playing.
         container.importer.removeUnfinishedImports(container.imports.isRunning())
         if (container.engine.state.value == null) {
-            container.listening.lastPlayedId()?.let { container.engine.load(it, play = false) }
+            container.listening.lastPlayableId()?.let { container.engine.load(it, play = false) }
         }
     }
 
@@ -92,7 +92,7 @@ fun AppShell() {
     LaunchedEffect(playerRequest) {
         val request = playerRequest ?: return@LaunchedEffect
         if (container.engine.state.value == null) {
-            val id = container.listening.lastPlayedId()
+            val id = container.listening.lastPlayableId()
             if (id == null || !container.engine.load(id, play = false)) {
                 container.playerRequest.value = null
                 return@LaunchedEffect

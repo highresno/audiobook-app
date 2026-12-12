@@ -77,8 +77,12 @@ class UploadBookWorker(context: Context, params: WorkerParameters) : CoroutineWo
                 }
                 val result = uploaded ?: throw IOException("Upload session could not be started")
                 if (!Md5.matches(md5, result.md5)) {
-                    books.setUploadSession(bookId, f.index, null)
-                    throw IOException("Checksum mismatch for ${f.name}")
+                    // The saved checksum may be stale (the file changed since): check the file itself again.
+                    val fresh = Md5.of(local).also { books.setFileMd5(bookId, f.index, it) }
+                    if (!Md5.matches(fresh, result.md5)) {
+                        books.setUploadSession(bookId, f.index, null)
+                        throw ChecksumMismatchException(f.name)
+                    }
                 }
                 books.setFileDriveId(bookId, f.index, result.id)
                 done += f.sizeBytes
@@ -93,6 +97,14 @@ class UploadBookWorker(context: Context, params: WorkerParameters) : CoroutineWo
             Result.failure()
         } catch (e: CancellationException) {
             throw e
+        } catch (_: ChecksumMismatchException) {
+            // The whole file went up and still came out different: try once more, then stop spending data on it.
+            if (runAttemptCount + 1 >= MAX_MISMATCH_ATTEMPTS) {
+                books.setStorage(bookId, StorageState.UPLOAD_FAILED)
+                Result.failure()
+            } else {
+                Result.retry()
+            }
         } catch (_: IOException) {
             if (runAttemptCount >= MAX_ATTEMPTS && !progressed) {
                 books.setStorage(bookId, StorageState.UPLOAD_FAILED)
@@ -107,8 +119,14 @@ class UploadBookWorker(context: Context, params: WorkerParameters) : CoroutineWo
         }
     }
 
+    /** Drive's copy of a file came out different from the phone's, after the whole file was sent. */
+    private class ChecksumMismatchException(name: String) : IOException("Checksum mismatch for $name")
+
     companion object {
         private const val MAX_ATTEMPTS = 8
+
+        /** A full upload that doesn't match is tried this many times in all. */
+        private const val MAX_MISMATCH_ATTEMPTS = 2
 
         fun mimeFor(file: File): String = when (file.extension.lowercase()) {
             "m4b", "m4a", "mp4" -> "audio/mp4"

@@ -117,7 +117,7 @@ class MainActivity : ComponentActivity() {
             val library = CarLibrary(applicationContext, container.db, container.upNext)
             val id = query?.takeIf { it.isNotBlank() }?.let { library.bestMatch(it) }
                 ?: container.engine.loadedId()
-                ?: container.listening.lastPlayedId()
+                ?: container.listening.lastPlayableId()
                 ?: return@launch
             if (container.engine.load(id, play = true)) container.playerRequest.value = PlayerRequest.PLAYER
         }

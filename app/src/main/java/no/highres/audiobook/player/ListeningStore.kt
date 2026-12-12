@@ -38,6 +38,8 @@ class ListeningStore(private val books: BookDao, private val podcasts: PodcastDa
             val e = podcasts.episode(id) ?: return null
             val p = podcasts.get(e.podcastId) ?: return null
             val local = e.localPath?.takeIf { e.download == DownloadState.DONE }?.let(::File)?.takeIf { it.exists() }
+            // Downloaded once, but the file is gone (cleared storage): stream it, and offer Download again.
+            if (local == null && e.download == DownloadState.DONE) podcasts.setDownload(e.id, DownloadState.NONE, null)
             val source = if (local != null) {
                 AudioSource(Uri.fromFile(local), e.durationMs, isStream = false)
             } else {
@@ -72,18 +74,6 @@ class ListeningStore(private val books: BookDao, private val podcasts: PodcastDa
      */
     suspend fun lastPlayableId(): String? {
         val b = books.lastPlayedWithAudio()
-        val e = podcasts.lastPlayed()
-        return when {
-            b == null -> e?.id
-            e == null -> b.id
-            (e.lastPlayedAt ?: 0) > (b.lastPlayedAt ?: 0) -> e.id
-            else -> b.id
-        }
-    }
-
-    /** The item listened to most recently, book or episode, for resuming after a restart. */
-    suspend fun lastPlayedId(): String? {
-        val b = books.lastPlayed()
         val e = podcasts.lastPlayed()
         return when {
             b == null -> e?.id
@@ -174,7 +164,8 @@ class ListeningStore(private val books: BookDao, private val podcasts: PodcastDa
             finished = e.played || IntroOutro.isPlayed(e.positionMs, e.durationMs),
             podcastId = p.id,
             introSkipSec = p.introSkipSec,
-            outroSkipSec = p.outroSkipSec
+            outroSkipSec = p.outroSkipSec,
+            publishedAt = e.publishedAt.takeIf { it > 0 }
         )
     }
 }

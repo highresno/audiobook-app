@@ -354,4 +354,8 @@
     <string name="widget_name">Now playing</string>
     <string name="widget_description">Cover, play and skip, and the sleep timer for what you’re listening to.</string>
     <string name="widget_nothing_playing">Nothing playing yet</string>
+    <string name="duration_hm">%1$dh %2$dm</string>
+    <string name="duration_m">%1$dm</string>
+    <string name="chapter_n">Chapter %1$d</string>
+    <string name="edit_title_and_cover">Edit title and cover</string>
 </resources>
