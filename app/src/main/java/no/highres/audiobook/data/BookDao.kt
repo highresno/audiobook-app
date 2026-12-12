@@ -34,7 +34,8 @@ interface BookDao {
     @Query("SELECT * FROM book_files WHERE bookId = :bookId ORDER BY `index`")
     suspend fun files(bookId: String): List<BookFile>
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    // ABORT, not REPLACE: replacing a row deletes it first, and the cascade would wipe its files and bookmarks.
+    @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insertBook(book: Book)
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
@@ -56,11 +57,20 @@ interface BookDao {
     @Query("UPDATE chapters SET title = :title WHERE bookId = :bookId AND `index` = :index")
     suspend fun renameChapter(bookId: String, index: Int, title: String)
 
+    /**
+     * Saves where the listener is. A book that was not started becomes in progress, and so does a finished book
+     * the listener is playing again from well before the end.
+     */
     @Query(
         "UPDATE books SET positionMs = :positionMs, lastPlayedAt = :now, " +
-            "status = CASE WHEN status = 'NOT_STARTED' THEN 'IN_PROGRESS' ELSE status END WHERE id = :id"
+            "status = CASE WHEN status = 'NOT_STARTED' THEN 'IN_PROGRESS' " +
+            "WHEN status = 'FINISHED' AND durationMs > 0 AND :positionMs < durationMs - 60000 THEN 'IN_PROGRESS' " +
+            "ELSE status END WHERE id = :id"
     )
     suspend fun savePosition(id: String, positionMs: Long, now: Long)
+
+    @Query("UPDATE books SET positionMs = :positionMs WHERE id = :id")
+    suspend fun setPosition(id: String, positionMs: Long)
 
     @Query("UPDATE books SET pausedAt = :at WHERE id = :id")
     suspend fun setPausedAt(id: String, at: Long?)

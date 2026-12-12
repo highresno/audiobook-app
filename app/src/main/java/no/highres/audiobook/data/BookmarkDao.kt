@@ -10,9 +10,9 @@ interface BookmarkDao {
     @Query("SELECT * FROM bookmarks WHERE bookId = :bookId ORDER BY positionMs")
     fun observe(bookId: String): Flow<List<Bookmark>>
 
-    /** Changes whenever a bookmark is added, removed or its note edited. */
-    @Query("SELECT COUNT(*) * 1000003 + COALESCE(SUM(LENGTH(note) + positionMs), 0) FROM bookmarks")
-    fun observeChangeKey(): Flow<Long>
+    /** Emits whenever a bookmark is added, removed or its note edited, so the library backup can follow. */
+    @Query("SELECT id, positionMs, note FROM bookmarks ORDER BY id")
+    fun observeChangeKey(): Flow<List<BookmarkKey>>
 
     @Query("SELECT * FROM bookmarks WHERE bookId = :bookId ORDER BY positionMs")
     suspend fun forBook(bookId: String): List<Bookmark>
@@ -29,3 +29,6 @@ interface BookmarkDao {
     @Query("DELETE FROM bookmarks WHERE id = :id")
     suspend fun delete(id: Long)
 }
+
+/** The parts of a bookmark that go into the library backup. */
+data class BookmarkKey(val id: Long, val positionMs: Long, val note: String)

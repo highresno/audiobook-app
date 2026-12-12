@@ -4,12 +4,14 @@ import android.content.Context
 import android.media.audiofx.LoudnessEnhancer
 import android.net.Uri
 import android.os.SystemClock
+import android.util.Log
 import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.ForwardingPlayer
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
@@ -47,7 +49,9 @@ data class NowPlaying(
     val skipSilence: Boolean,
     val voiceBoost: Boolean,
     val sleepMode: SleepTimerMode,
-    val sleepRemainingMs: Long?
+    val sleepRemainingMs: Long?,
+    /** True when the audio could not be played (missing, broken or unsupported file). */
+    val playbackError: Boolean = false
 ) {
     val chapter: Chapter? get() = chapters.getOrNull(chapterIndex)
 }
@@ -62,7 +66,7 @@ class PlaybackEngine(
     private val context: Context,
     private val books: BookDao,
     private val scope: CoroutineScope,
-    private val settings: PlaybackSettings
+    val settings: PlaybackSettings
 ) {
     val player: ExoPlayer = ExoPlayer.Builder(context)
         .setMediaSourceFactory(
@@ -100,6 +104,17 @@ class PlaybackEngine(
         override fun seekForward() = skipForward()
 
         override fun play() = playFromAnywhere()
+
+        // The lock screen's Play after the end seeks to the default position of the current file first.
+        // For a book that means the whole book from the start, not the start of its last file.
+        override fun seekToDefaultPosition() {
+            if (player.playbackState == Player.STATE_ENDED) restartBook() else super.seekToDefaultPosition()
+        }
+
+        override fun seekToDefaultPosition(mediaItemIndex: Int) {
+            val ended = player.playbackState == Player.STATE_ENDED
+            if (ended) restartBook() else super.seekToDefaultPosition(mediaItemIndex)
+        }
 
         override fun getAvailableCommands(): Player.Commands = super.getAvailableCommands().buildUpon()
             .addAll(
@@ -141,6 +156,7 @@ class PlaybackEngine(
     private var lastSavedAt = 0L
     private var lastTickAt = 0L
     private var pausedAtWallMs: Long? = null
+    private var playbackError = false
     private val shake = ShakeDetector(context) { onShake() }
 
     init {
@@ -157,6 +173,13 @@ class PlaybackEngine(
 
                 override fun onPlaybackStateChanged(playbackState: Int) {
                     if (playbackState == Player.STATE_ENDED) markFinished()
+                    if (playbackState == Player.STATE_READY) playbackError = false
+                    publish()
+                }
+
+                override fun onPlayerError(error: PlaybackException) {
+                    Log.w(TAG, "Playback failed", error)
+                    playbackError = true
                     publish()
                 }
 
@@ -174,13 +197,17 @@ class PlaybackEngine(
         )
     }
 
-    /** Loads a book at its saved position, or just plays it if it is already loaded. */
-    suspend fun load(bookId: String, play: Boolean) = loadLock.withLock {
+    /**
+     * Loads a book at its saved position, or just plays it if it is already loaded.
+     * Returns false when the book has no audio on the phone (freed or downloading), so callers never seek or
+     * control whatever other book is loaded.
+     */
+    suspend fun load(bookId: String, play: Boolean): Boolean = loadLock.withLock {
         if (book?.id == bookId) {
             if (play) playFromAnywhere()
-            return@withLock
+            return@withLock true
         }
-        val prepared = prepare(bookId) ?: return@withLock
+        val prepared = prepare(bookId) ?: return@withLock false
         // Pause first, so the old book gets its own pause time and position saved.
         if (player.isPlaying) player.pause()
         saveNow()
@@ -189,6 +216,7 @@ class PlaybackEngine(
         player.prepare()
         player.playWhenReady = play
         publish()
+        true
     }
 
     /** For a headset or car asking to resume after the app was closed: loads the last book without playing. */
@@ -213,6 +241,8 @@ class PlaybackEngine(
         clearPause()
         val (index, pos) = timeline.toFile(bookMs)
         player.seekTo(index, pos)
+        // "End of chapter" follows the listener to the chapter they moved to.
+        if (sleepMode is SleepTimerMode.EndOfChapter) setSleepEndOfChapter()
         publish()
     }
 
@@ -332,12 +362,20 @@ class PlaybackEngine(
     }
 
     private fun playFromAnywhere() {
-        if (player.playbackState == Player.STATE_ENDED) {
-            seekTo(0)
-            book?.let { b -> scope.launch { books.setStatus(b.id, BookStatus.IN_PROGRESS) } }
-        }
+        val b = book
+        val atEnd = b != null && timeline.totalMs > 0 && position() >= timeline.totalMs - RESTART_WITHIN_MS
+        if (player.playbackState == Player.STATE_ENDED || (b?.status == BookStatus.FINISHED && atEnd)) restartBook()
         if (player.playbackState == Player.STATE_IDLE) player.prepare()
         player.play()
+    }
+
+    /** Listening again to a finished book: back to the start, and no longer finished. */
+    private fun restartBook() {
+        seekTo(0)
+        book?.let { b ->
+            book = b.copy(status = BookStatus.IN_PROGRESS)
+            scope.launch { books.setStatus(b.id, BookStatus.IN_PROGRESS) }
+        }
     }
 
     private fun clearPause() {
@@ -458,7 +496,8 @@ class PlaybackEngine(
             skipSilence = player.skipSilenceEnabled,
             voiceBoost = b.voiceBoost,
             sleepMode = sleepMode,
-            sleepRemainingMs = sleepRemaining()
+            sleepRemainingMs = sleepRemaining(),
+            playbackError = playbackError
         )
     }
 
@@ -466,5 +505,7 @@ class PlaybackEngine(
         private const val TICK_MS = 500L
         private const val SAVE_EVERY_MS = 5_000L
         private const val VOICE_BOOST_GAIN_MB = 600
+        private const val RESTART_WITHIN_MS = 5_000L
+        private const val TAG = "PlaybackEngine"
     }
 }
