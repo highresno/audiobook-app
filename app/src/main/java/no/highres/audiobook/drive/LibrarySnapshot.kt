@@ -8,7 +8,9 @@ import kotlinx.serialization.json.Json
 data class LibrarySnapshot(
     val version: Int = LibrarySnapshotJson.VERSION,
     val savedAt: Long,
-    val books: List<SnapshotBook>
+    val books: List<SnapshotBook>,
+    /** Followed podcasts with their own names, images and settings. Never episodes. */
+    val podcasts: List<SnapshotPodcast> = emptyList()
 )
 
 @Serializable
@@ -46,6 +48,23 @@ data class SnapshotFile(
 
 @Serializable
 data class SnapshotChapter(val index: Int, val title: String, val startMs: Long, val endMs: Long, val fileIndex: Int)
+
+@Serializable
+data class SnapshotPodcast(
+    val id: String,
+    val feedUrl: String,
+    val title: String,
+    val author: String = "",
+    val imageUrl: String? = null,
+    val customTitle: String? = null,
+    val customImageDriveId: String? = null,
+    val speed: Float = 1f,
+    val skipSilence: Boolean = false,
+    val voiceBoost: Boolean = false,
+    val introSkipSec: Int = 0,
+    val outroSkipSec: Int = 0,
+    val addedAt: Long = 0
+)
 
 @Serializable
 data class SnapshotBookmark(val positionMs: Long, val note: String, val createdAt: Long)

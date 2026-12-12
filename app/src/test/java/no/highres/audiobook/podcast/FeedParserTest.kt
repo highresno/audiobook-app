@@ -1,0 +1,116 @@
+package no.highres.audiobook.podcast
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+class FeedParserTest {
+    private val feed = """
+        <?xml version="1.0" encoding="UTF-8"?>
+        <rss version="2.0" xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd"
+             xmlns:content="http://purl.org/rss/1.0/modules/content/">
+          <channel>
+            <title>Morning Brief</title>
+            <itunes:author>NRK</itunes:author>
+            <description><![CDATA[<p>News &amp; more</p>]]></description>
+            <image><url>http://example.com/plain.jpg</url><title>Ignored</title></image>
+            <itunes:image href="https://example.com/show.jpg"/>
+            <item>
+              <title>Episode two</title>
+              <guid isPermaLink="false">ep-2</guid>
+              <pubDate>Tue, 08 Dec 2026 05:00:00 +0100</pubDate>
+              <enclosure url="https://cdn.example.com/2.mp3" length="12345" type="audio/mpeg"/>
+              <itunes:duration>1:02:03</itunes:duration>
+              <itunes:image href="https://example.com/2.jpg"/>
+              <content:encoded><![CDATA[<b>Long</b>]]></content:encoded>
+            </item>
+            <item>
+              <title>No audio, just a blog post</title>
+              <guid>post-1</guid>
+            </item>
+            <item>
+              <itunes:title>Only iTunes title</itunes:title>
+              <pubDate>Mon, 7 Dec 2026 06:30 GMT</pubDate>
+              <enclosure url="http://cdn.example.com/1.mp3" type="audio/mpeg"/>
+              <itunes:duration>754</itunes:duration>
+            </item>
+          </channel>
+        </rss>
+    """.trimIndent()
+
+    @Test
+    fun readsChannelAndItems() {
+        val f = FeedParser.parse(feed)!!
+        assertEquals("Morning Brief", f.title)
+        assertEquals("NRK", f.author)
+        assertEquals("News & more", f.description)
+        assertEquals("https://example.com/show.jpg", f.imageUrl)
+        assertEquals(2, f.items.size)
+        val two = f.items[0]
+        assertEquals("ep-2", two.guid)
+        assertEquals("Episode two", two.title)
+        assertEquals("https://cdn.example.com/2.mp3", two.audioUrl)
+        assertEquals(12345L, two.sizeBytes)
+        assertEquals(3_723_000L, two.durationMs)
+        assertEquals("https://example.com/2.jpg", two.imageUrl)
+        assertEquals(1_796_702_400_000L, two.publishedAt)
+        val one = f.items[1]
+        assertEquals("Only iTunes title", one.title)
+        // No guid: the audio URL identifies the episode.
+        assertEquals("http://cdn.example.com/1.mp3", one.guid)
+        assertEquals(754_000L, one.durationMs)
+        assertEquals(1_796_625_000_000L, one.publishedAt)
+    }
+
+    @Test
+    fun plainImageWhenNoItunesImage() {
+        val f = FeedParser.parse(
+            "<rss><channel><title>A</title><image><url>https://x/a.png</url></image></channel></rss>"
+        )!!
+        assertEquals("https://x/a.png", f.imageUrl)
+        assertEquals(0, f.items.size)
+    }
+
+    @Test
+    fun notAFeed() {
+        assertNull(FeedParser.parse("<html><body>Hello</body></html>"))
+        assertNull(FeedParser.parse("not xml at all"))
+        assertNull(FeedParser.parse(""))
+    }
+
+    @Test
+    fun truncatedFeedKeepsFinishedItems() {
+        val cut = "<rss><channel><title>A</title><item><title>One</title>" +
+            "<enclosure url=\"https://x/1.mp3\"/></item><item><title>Two"
+        assertEquals(listOf("One"), FeedParser.parse(cut)!!.items.map { it.title })
+    }
+
+    @Test
+    fun leadingWhitespaceAndLatin1() {
+        val bytes = (
+            "\n  <?xml version=\"1.0\" encoding=\"ISO-8859-1\"?>" +
+                "<rss><channel><title>Blåbær</title></channel></rss>"
+            )
+            .toByteArray(Charsets.ISO_8859_1)
+        assertEquals("Blåbær", FeedParser.parse(bytes)!!.title)
+    }
+
+    @Test
+    fun durations() {
+        assertEquals(0L, FeedParser.parseDuration(""))
+        assertEquals(45_000L, FeedParser.parseDuration("45"))
+        assertEquals(125_000L, FeedParser.parseDuration("2:05"))
+        assertEquals(3_605_000L, FeedParser.parseDuration("01:00:05"))
+        assertEquals(90_500L, FeedParser.parseDuration("90.5"))
+        assertEquals(0L, FeedParser.parseDuration("about an hour"))
+    }
+
+    @Test
+    fun dates() {
+        assertEquals(1_796_702_400_000L, FeedParser.parseDate("Tue, 08 Dec 2026 05:00:00 +0100"))
+        assertEquals(1_796_702_400_000L, FeedParser.parseDate("Tue, 8 Dec 2026 04:00:00 GMT"))
+        assertEquals(1_796_702_400_000L, FeedParser.parseDate("2026-12-08T04:00:00Z"))
+        assertEquals(1_796_702_400_000L, FeedParser.parseDate("08 Dec 2026 04:00:00 +0000"))
+        assertEquals(0L, FeedParser.parseDate("someday"))
+    }
+}

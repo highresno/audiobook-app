@@ -1,0 +1,28 @@
+package no.highres.audiobook.player
+
+/** What kind of thing the player holds. */
+enum class ItemKind { BOOK, EPISODE }
+
+/**
+ * A book or an episode, whatever the player holds. [subtitle] is the author or the podcast's name.
+ * [artwork] is a local file path or an https URL. Speed and effects come from the book, or the episode's podcast.
+ */
+data class PlayableItem(
+    val id: String,
+    val kind: ItemKind,
+    val title: String,
+    val subtitle: String,
+    val artwork: String?,
+    val durationMs: Long,
+    val positionMs: Long,
+    val speed: Float,
+    val skipSilence: Boolean,
+    val voiceBoost: Boolean,
+    val pausedAt: Long?,
+    val finished: Boolean,
+    val podcastId: String? = null,
+    val introSkipSec: Int = 0,
+    val outroSkipSec: Int = 0
+) {
+    val isEpisode: Boolean get() = kind == ItemKind.EPISODE
+}

@@ -1,0 +1,252 @@
+package no.highres.audiobook.podcast
+
+import java.io.ByteArrayInputStream
+import java.io.StringReader
+import java.text.ParsePosition
+import java.text.SimpleDateFormat
+import java.time.OffsetDateTime
+import java.util.Locale
+import java.util.TimeZone
+import javax.xml.parsers.SAXParserFactory
+import org.xml.sax.Attributes
+import org.xml.sax.InputSource
+import org.xml.sax.helpers.DefaultHandler
+
+/** What a podcast RSS feed says about itself. */
+data class Feed(
+    val title: String,
+    val author: String,
+    val description: String,
+    val imageUrl: String?,
+    val items: List<FeedItem>
+)
+
+/** One playable item in a feed. Items without audio are left out. */
+data class FeedItem(
+    val guid: String,
+    val title: String,
+    val publishedAt: Long,
+    val audioUrl: String,
+    val mimeType: String?,
+    val sizeBytes: Long,
+    val durationMs: Long,
+    val imageUrl: String?
+)
+
+/** Reads RSS 2.0 podcast feeds with iTunes tags. Pure (JDK SAX only), so it is unit tested without a phone. */
+object FeedParser {
+    private const val ITUNES = "http://www.itunes.com/dtds/podcast-1.0.dtd"
+    private const val MAX_DESCRIPTION = 600
+
+    /** Null when the text is not an RSS feed with a channel. */
+    fun parse(xml: String): Feed? = parse(xml.toByteArray(Charsets.UTF_8))
+
+    /** Parses raw bytes, so the encoding the feed declares (for example ISO-8859-1) is honoured. */
+    fun parse(bytes: ByteArray): Feed? {
+        val handler = Handler()
+        val ok = runCatching {
+            val factory = SAXParserFactory.newInstance().apply { isNamespaceAware = true }
+            // Never fetch external entities or DTDs named by a feed.
+            listOf(
+                "http://xml.org/sax/features/external-general-entities" to false,
+                "http://xml.org/sax/features/external-parameter-entities" to false,
+                "http://apache.org/xml/features/nonvalidating/load-external-dtd" to false
+            ).forEach { (name, value) -> runCatching { factory.setFeature(name, value) } }
+            val reader = factory.newSAXParser().xmlReader
+            reader.contentHandler = handler
+            reader.errorHandler = handler
+            reader.setEntityResolver { _, _ -> InputSource(StringReader("")) }
+            // Whitespace before <?xml is a fatal error for SAX, and some feeds have it.
+            val start = bytes.indexOfFirst { it.toInt().toChar() !in " \t\r\n" }
+            if (start < 0) error("Empty feed")
+            reader.parse(InputSource(ByteArrayInputStream(bytes, start, bytes.size - start)))
+        }.isSuccess
+        // A feed cut off near the end still has useful items; only a feed without a channel is useless.
+        if (!handler.sawChannel || (!ok && handler.items.isEmpty())) return null
+        return Feed(
+            title = handler.title.ifBlank { "Podcast" },
+            author = handler.author,
+            description = plainText(handler.description).take(MAX_DESCRIPTION),
+            imageUrl = handler.imageUrl,
+            items = handler.items.distinctBy { it.guid }
+        )
+    }
+
+    private class Handler : DefaultHandler() {
+        var sawChannel = false
+        var title = ""
+        var author = ""
+        var description = ""
+        var imageUrl: String? = null
+        val items = mutableListOf<FeedItem>()
+
+        private val text = StringBuilder()
+        private val path = ArrayDeque<String>()
+        private var item: ItemBuilder? = null
+
+        override fun startElement(uri: String?, localName: String?, qName: String?, attrs: Attributes) {
+            val name = name(uri, localName, qName)
+            path.addLast(name)
+            text.setLength(0)
+            when (name) {
+                "channel" -> sawChannel = true
+
+                "item" -> item = ItemBuilder()
+
+                "itunes:image" -> attrs.value("href")?.let { href ->
+                    val i = item
+                    // The channel's iTunes image wins over the plain RSS <image>.
+                    if (i != null) i.image = href else imageUrl = href
+                }
+
+                "enclosure" -> item?.let { i ->
+                    val url = attrs.value("url")
+                    val type = attrs.value("type")
+                    // Prefer an audio enclosure when an item has several.
+                    if (url != null && (i.audioUrl == null || type?.startsWith("audio") == true)) {
+                        i.audioUrl = url
+                        i.mimeType = type
+                        i.size = attrs.value("length")?.trim()?.toLongOrNull() ?: 0
+                    }
+                }
+            }
+        }
+
+        override fun characters(ch: CharArray, start: Int, length: Int) {
+            text.append(ch, start, length)
+        }
+
+        override fun endElement(uri: String?, localName: String?, qName: String?) {
+            val name = name(uri, localName, qName)
+            val value = text.toString().trim()
+            val parent = path.elementAtOrNull(path.size - 2)
+            val i = item
+            when {
+                name == "item" && i != null -> {
+                    i.build()?.let { items += it }
+                    item = null
+                }
+
+                i != null && parent == "item" -> when (name) {
+                    "title" -> if (i.title.isBlank()) i.title = value
+                    "itunes:title" -> if (value.isNotBlank()) i.itunesTitle = value
+                    "guid" -> i.guid = value
+                    "pubDate", "dc:date" -> if (i.published == 0L) i.published = parseDate(value)
+                    "itunes:duration" -> i.duration = parseDuration(value)
+                }
+
+                parent == "channel" -> when (name) {
+                    "title" -> if (title.isBlank()) title = value
+                    "itunes:author" -> author = value
+                    "author", "managingEditor" -> if (author.isBlank()) author = value
+                    "description" -> if (description.isBlank()) description = value
+                    "itunes:summary" -> if (description.isBlank()) description = value
+                }
+
+                name == "url" && parent == "image" && path.elementAtOrNull(path.size - 3) == "channel" ->
+                    if (imageUrl == null && value.isNotBlank()) imageUrl = value
+            }
+            path.removeLastOrNull()
+            text.setLength(0)
+        }
+
+        private fun name(uri: String?, localName: String?, qName: String?): String {
+            val local = localName?.ifEmpty { null } ?: qName?.substringAfter(':').orEmpty()
+            return when (uri) {
+                ITUNES -> "itunes:$local"
+                "http://purl.org/dc/elements/1.1/" -> "dc:$local"
+                null, "" -> qName?.takeIf { it.startsWith("itunes:") || it.startsWith("dc:") } ?: local
+                else -> if (uri.contains("itunes", ignoreCase = true)) "itunes:$local" else "x:$local"
+            }
+        }
+
+        private fun Attributes.value(name: String): String? =
+            (getValue("", name) ?: getValue(name))?.trim()?.ifEmpty { null }
+    }
+
+    private class ItemBuilder {
+        var title = ""
+        var itunesTitle: String? = null
+        var guid = ""
+        var published = 0L
+        var duration = 0L
+        var audioUrl: String? = null
+        var mimeType: String? = null
+        var size = 0L
+        var image: String? = null
+
+        fun build(): FeedItem? {
+            val url = audioUrl ?: return null
+            val shown = title.ifBlank { itunesTitle.orEmpty() }.ifBlank { return null }
+            return FeedItem(
+                guid = guid.ifBlank { url },
+                title = plainText(shown),
+                publishedAt = published,
+                audioUrl = url,
+                mimeType = mimeType,
+                sizeBytes = size,
+                durationMs = duration,
+                imageUrl = image
+            )
+        }
+    }
+
+    /** "1:02:03", "62:03", "3723", "3723.5" → milliseconds. 0 when unknown. */
+    fun parseDuration(text: String): Long {
+        val t = text.trim()
+        if (t.isEmpty()) return 0
+        val parts = t.split(':')
+        if (parts.size > 3) return 0
+        var seconds = 0.0
+        for (p in parts) {
+            val v = p.trim().toDoubleOrNull() ?: return 0
+            if (v < 0) return 0
+            seconds = seconds * 60 + v
+        }
+        return (seconds * 1000).toLong()
+    }
+
+    private val DATE_PATTERNS = listOf(
+        "EEE, d MMM yyyy HH:mm:ss Z",
+        "EEE, d MMM yyyy HH:mm:ss z",
+        "EEE, d MMM yyyy HH:mm Z",
+        "EEE, d MMM yyyy HH:mm z",
+        "d MMM yyyy HH:mm:ss Z",
+        "d MMM yyyy HH:mm:ss z",
+        "EEE, d MMM yyyy",
+        "d MMM yyyy"
+    )
+
+    /** RFC 822 dates as feeds really write them, plus ISO 8601. 0 when unreadable. */
+    fun parseDate(text: String): Long {
+        val t = text.trim().replace(Regex("\\s+"), " ")
+        if (t.isEmpty()) return 0
+        runCatching { return OffsetDateTime.parse(t).toInstant().toEpochMilli() }
+        // Some feeds use full day or month names, or "UT"; normalise what SimpleDateFormat dislikes.
+        val cleaned = t.replace(Regex(" (UT)$"), " GMT")
+        for (pattern in DATE_PATTERNS) {
+            val f = SimpleDateFormat(pattern, Locale.US).apply {
+                isLenient = true
+                timeZone = TimeZone.getTimeZone("GMT")
+            }
+            val pos = ParsePosition(0)
+            val d = f.parse(cleaned, pos)
+            if (d != null && pos.index > 0) return d.time
+        }
+        return 0
+    }
+
+    /** Strips tags and decodes the few entities that survive CDATA in titles and descriptions. */
+    fun plainText(html: String): String = html
+        .replace(Regex("<br\\s*/?>", RegexOption.IGNORE_CASE), " ")
+        .replace(Regex("<[^>]+>"), "")
+        .replace("&nbsp;", " ")
+        .replace("&amp;", "&")
+        .replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&quot;", "\"")
+        .replace("&#39;", "'")
+        .replace("&apos;", "'")
+        .replace(Regex("\\s+"), " ")
+        .trim()
+}

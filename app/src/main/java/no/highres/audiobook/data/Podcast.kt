@@ -1,0 +1,51 @@
+package no.highres.audiobook.data
+
+import androidx.room.Embedded
+import androidx.room.Entity
+import androidx.room.PrimaryKey
+
+/** A followed RSS feed. Custom name and image win over the feed's. Speed and effects are per podcast. */
+@Entity(tableName = "podcasts")
+data class Podcast(
+    @PrimaryKey val id: String,
+    val feedUrl: String,
+    val title: String,
+    val author: String = "",
+    val description: String = "",
+    val imageUrl: String? = null,
+    val customTitle: String? = null,
+    val customImagePath: String? = null,
+    val customImageDriveId: String? = null,
+    val customImageDrivePath: String? = null,
+    val speed: Float = 1f,
+    val skipSilence: Boolean = false,
+    val voiceBoost: Boolean = false,
+    val introSkipSec: Int = 0,
+    val outroSkipSec: Int = 0,
+    val addedAt: Long = System.currentTimeMillis(),
+    val lastRefreshedAt: Long? = null
+) {
+    val shownTitle: String get() = customTitle?.takeIf { it.isNotBlank() } ?: title
+
+    /** A local file path or an https URL, for [no.highres.audiobook.ui.components.CoverImage]. */
+    val artwork: String? get() = customImagePath ?: imageUrl
+}
+
+/** A podcast with how many of its episodes arrived since the listener last looked. */
+data class PodcastWithNew(
+    @Embedded val podcast: Podcast,
+    val newCount: Int
+)
+
+/** The parts of a podcast that library.json keeps. */
+data class PodcastBackupKey(
+    val id: String,
+    val feedUrl: String,
+    val customTitle: String?,
+    val customImagePath: String?,
+    val speed: Float,
+    val skipSilence: Boolean,
+    val voiceBoost: Boolean,
+    val introSkipSec: Int,
+    val outroSkipSec: Int
+)

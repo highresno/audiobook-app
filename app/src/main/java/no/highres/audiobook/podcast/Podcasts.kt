@@ -1,0 +1,250 @@
+package no.highres.audiobook.podcast
+
+import android.content.Context
+import android.net.Uri
+import android.util.Log
+import androidx.work.BackoffPolicy
+import androidx.work.Constraints
+import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.ExistingWorkPolicy
+import androidx.work.NetworkType
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.WorkInfo
+import androidx.work.WorkManager
+import androidx.work.workDataOf
+import java.io.File
+import java.io.IOException
+import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import no.highres.audiobook.data.DownloadState
+import no.highres.audiobook.data.Episode
+import no.highres.audiobook.data.Podcast
+import no.highres.audiobook.data.PodcastDao
+import okhttp3.OkHttpClient
+import okhttp3.Request
+
+/** Why adding a feed failed, so the message can say what to do. */
+enum class FeedProblem { NOT_A_FEED, NETWORK }
+
+class FeedException(val problem: FeedProblem, cause: Throwable? = null) : IOException(problem.name, cause)
+
+/** A fetched feed that is not followed yet, shown before Follow. */
+data class FeedPreview(val feedUrl: String, val feed: Feed)
+
+/**
+ * Following podcasts: search, fetch and refresh feeds, follow and unsubscribe, names and images, and manual
+ * episode downloads. Episodes stream unless downloaded, and never go to Drive.
+ */
+class Podcasts(private val context: Context, private val dao: PodcastDao, private val scope: CoroutineScope) {
+    val http: OkHttpClient = OkHttpClient.Builder()
+        .connectTimeout(15, TimeUnit.SECONDS)
+        .readTimeout(30, TimeUnit.SECONDS)
+        .build()
+    val search = PodcastSearch(http)
+    private val refreshLock = Mutex()
+    private var lastRefreshAllAt = 0L
+
+    /** Fetches and reads a feed. Throws [FeedException]. */
+    suspend fun fetch(link: String): FeedPreview = withContext(Dispatchers.IO) {
+        val url = PodcastIds.normaliseUrl(link) ?: throw FeedException(FeedProblem.NOT_A_FEED)
+        val request = runCatching { Request.Builder().url(url).header("User-Agent", USER_AGENT).build() }
+            .getOrElse { throw FeedException(FeedProblem.NOT_A_FEED, it) }
+        val bytes = try {
+            http.newCall(request).execute().use { r ->
+                if (r.code == 404 || r.code == 410) throw FeedException(FeedProblem.NOT_A_FEED)
+                if (!r.isSuccessful) throw FeedException(FeedProblem.NETWORK)
+                r.body.bytes()
+            }
+        } catch (e: FeedException) {
+            throw e
+        } catch (e: IOException) {
+            throw FeedException(FeedProblem.NETWORK, e)
+        }
+        val feed = FeedParser.parse(bytes) ?: throw FeedException(FeedProblem.NOT_A_FEED)
+        FeedPreview(url, feed)
+    }
+
+    /** Follows a feed (or returns the one already followed). Existing episodes don't count as new. */
+    suspend fun follow(preview: FeedPreview, fallbackImage: String? = null): String {
+        val id = PodcastIds.podcastId(preview.feedUrl)
+        if (dao.get(id) != null) return id
+        val f = preview.feed
+        dao.insert(
+            Podcast(
+                id = id,
+                feedUrl = preview.feedUrl,
+                title = f.title,
+                author = f.author,
+                description = f.description,
+                imageUrl = f.imageUrl ?: fallbackImage,
+                lastRefreshedAt = System.currentTimeMillis()
+            )
+        )
+        dao.insertEpisodes(f.items.map { it.toEpisode(id, isNew = false) })
+        schedulePeriodicRefresh()
+        return id
+    }
+
+    suspend fun followUrl(link: String, fallbackImage: String? = null): String = follow(fetch(link), fallbackImage)
+
+    /** Brings a podcast's episode list up to date. New episodes are marked new. Fails quietly when offline. */
+    suspend fun refresh(id: String): Boolean {
+        val p = dao.get(id) ?: return false
+        val preview = runCatching { fetch(p.feedUrl) }.getOrElse {
+            Log.i(TAG, "Refresh of ${p.feedUrl} failed: ${it.message}")
+            return false
+        }
+        val f = preview.feed
+        dao.updateFromFeed(id, f.title, f.author, f.description, f.imageUrl ?: p.imageUrl, System.currentTimeMillis())
+        val known = dao.episodeIds(id).toSet()
+        val (old, fresh) = f.items.partition { PodcastIds.episodeId(id, it.guid) in known }
+        old.forEach {
+            dao.updateEpisodeFromFeed(
+                PodcastIds.episodeId(id, it.guid),
+                it.title,
+                it.audioUrl,
+                it.mimeType,
+                it.publishedAt,
+                it.imageUrl,
+                it.durationMs
+            )
+        }
+        // A podcast followed with an empty feed should not light up its whole back catalogue later.
+        dao.insertEpisodes(fresh.map { it.toEpisode(id, isNew = known.isNotEmpty()) })
+        return true
+    }
+
+    /** Refreshes every podcast, at most once per [minIntervalMs]. */
+    suspend fun refreshAll(minIntervalMs: Long = 0) = refreshLock.withLock {
+        val now = System.currentTimeMillis()
+        if (now - lastRefreshAllAt < minIntervalMs) return@withLock
+        lastRefreshAllAt = now
+        dao.all().forEach { refresh(it.id) }
+    }
+
+    /** The listener has seen the episode list, so nothing there is new any more. */
+    fun markSeen(id: String) {
+        scope.launch { dao.clearNew(id) }
+    }
+
+    suspend fun setSkips(id: String, introSec: Int, outroSec: Int) = dao.setSkips(id, introSec, outroSec)
+
+    suspend fun rename(id: String, title: String) {
+        val p = dao.get(id) ?: return
+        val t = title.trim()
+        dao.setCustomTitle(id, t.takeIf { it.isNotEmpty() && it != p.title })
+    }
+
+    /** Copies a picked image into the app and uses it instead of the feed's. */
+    suspend fun setImage(id: String, uri: Uri) = withContext(Dispatchers.IO) {
+        val p = dao.get(id) ?: return@withContext
+        val dir = podcastDir(context, id).apply { mkdirs() }
+        val target = File(dir, "image-${System.currentTimeMillis()}.jpg")
+        context.contentResolver.openInputStream(uri)?.use { input -> target.outputStream().use { input.copyTo(it) } }
+            ?: return@withContext
+        p.customImagePath?.let { File(it).delete() }
+        dao.setCustomImage(id, target.absolutePath)
+    }
+
+    /** Goes back to the feed's own image. */
+    suspend fun resetImage(id: String) = withContext(Dispatchers.IO) {
+        val p = dao.get(id) ?: return@withContext
+        p.customImagePath?.let { File(it).delete() }
+        dao.setCustomImage(id, null)
+        dao.setCustomImageDrive(id, null, null)
+    }
+
+    suspend fun setPlayed(episodeId: String, played: Boolean) {
+        dao.setPlayed(episodeId, played)
+        if (!played) dao.setPosition(episodeId, 0)
+    }
+
+    /** Stops following and deletes downloaded episodes from the phone. Call [beforeDelete] to unload the player. */
+    suspend fun unsubscribe(id: String, beforeDelete: suspend () -> Unit) = withContext(Dispatchers.IO) {
+        dao.withLocalFiles(id).forEach { WorkManager.getInstance(context).cancelUniqueWork(downloadName(it.id)) }
+        beforeDelete()
+        dao.delete(id)
+        podcastDir(context, id).deleteRecursively()
+    }
+
+    fun download(episodeId: String) {
+        scope.launch {
+            dao.setDownload(episodeId, DownloadState.QUEUED, null)
+            val request = OneTimeWorkRequestBuilder<EpisodeDownloadWorker>()
+                .setInputData(workDataOf(KEY_EPISODE_ID to episodeId))
+                .setConstraints(
+                    Constraints.Builder()
+                        .setRequiredNetworkType(NetworkType.CONNECTED)
+                        .setRequiresStorageNotLow(true)
+                        .build()
+                )
+                .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
+                .build()
+            WorkManager.getInstance(
+                context
+            ).enqueueUniqueWork(downloadName(episodeId), ExistingWorkPolicy.KEEP, request)
+        }
+    }
+
+    /** Cancels a download, or deletes a downloaded episode from the phone (it streams again). */
+    suspend fun removeDownload(episodeId: String) = withContext(Dispatchers.IO) {
+        WorkManager.getInstance(context).cancelUniqueWork(downloadName(episodeId))
+        val e = dao.episode(episodeId) ?: return@withContext
+        // The finished file and any partial one are both named after the episode.
+        podcastDir(context, e.podcastId).listFiles()?.filter { it.name.startsWith(e.id + ".") }?.forEach { it.delete() }
+        dao.setDownload(episodeId, DownloadState.NONE, null)
+    }
+
+    /** Download progress 0..1 while running, else null. */
+    fun downloadProgress(episodeId: String): Flow<Float?> =
+        WorkManager.getInstance(context).getWorkInfosForUniqueWorkFlow(downloadName(episodeId)).map { infos ->
+            infos.firstOrNull { it.state == WorkInfo.State.RUNNING }?.progress?.getFloat(KEY_PROGRESS, 0f)
+        }
+
+    /** Downloads that were interrupted (for example by a crash) and lost their work are queued again. */
+    suspend fun requeueDownloads() {
+        dao.pendingDownloads().forEach { download(it.id) }
+    }
+
+    fun schedulePeriodicRefresh() {
+        val request = PeriodicWorkRequestBuilder<FeedRefreshWorker>(6, TimeUnit.HOURS)
+            .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+            .build()
+        WorkManager.getInstance(context)
+            .enqueueUniquePeriodicWork(REFRESH_WORK, ExistingPeriodicWorkPolicy.KEEP, request)
+    }
+
+    private fun FeedItem.toEpisode(podcastId: String, isNew: Boolean) = Episode(
+        id = PodcastIds.episodeId(podcastId, guid),
+        podcastId = podcastId,
+        guid = guid,
+        title = title,
+        publishedAt = publishedAt,
+        audioUrl = audioUrl,
+        mimeType = mimeType,
+        sizeBytes = sizeBytes,
+        durationMs = durationMs,
+        imageUrl = imageUrl,
+        isNew = isNew
+    )
+
+    companion object {
+        private const val TAG = "Podcasts"
+        const val USER_AGENT = "Audiobook/1.0 (Android; podcast player)"
+        const val KEY_EPISODE_ID = "episodeId"
+        const val KEY_PROGRESS = "progress"
+        private const val REFRESH_WORK = "podcast-refresh"
+
+        fun downloadName(episodeId: String) = "episode-$episodeId"
+
+        fun podcastDir(context: Context, podcastId: String) = File(File(context.filesDir, "podcasts"), podcastId)
+    }
+}

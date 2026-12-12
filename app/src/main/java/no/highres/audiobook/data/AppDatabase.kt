@@ -8,8 +8,8 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
-    entities = [Book::class, BookFile::class, Chapter::class, Bookmark::class],
-    version = 2,
+    entities = [Book::class, BookFile::class, Chapter::class, Bookmark::class, Podcast::class, Episode::class],
+    version = 3,
     exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -17,17 +17,45 @@ abstract class AppDatabase : RoomDatabase() {
 
     abstract fun bookmarks(): BookmarkDao
 
+    abstract fun podcasts(): PodcastDao
+
     companion object {
         fun create(context: Context): AppDatabase =
             Room.databaseBuilder(context, AppDatabase::class.java, "audiobook.db")
-                .addMigrations(MIGRATION_1_2)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                 .build()
 
-        private val MIGRATION_1_2 = object : Migration(1, 2) {
+        internal val MIGRATION_1_2 = object : Migration(1, 2) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE books ADD COLUMN coverDriveId TEXT")
                 db.execSQL("ALTER TABLE books ADD COLUMN coverDrivePath TEXT")
                 db.execSQL("ALTER TABLE book_files ADD COLUMN uploadSessionUri TEXT")
+            }
+        }
+
+        /** Step 3: podcasts and their episodes. Must match the entities exactly, or Room refuses to open. */
+        internal val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `podcasts` (`id` TEXT NOT NULL, `feedUrl` TEXT NOT NULL, " +
+                        "`title` TEXT NOT NULL, `author` TEXT NOT NULL, `description` TEXT NOT NULL, " +
+                        "`imageUrl` TEXT, " +
+                        "`customTitle` TEXT, `customImagePath` TEXT, `customImageDriveId` TEXT, " +
+                        "`customImageDrivePath` TEXT, `speed` REAL NOT NULL, `skipSilence` INTEGER NOT NULL, " +
+                        "`voiceBoost` INTEGER NOT NULL, `introSkipSec` INTEGER NOT NULL, " +
+                        "`outroSkipSec` INTEGER NOT NULL, `addedAt` INTEGER NOT NULL, `lastRefreshedAt` INTEGER, " +
+                        "PRIMARY KEY(`id`))"
+                )
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `episodes` (`id` TEXT NOT NULL, `podcastId` TEXT NOT NULL, " +
+                        "`guid` TEXT NOT NULL, `title` TEXT NOT NULL, `publishedAt` INTEGER NOT NULL, " +
+                        "`audioUrl` TEXT NOT NULL, `mimeType` TEXT, `sizeBytes` INTEGER NOT NULL, " +
+                        "`durationMs` INTEGER NOT NULL, `imageUrl` TEXT, `positionMs` INTEGER NOT NULL, " +
+                        "`played` INTEGER NOT NULL, `isNew` INTEGER NOT NULL, `lastPlayedAt` INTEGER, " +
+                        "`pausedAt` INTEGER, `download` TEXT NOT NULL, `localPath` TEXT, PRIMARY KEY(`id`), " +
+                        "FOREIGN KEY(`podcastId`) REFERENCES `podcasts`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )"
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_episodes_podcastId` ON `episodes` (`podcastId`)")
             }
         }
     }

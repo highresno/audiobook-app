@@ -1,0 +1,35 @@
+package no.highres.audiobook.data
+
+import androidx.room.Entity
+import androidx.room.ForeignKey
+import androidx.room.Index
+import androidx.room.PrimaryKey
+
+/** NONE: streamed. QUEUED/DOWNLOADING: on its way to the phone. DONE: plays from [Episode.localPath]. */
+enum class DownloadState { NONE, QUEUED, DOWNLOADING, DONE }
+
+/** One item of a podcast feed. Streamed unless downloaded. Never stored in Drive. */
+@Entity(
+    tableName = "episodes",
+    foreignKeys = [ForeignKey(Podcast::class, ["id"], ["podcastId"], onDelete = ForeignKey.CASCADE)],
+    indices = [Index("podcastId")]
+)
+data class Episode(
+    @PrimaryKey val id: String,
+    val podcastId: String,
+    val guid: String,
+    val title: String,
+    val publishedAt: Long,
+    val audioUrl: String,
+    val mimeType: String? = null,
+    val sizeBytes: Long = 0,
+    val durationMs: Long = 0,
+    val imageUrl: String? = null,
+    val positionMs: Long = 0,
+    val played: Boolean = false,
+    val isNew: Boolean = false,
+    val lastPlayedAt: Long? = null,
+    val pausedAt: Long? = null,
+    val download: DownloadState = DownloadState.NONE,
+    val localPath: String? = null
+)

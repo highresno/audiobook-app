@@ -33,8 +33,10 @@ import no.highres.audiobook.data.BookFile
 import no.highres.audiobook.data.BookStatus
 import no.highres.audiobook.data.Bookmark
 import no.highres.audiobook.data.Chapter
+import no.highres.audiobook.data.Podcast
 import no.highres.audiobook.data.StorageState
 import no.highres.audiobook.importer.BookImporter
+import no.highres.audiobook.podcast.Podcasts
 import no.highres.audiobook.settings.AppSettings
 
 /** Progress of a book's upload or download, for tiles and the book page. */
@@ -300,6 +302,23 @@ class DriveSync(
                         SnapshotBookmark(it.positionMs, it.note, it.createdAt)
                     }
                 )
+            },
+            podcasts = db.podcasts().all().map { p ->
+                SnapshotPodcast(
+                    id = p.id,
+                    feedUrl = p.feedUrl,
+                    title = p.title,
+                    author = p.author,
+                    imageUrl = p.imageUrl,
+                    customTitle = p.customTitle,
+                    customImageDriveId = p.customImageDriveId,
+                    speed = p.speed,
+                    skipSilence = p.skipSilence,
+                    voiceBoost = p.voiceBoost,
+                    introSkipSec = p.introSkipSec,
+                    outroSkipSec = p.outroSkipSec,
+                    addedAt = p.addedAt
+                )
             }
         )
     }
@@ -365,7 +384,41 @@ class DriveSync(
             }
             count++
         }
+        restoreMissingPodcasts(snapshot)
         return count
+    }
+
+    /** Follows again every podcast in library.json this phone lacks. Episodes come from the feed on next refresh. */
+    private suspend fun restoreMissingPodcasts(snapshot: LibrarySnapshot) {
+        val dao = db.podcasts()
+        val known = dao.all().map { it.id }.toSet()
+        for (s in snapshot.podcasts.filter { it.id !in known }) {
+            dao.insert(
+                Podcast(
+                    id = s.id,
+                    feedUrl = s.feedUrl,
+                    title = s.title,
+                    author = s.author,
+                    imageUrl = s.imageUrl,
+                    customTitle = s.customTitle,
+                    speed = s.speed,
+                    skipSilence = s.skipSilence,
+                    voiceBoost = s.voiceBoost,
+                    introSkipSec = s.introSkipSec,
+                    outroSkipSec = s.outroSkipSec,
+                    addedAt = s.addedAt.takeIf { it > 0 } ?: System.currentTimeMillis()
+                )
+            )
+            s.customImageDriveId?.let { driveId ->
+                runCatching {
+                    val dir = Podcasts.podcastDir(context, s.id).apply { mkdirs() }
+                    File(dir, "image-restored.jpg").apply { writeBytes(api.downloadBytes(driveId)) }.absolutePath
+                }.getOrNull()?.let { path ->
+                    dao.setCustomImage(s.id, path)
+                    dao.setCustomImageDrive(s.id, driveId, path)
+                }
+            }
+        }
     }
 
     /**

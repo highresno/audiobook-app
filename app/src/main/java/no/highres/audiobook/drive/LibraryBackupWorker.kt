@@ -35,11 +35,25 @@ class LibraryBackupWorker(context: Context, params: WorkerParameters) : Coroutin
                 )
                 books.setCoverDrive(b.id, uploaded.id, cover)
             }
-            val text = LibrarySnapshotJson.encode(container.drive.snapshot())
             // If the Lydbøker folder was deleted or trashed, make it again instead of silently skipping the backup.
             val rootId = api.getFile(root)?.id
                 ?: api.findOrCreateFolder(DriveSync.ROOT_FOLDER, null).id.also { container.settings.setConnected(it) }
+            // Custom podcast images live next to library.json; episodes never go to Drive.
+            val podcasts = container.db.podcasts()
+            for (p in podcasts.all()) {
+                val image = p.customImagePath ?: continue
+                if (image == p.customImageDrivePath || !File(image).exists()) continue
+                val uploaded = api.putSmallFile(
+                    p.customImageDriveId,
+                    "podcast-${p.id}.jpg",
+                    rootId,
+                    "image/jpeg",
+                    File(image).readBytes()
+                )
+                podcasts.setCustomImageDrive(p.id, uploaded.id, image)
+            }
             val existing = api.findFile(DriveSync.LIBRARY_FILE, rootId)
+            val text = LibrarySnapshotJson.encode(container.drive.snapshot())
             api.putSmallFile(existing?.id, DriveSync.LIBRARY_FILE, rootId, "application/json", text.toByteArray())
             container.settings.setLastBackupAt(System.currentTimeMillis())
             Result.success()

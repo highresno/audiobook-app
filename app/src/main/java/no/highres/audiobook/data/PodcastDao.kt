@@ -1,0 +1,135 @@
+package no.highres.audiobook.data
+
+import androidx.room.Dao
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.Query
+import kotlinx.coroutines.flow.Flow
+
+@Dao
+interface PodcastDao {
+    @Query(
+        "SELECT p.*, (SELECT COUNT(*) FROM episodes e WHERE e.podcastId = p.id AND e.isNew = 1) AS newCount " +
+            "FROM podcasts p ORDER BY COALESCE(p.customTitle, p.title) COLLATE NOCASE"
+    )
+    fun observeAll(): Flow<List<PodcastWithNew>>
+
+    @Query("SELECT * FROM podcasts WHERE id = :id")
+    fun observe(id: String): Flow<Podcast?>
+
+    @Query("SELECT * FROM podcasts WHERE id = :id")
+    suspend fun get(id: String): Podcast?
+
+    @Query("SELECT * FROM podcasts ORDER BY addedAt")
+    suspend fun all(): List<Podcast>
+
+    /** Emits when anything that goes into library.json changes, but not on every feed refresh. */
+    @Query(
+        "SELECT id, feedUrl, customTitle, customImagePath, speed, skipSilence, voiceBoost, introSkipSec, " +
+            "outroSkipSec FROM podcasts ORDER BY id"
+    )
+    fun observeBackupKey(): Flow<List<PodcastBackupKey>>
+
+    // ABORT, not REPLACE: replacing deletes the row first, and the cascade would wipe its episodes.
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insert(podcast: Podcast)
+
+    @Query(
+        "UPDATE podcasts SET title = :title, author = :author, description = :description, imageUrl = :imageUrl, " +
+            "lastRefreshedAt = :now WHERE id = :id"
+    )
+    suspend fun updateFromFeed(
+        id: String,
+        title: String,
+        author: String,
+        description: String,
+        imageUrl: String?,
+        now: Long
+    )
+
+    @Query("UPDATE podcasts SET speed = :speed, skipSilence = :skipSilence, voiceBoost = :voiceBoost WHERE id = :id")
+    suspend fun saveAudio(id: String, speed: Float, skipSilence: Boolean, voiceBoost: Boolean)
+
+    @Query("UPDATE podcasts SET introSkipSec = :introSec, outroSkipSec = :outroSec WHERE id = :id")
+    suspend fun setSkips(id: String, introSec: Int, outroSec: Int)
+
+    @Query("UPDATE podcasts SET customTitle = :title WHERE id = :id")
+    suspend fun setCustomTitle(id: String, title: String?)
+
+    @Query("UPDATE podcasts SET customImagePath = :path WHERE id = :id")
+    suspend fun setCustomImage(id: String, path: String?)
+
+    @Query("UPDATE podcasts SET customImageDriveId = :driveId, customImageDrivePath = :path WHERE id = :id")
+    suspend fun setCustomImageDrive(id: String, driveId: String?, path: String?)
+
+    @Query("DELETE FROM podcasts WHERE id = :id")
+    suspend fun delete(id: String)
+
+    @Query("SELECT * FROM episodes WHERE podcastId = :podcastId ORDER BY publishedAt DESC")
+    fun observeEpisodes(podcastId: String): Flow<List<Episode>>
+
+    @Query("SELECT * FROM episodes WHERE id = :id")
+    fun observeEpisode(id: String): Flow<Episode?>
+
+    @Query("SELECT * FROM episodes WHERE id = :id")
+    suspend fun episode(id: String): Episode?
+
+    @Query("SELECT id FROM episodes WHERE podcastId = :podcastId")
+    suspend fun episodeIds(podcastId: String): List<String>
+
+    @Query("SELECT COUNT(*) FROM episodes WHERE podcastId = :podcastId")
+    suspend fun episodeCount(podcastId: String): Int
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertEpisodes(episodes: List<Episode>)
+
+    /** Keeps feed details fresh for episodes the phone already knows, without touching listening state. */
+    @Query(
+        "UPDATE episodes SET title = :title, audioUrl = :audioUrl, mimeType = :mimeType, publishedAt = :publishedAt, " +
+            "imageUrl = :imageUrl, durationMs = CASE WHEN :durationMs > 0 THEN :durationMs ELSE durationMs END " +
+            "WHERE id = :id"
+    )
+    suspend fun updateEpisodeFromFeed(
+        id: String,
+        title: String,
+        audioUrl: String,
+        mimeType: String?,
+        publishedAt: Long,
+        imageUrl: String?,
+        durationMs: Long
+    )
+
+    @Query("SELECT * FROM episodes WHERE lastPlayedAt IS NOT NULL ORDER BY lastPlayedAt DESC LIMIT 1")
+    suspend fun lastPlayed(): Episode?
+
+    @Query(
+        "UPDATE episodes SET positionMs = :positionMs, lastPlayedAt = :now, isNew = 0, " +
+            "played = CASE WHEN played = 1 AND durationMs > 0 AND :positionMs < durationMs - 60000 THEN 0 " +
+            "ELSE played END WHERE id = :id"
+    )
+    suspend fun savePosition(id: String, positionMs: Long, now: Long)
+
+    @Query("UPDATE episodes SET pausedAt = :at WHERE id = :id")
+    suspend fun setPausedAt(id: String, at: Long?)
+
+    @Query("UPDATE episodes SET played = :played, isNew = 0 WHERE id = :id")
+    suspend fun setPlayed(id: String, played: Boolean)
+
+    @Query("UPDATE episodes SET positionMs = :positionMs WHERE id = :id")
+    suspend fun setPosition(id: String, positionMs: Long)
+
+    @Query("UPDATE episodes SET durationMs = :durationMs WHERE id = :id")
+    suspend fun setDuration(id: String, durationMs: Long)
+
+    @Query("UPDATE episodes SET isNew = 0 WHERE podcastId = :podcastId AND isNew = 1")
+    suspend fun clearNew(podcastId: String)
+
+    @Query("UPDATE episodes SET download = :state, localPath = :localPath WHERE id = :id")
+    suspend fun setDownload(id: String, state: DownloadState, localPath: String?)
+
+    @Query("SELECT * FROM episodes WHERE podcastId = :podcastId AND localPath IS NOT NULL")
+    suspend fun withLocalFiles(podcastId: String): List<Episode>
+
+    @Query("SELECT * FROM episodes WHERE download = 'QUEUED' OR download = 'DOWNLOADING'")
+    suspend fun pendingDownloads(): List<Episode>
+}
