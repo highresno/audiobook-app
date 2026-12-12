@@ -186,11 +186,15 @@ class PlaybackEngine(
         }
     }
 
-    /** True when [items] are the files of the item loaded now (their ids are "<item id>/<file index>"). */
-    private fun isLoaded(items: List<MediaItem>): Boolean {
-        val id = item?.id ?: return false
-        return items.isNotEmpty() && items.all { it.mediaId.startsWith("$id/") }
-    }
+    /**
+     * True when [items] are exactly the files the player holds now for the loaded item. Checks the player itself,
+     * not just the engine's note of what is loaded, so a resume from a headset is never skipped into an empty player.
+     */
+    private fun isLoaded(items: List<MediaItem>): Boolean = PlayerItems.alreadyLoaded(
+        loadedItemId = item?.id,
+        requestedIds = items.map { it.mediaId },
+        playerIds = (0 until player.mediaItemCount).map { player.getMediaItemAt(it).mediaId }
+    )
 
     /** What Android Auto is told plays now, right after [load]: the loaded files and where in them. */
     fun sessionItemsNow(): MediaSession.MediaItemsWithStartPosition? {
@@ -231,6 +235,9 @@ class PlaybackEngine(
     private var playbackError = false
     private var playbackOffline = false
     private var sleepAtEndWhenKnown = false
+
+    /** The player has been ready since the item was loaded: only then can an "ended" mean the real end. */
+    private var readySinceLoad = false
 
     /** True from Play until a real stop; a seek's buffering while playing is not a stop. */
     private var listening = false
@@ -283,10 +290,14 @@ class PlaybackEngine(
 
                 override fun onPlaybackStateChanged(playbackState: Int) {
                     if (playbackState == Player.STATE_ENDED) {
-                        markFinished()
-                        endOfItem(stoppedBySleep = false)
+                        // An empty player, or one that never got ready, has not played anything to the end.
+                        if (EndOfItem.reachedRealEnd(player.mediaItemCount, readySinceLoad)) {
+                            markFinished()
+                            endOfItem(stoppedBySleep = false)
+                        }
                     }
                     if (playbackState == Player.STATE_READY) {
+                        readySinceLoad = true
                         playbackError = false
                         learnStreamDuration()
                     }
@@ -362,9 +373,18 @@ class PlaybackEngine(
 
     /** For a headset or car asking to resume after the app was closed: loads the last item without playing. */
     suspend fun prepareForResumption(): MediaSession.MediaItemsWithStartPosition? = loadLock.withLock {
+        sessionItemsNow()?.let { return@withLock it }
         val id = item?.id ?: store.lastPlayedId() ?: return@withLock null
         val prepared = prepare(id) ?: return@withLock null
         apply(prepared)
+        // Give the player the files now, with the right source for each, so the session's own set of the same
+        // items is skipped and its Play starts this item at its saved place.
+        val factory = if (prepared.streams) streamSources else fileSources
+        player.setMediaSources(
+            prepared.items.map(factory::createMediaSource),
+            prepared.startIndex,
+            prepared.startPositionMs
+        )
         publish()
         MediaSession.MediaItemsWithStartPosition(prepared.items, prepared.startIndex, prepared.startPositionMs)
     }
@@ -554,6 +574,7 @@ class PlaybackEngine(
         pausedAtWallMs = p.item.pausedAt
         pendingStartMs = p.pendingStartMs
         playbackError = false
+        readySinceLoad = false
         setSleep(SleepTimerMode.Off)
         player.playbackParameters = PlaybackParameters(p.item.speed)
         player.skipSilenceEnabled = p.item.skipSilence

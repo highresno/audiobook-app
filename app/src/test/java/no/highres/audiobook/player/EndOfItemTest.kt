@@ -30,4 +30,20 @@ class EndOfItemTest {
         // An outro longer than half the episode is ignored, as the outro skip itself does.
         assertEquals(90_000L, EndOfItem.episodeEndMs(90_000, 60))
     }
+
+    @Test
+    fun anEmptyPlayerThatEndsAtOnceHasNotReachedTheEnd() {
+        assertFalse(EndOfItem.reachedRealEnd(mediaItemCount = 0, readySinceLoad = false))
+        assertFalse(EndOfItem.reachedRealEnd(mediaItemCount = 0, readySinceLoad = true))
+    }
+
+    @Test
+    fun aPlayerThatNeverGotReadyHasNotReachedTheEnd() {
+        assertFalse(EndOfItem.reachedRealEnd(mediaItemCount = 3, readySinceLoad = false))
+    }
+
+    @Test
+    fun aPlayerThatPlayedToTheEndHasReachedIt() {
+        assertTrue(EndOfItem.reachedRealEnd(mediaItemCount = 3, readySinceLoad = true))
+    }
 }

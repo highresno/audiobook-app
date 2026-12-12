@@ -2,6 +2,13 @@
 
 Every change to the app, newest first. Each improvement round links its full audit report in `docs/audits/`.
 
+## Round 7 — 2026-12-12
+
+Audit: [docs/audits/round-07-2026-12-12.md](docs/audits/round-07-2026-12-12.md)
+
+### Fixed
+- Play from earbuds, the widget, the lock screen or the car after the app was closed resumes your book again (audit C1, critical). Since round 6 it started an empty player, marked the book or episode as finished and jumped to Up next. The engine now gives the player the files itself, only skips loading when the player really holds them, and never marks an item finished or starts Up next when nothing actually played to the end. Tests cover both rules.
+
 ## Round 6 — 2026-12-12
 
 Audit: [docs/audits/round-06-2026-12-12.md](docs/audits/round-06-2026-12-12.md)

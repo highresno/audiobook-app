@@ -20,4 +20,10 @@ object EndOfItem {
         val outro = outroSec * 1000L
         return if (outro > 0 && outro < durationMs / 2) durationMs - outro else durationMs
     }
+
+    /**
+     * Whether the player's "ended" means the item really played to its end. An empty player ends at once, and so
+     * can one that never got ready; neither may mark the item finished or start Up next.
+     */
+    fun reachedRealEnd(mediaItemCount: Int, readySinceLoad: Boolean): Boolean = mediaItemCount > 0 && readySinceLoad
 }
