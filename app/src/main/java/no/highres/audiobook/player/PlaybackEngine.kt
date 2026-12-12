@@ -75,7 +75,9 @@ class PlaybackEngine(
     private val upNext: UpNext,
     private val sessions: SessionRecorder,
     /** Called when the listener pauses, so the place they stopped reaches the Drive backup soon. */
-    private val onPaused: () -> Unit = {}
+    private val onPaused: () -> Unit = {},
+    /** Where the player is built from. Tests hand in one with a fake clock and fake renderers. */
+    playerBuilder: (Context) -> ExoPlayer.Builder = { ExoPlayer.Builder(it) }
 ) {
     // Podcast hosts often redirect from http to https through trackers; Media3 refuses that unless allowed.
     private val dataSources = DefaultDataSource.Factory(
@@ -107,7 +109,7 @@ class PlaybackEngine(
         }
     }
 
-    val player: ExoPlayer = ExoPlayer.Builder(context)
+    val player: ExoPlayer = playerBuilder(context)
         .setMediaSourceFactory(sourcesByAddress)
         .setAudioAttributes(
             AudioAttributes.Builder()

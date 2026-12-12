@@ -6,6 +6,10 @@ Every change to the app, newest first. Each improvement round links its full aud
 
 Audit: [docs/audits/round-10-2026-12-12.md](docs/audits/round-10-2026-12-12.md)
 
+### Added
+- Tests that play real audio through the real player engine (`PlaybackEngineTest`): a book loads at its saved place, resuming with the app closed loads the files at the saved place, a book is marked finished only when it plays to its end, Up next starts when a book ends, "End of chapter" stops and never starts Up next, and a book made of several files maps positions across them. Only the clock and the sound output are fake, so they run in moments on every build.
+- The database's schema (version 6) is now kept in the repository (`app/schemas/`), and the build prints any new or changed schema, so it can be added next to the change that made it.
+
 ### Changed
 - The player has the prototype's soft glow of the cover behind it (Android 12 and later; older phones keep the plain background).
 - An episode in the player shows the day it came out under its title, as in the prototype.
