@@ -2,6 +2,7 @@ package no.highres.audiobook
 
 import android.app.Application
 import kotlinx.coroutines.launch
+import no.highres.audiobook.update.UpdateWorker
 
 class AudiobookApp : Application() {
     lateinit var container: AppContainer
@@ -12,5 +13,9 @@ class AudiobookApp : Application() {
         container = AppContainer(this)
         container.startLibraryBackupWatcher()
         container.appScope.launch { container.drive.requeuePending() }
+        if (container.updater.enabled) {
+            UpdateWorker.schedule(this)
+            container.appScope.launch { container.updater.check(userAsked = false) }
+        }
     }
 }

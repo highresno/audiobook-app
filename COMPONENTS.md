@@ -5,3 +5,4 @@ Reusable Compose building blocks. Check here before creating a new one. Add a ro
 | Component | File | Use for |
 | --- | --- | --- |
 | (none yet) | | Planned: CoverImage, GhostTile, RoundIconButton, ProgressBar, BottomSheet, ListRow, MiniPlayer |
+| ToggleRow | ui/components/ToggleRow.kt | A ListRow with a switch; the whole row toggles. |

@@ -6,8 +6,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -21,6 +19,7 @@ import no.highres.audiobook.drive.ConnectState
 import no.highres.audiobook.settings.DriveSettings
 import no.highres.audiobook.ui.LocalContainer
 import no.highres.audiobook.ui.components.ListRow
+import no.highres.audiobook.ui.components.ToggleRow
 import no.highres.audiobook.ui.drive.rememberDriveConnector
 import no.highres.audiobook.ui.theme.Space
 import no.highres.audiobook.ui.theme.Theme
@@ -96,29 +95,18 @@ fun YouScreen() {
                 modifier = Modifier.padding(horizontal = Space.s5)
             )
         }
-        ListRow(
+        ToggleRow(
             title = stringResource(R.string.wifi_only),
-            subtitle = stringResource(R.string.wifi_only_hint),
-            icon = R.drawable.ic_wifi,
-            onClick = { scope.launch { container.drive.setWifiOnly(!drive.wifiOnly) } }
-        ) {
-            Switch(
-                checked = drive.wifiOnly,
-                onCheckedChange = { v -> scope.launch { container.drive.setWifiOnly(v) } },
-                colors = SwitchDefaults.colors(
-                    checkedTrackColor = c.accent,
-                    checkedThumbColor = c.onAccent,
-                    uncheckedTrackColor = c.surface,
-                    uncheckedBorderColor = c.borderControl,
-                    uncheckedThumbColor = c.borderControl
-                )
-            )
-        }
+            hint = stringResource(R.string.wifi_only_hint),
+            checked = drive.wifiOnly,
+            icon = R.drawable.ic_wifi
+        ) { v -> scope.launch { container.drive.setWifiOnly(v) } }
         Text(
             stringResource(R.string.drive_scope_hint),
             style = Theme.type.caption,
             color = c.textMuted,
             modifier = Modifier.padding(horizontal = Space.s5, vertical = Space.s3)
         )
+        UpdatesSection()
     }
 }

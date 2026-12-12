@@ -142,4 +142,22 @@
     <string name="uploading_book">Uploading “%1$s”</string>
     <string name="downloading_book">Downloading “%1$s”</string>
     <string name="channel_drive">Google Drive transfers</string>
+    <string name="updates">Updates</string>
+    <string name="version_installed">Version %1$s</string>
+    <string name="update_off">This build doesn’t update itself</string>
+    <string name="update_tap_to_check">Tap to check for updates</string>
+    <string name="update_checking">Checking for updates</string>
+    <string name="update_up_to_date">Up to date · checked %1$s</string>
+    <string name="update_available">Version %1$s is available. Tap to download.</string>
+    <string name="update_downloading">Downloading version %1$s · %2$d%%</string>
+    <string name="update_ready">Version %1$s is ready. Tap to install.</string>
+    <string name="update_installing">Installing version %1$s</string>
+    <string name="update_failed">Update failed. Tap to try again.</string>
+    <string name="allow_updates">Allow app updates</string>
+    <string name="allow_updates_hint">Let this app install its own new versions</string>
+    <string name="experimental_builds">Experimental builds</string>
+    <string name="experimental_builds_hint">Get every change as soon as it’s built</string>
+    <string name="channel_updates">App updates</string>
+    <string name="update_ready_title">Version %1$s is ready</string>
+    <string name="update_ready_text">Tap to install the update</string>
 </resources>

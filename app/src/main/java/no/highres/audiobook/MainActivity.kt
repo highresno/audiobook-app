@@ -2,6 +2,7 @@ package no.highres.audiobook
 
 import android.Manifest
 import android.content.ComponentName
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
@@ -12,14 +13,18 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.OptIn
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.lifecycleScope
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.google.common.util.concurrent.ListenableFuture
+import kotlinx.coroutines.launch
 import no.highres.audiobook.player.PlaybackService
 import no.highres.audiobook.ui.AppShell
 import no.highres.audiobook.ui.LocalContainer
 import no.highres.audiobook.ui.theme.AudiobookTheme
+import no.highres.audiobook.update.UpdateNotification
+import no.highres.audiobook.update.UpdateState
 
 @OptIn(UnstableApi::class)
 class MainActivity : ComponentActivity() {
@@ -30,6 +35,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         val container = (application as AudiobookApp).container
         askForNotifications()
+        handleIntent(intent)
         setContent {
             CompositionLocalProvider(LocalContainer provides container) {
                 AudiobookTheme {
@@ -50,8 +56,26 @@ class MainActivity : ComponentActivity() {
         if (!granted) notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
     }
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        handleIntent(intent)
+    }
+
+    /** The "Update ready" notification opens the app and shows Android's install dialog. */
+    private fun handleIntent(intent: Intent?) {
+        if (intent?.action != UpdateNotification.ACTION_INSTALL) return
+        val updater = (application as AudiobookApp).container.updater
+        updater.foreground = true
+        UpdateNotification.clear(this)
+        lifecycleScope.launch {
+            if (updater.state.value !is UpdateState.Ready) updater.check(userAsked = true)
+            updater.install()
+        }
+    }
+
     override fun onStart() {
         super.onStart()
+        (application as AudiobookApp).container.updater.foreground = true
         // Binding a controller keeps the playback service (and its notification) alive while we play.
         val token = SessionToken(this, ComponentName(this, PlaybackService::class.java))
         controller = MediaController.Builder(this, token).buildAsync()
@@ -60,6 +84,9 @@ class MainActivity : ComponentActivity() {
     override fun onStop() {
         controller?.let { MediaController.releaseFuture(it) }
         controller = null
+        val updater = (application as AudiobookApp).container.updater
+        updater.foreground = false
+        if (!isChangingConfigurations) updater.onBackground()
         super.onStop()
     }
 }

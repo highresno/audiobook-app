@@ -19,6 +19,7 @@ import no.highres.audiobook.metadata.MetadataSearch
 import no.highres.audiobook.player.PlaybackEngine
 import no.highres.audiobook.player.PlaybackSettings
 import no.highres.audiobook.settings.AppSettings
+import no.highres.audiobook.update.Updater
 
 /** Manual dependency container. One instance per process, created in [AudiobookApp]. */
 class AppContainer(val context: Context) {
@@ -33,7 +34,12 @@ class AppContainer(val context: Context) {
     val imports: ImportController by lazy {
         ImportController(importer, appScope) { bookId -> appScope.launch { drive.enqueueUpload(bookId) } }
     }
-    val engine: PlaybackEngine by lazy { PlaybackEngine(context, db.books(), appScope, PlaybackSettings()) }
+    private val engineLazy = lazy { PlaybackEngine(context, db.books(), appScope, PlaybackSettings()) }
+    val engine: PlaybackEngine by engineLazy
+    val updater: Updater by lazy {
+        // Never restart the app for an update in the middle of listening.
+        Updater(context, settings, appScope) { engineLazy.isInitialized() && engine.state.value?.isPlaying == true }
+    }
 
     /** Backs up library.json a few minutes after books or bookmarks change. */
     @OptIn(FlowPreview::class)

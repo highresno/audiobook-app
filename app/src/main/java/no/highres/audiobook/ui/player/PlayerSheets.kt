@@ -14,8 +14,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -44,6 +42,7 @@ import no.highres.audiobook.ui.components.IconAction
 import no.highres.audiobook.ui.components.ListRow
 import no.highres.audiobook.ui.components.PrimaryButton
 import no.highres.audiobook.ui.components.Sheet
+import no.highres.audiobook.ui.components.ToggleRow
 import no.highres.audiobook.ui.format.clock
 import no.highres.audiobook.ui.format.speedLabel
 import no.highres.audiobook.ui.theme.Space
@@ -100,24 +99,6 @@ fun SpeedSheet(now: NowPlaying, onDismiss: () -> Unit) {
             style = Theme.type.caption,
             color = c.textMuted,
             modifier = Modifier.padding(horizontal = Space.s5, vertical = Space.s2)
-        )
-    }
-}
-
-@Composable
-private fun ToggleRow(title: String, hint: String, checked: Boolean, onChange: (Boolean) -> Unit) {
-    val c = Theme.colors
-    ListRow(title = title, subtitle = hint, onClick = { onChange(!checked) }) {
-        Switch(
-            checked = checked,
-            onCheckedChange = onChange,
-            colors = SwitchDefaults.colors(
-                checkedTrackColor = c.accent,
-                checkedThumbColor = c.onAccent,
-                uncheckedTrackColor = c.surface,
-                uncheckedBorderColor = c.borderControl,
-                uncheckedThumbColor = c.borderControl
-            )
         )
     }
 }

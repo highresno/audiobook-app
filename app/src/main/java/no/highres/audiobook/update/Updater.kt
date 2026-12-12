@@ -1,0 +1,262 @@
+package no.highres.audiobook.update
+
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageInstaller
+import android.net.ConnectivityManager
+import android.os.Build
+import java.io.File
+import java.io.IOException
+import java.security.MessageDigest
+import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import no.highres.audiobook.BuildConfig
+import no.highres.audiobook.settings.AppSettings
+import okhttp3.OkHttpClient
+import okhttp3.Request
+
+/**
+ * Keeps the app on the newest build of its channel. CI publishes every push to main and
+ * experimental as a GitHub release; this checks, downloads and installs it.
+ */
+class Updater(
+    private val context: Context,
+    private val settings: AppSettings,
+    private val scope: CoroutineScope,
+    /** True while something must not be interrupted, such as playback. */
+    private val isBusy: () -> Boolean
+) {
+    private val http = OkHttpClient.Builder()
+        .connectTimeout(20, TimeUnit.SECONDS)
+        .readTimeout(60, TimeUnit.SECONDS)
+        .build()
+    private val lock = Mutex()
+    private val dir get() = File(context.noBackupFilesDir, "updates").apply { mkdirs() }
+
+    private val _state = MutableStateFlow<UpdateState>(
+        if (BuildConfig.UPDATE_CHANNEL.isEmpty()) UpdateState.Off else UpdateState.Idle
+    )
+    val state: StateFlow<UpdateState> = _state.asStateFlow()
+
+    /** Set by the activity: the app is on screen, so never close it with a silent install. */
+    @Volatile var foreground = false
+
+    val enabled get() = BuildConfig.UPDATE_CHANNEL.isNotEmpty()
+    val installedVersion: String get() = BuildConfig.VERSION_NAME
+
+    fun canInstall(): Boolean = context.packageManager.canRequestPackageInstalls()
+
+    suspend fun channel(): UpdateChannel? =
+        UpdateChannel.of(settings.updatesNow().channel) ?: UpdateChannel.of(BuildConfig.UPDATE_CHANNEL)
+
+    suspend fun setChannel(channel: UpdateChannel) {
+        settings.setUpdateChannel(channel.id)
+        lock.withLock { _state.value = UpdateState.Idle }
+        scope.launch { check(userAsked = true) }
+    }
+
+    /** Looks for a newer build. Quietly does nothing if it looked a few minutes ago, unless asked. */
+    suspend fun check(userAsked: Boolean): AvailableUpdate? = withContext(Dispatchers.IO) {
+        if (!enabled) return@withContext null
+        lock.withLock {
+            val prefs = settings.updatesNow()
+            val now = System.currentTimeMillis()
+            val current = _state.value
+            if (current is UpdateState.Downloading || current is UpdateState.Installing) return@withLock null
+            if (!userAsked && now - (prefs.lastCheckAt ?: 0) < MIN_CHECK_GAP_MS) {
+                return@withLock (current as? UpdateState.Available)?.update ?: (current as? UpdateState.Ready)?.update
+            }
+            _state.value = UpdateState.Checking
+            try {
+                val update = fetch()
+                settings.setUpdateCheckedAt(now)
+                cleanOldFiles(update)
+                _state.value = when {
+                    update == null -> UpdateState.UpToDate(now)
+                    apkFile(update).exists() -> UpdateState.Ready(update)
+                    else -> UpdateState.Available(update)
+                }
+                update
+            } catch (e: IOException) {
+                _state.value = if (current is UpdateState.Ready) current else UpdateState.Failed(null)
+                null
+            }
+        }
+    }
+
+    private suspend fun fetch(): AvailableUpdate? {
+        val channel = channel() ?: return null
+        val request = Request.Builder()
+            .url("https://api.github.com/repos/${BuildConfig.UPDATE_REPO}/releases?per_page=40")
+            .header("Accept", "application/vnd.github+json")
+            .build()
+        val text = http.newCall(request).execute().use { r ->
+            if (!r.isSuccessful) throw IOException("GitHub answered ${r.code}")
+            r.body.string()
+        }
+        return Releases.pick(Releases.parse(text), channel, BuildConfig.VERSION_CODE)
+    }
+
+    /** Downloads the APK into app storage and checks its size and SHA-256. */
+    suspend fun download(update: AvailableUpdate): Boolean = withContext(Dispatchers.IO) {
+        val target = apkFile(update)
+        if (target.exists()) {
+            _state.value = UpdateState.Ready(update)
+            return@withContext true
+        }
+        val part = File(dir, target.name + ".part")
+        _state.value = UpdateState.Downloading(update, 0f)
+        try {
+            val digest = MessageDigest.getInstance("SHA-256")
+            val request = Request.Builder().url(update.release.apkUrl).build()
+            http.newCall(request).execute().use { r ->
+                if (!r.isSuccessful) throw IOException("Download answered ${r.code}")
+                val total = update.release.apkSize.takeIf { it > 0 } ?: r.body.contentLength()
+                r.body.byteStream().use { input ->
+                    part.outputStream().use { out ->
+                        val buf = ByteArray(BUFFER)
+                        var done = 0L
+                        while (true) {
+                            ensureActive()
+                            val n = input.read(buf)
+                            if (n < 0) break
+                            out.write(buf, 0, n)
+                            digest.update(buf, 0, n)
+                            done += n
+                            if (total > 0) _state.value = UpdateState.Downloading(update, done.toFloat() / total)
+                        }
+                    }
+                }
+            }
+            val sizeOk = update.release.apkSize <= 0 || part.length() == update.release.apkSize
+            val hash = digest.digest().joinToString("") { "%02x".format(it) }
+            val hashOk = update.release.sha256 == null || update.release.sha256 == hash
+            if (!sizeOk || !hashOk || !part.renameTo(target)) throw IOException("The download was damaged")
+            _state.value = UpdateState.Ready(update)
+            true
+        } catch (e: IOException) {
+            part.delete()
+            _state.value = UpdateState.Failed(update)
+            false
+        }
+    }
+
+    /**
+     * The hourly background run: check, download, and install when nothing is playing and the
+     * app is not on screen. Returns false when it should try again later.
+     */
+    suspend fun runAutomatic(): Boolean {
+        if (!enabled) return true
+        val update = check(userAsked = false) ?: return _state.value !is UpdateState.Failed
+        if (update.release.versionCode == settings.updatesNow().skipVersion) return true
+        if (!apkFile(update).exists()) {
+            if (settings.driveNow().wifiOnly && isMetered()) return true
+            if (!download(update)) return false
+        }
+        if (!foreground && !isBusy()) install()
+        return true
+    }
+
+    /** Called when the app leaves the screen: a waiting update installs now. */
+    fun onBackground() {
+        if (_state.value is UpdateState.Ready && !isBusy()) scope.launch { install() }
+    }
+
+    /** Hands the downloaded APK to Android. Android may ask the user to confirm. */
+    suspend fun install() = withContext(Dispatchers.IO) {
+        val update = (_state.value as? UpdateState.Ready)?.update ?: return@withContext
+        val file = apkFile(update)
+        if (!file.exists()) {
+            _state.value = UpdateState.Available(update)
+            return@withContext
+        }
+        _state.value = UpdateState.Installing(update)
+        try {
+            val installer = context.packageManager.packageInstaller
+            installer.mySessions.forEach { runCatching { installer.abandonSession(it.sessionId) } }
+            val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
+                setAppPackageName(context.packageName)
+                setSize(file.length())
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
+                }
+            }
+            val id = installer.createSession(params)
+            installer.openSession(id).use { session ->
+                session.openWrite("base.apk", 0, file.length()).use { out ->
+                    file.inputStream().use { it.copyTo(out) }
+                    session.fsync(out)
+                }
+                val intent = Intent(context, UpdateInstallReceiver::class.java)
+                    .putExtra(UpdateInstallReceiver.EXTRA_VERSION, update.release.versionCode)
+                val flags = PendingIntent.FLAG_UPDATE_CURRENT or
+                    (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) PendingIntent.FLAG_MUTABLE else 0)
+                session.commit(PendingIntent.getBroadcast(context, id, intent, flags).intentSender)
+            }
+        } catch (e: IOException) {
+            _state.value = UpdateState.Ready(update)
+        } catch (e: SecurityException) {
+            _state.value = UpdateState.Ready(update)
+        }
+    }
+
+    /** Android needs the user to tap Update. Show it now if the app is open, otherwise notify. */
+    fun onNeedsConfirmation(confirm: Intent?) {
+        val update = currentUpdate()
+        update?.let { _state.value = UpdateState.Ready(it) }
+        if (confirm != null && foreground) {
+            context.startActivity(confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        } else if (update != null) {
+            UpdateNotification.showReady(context, update.release.versionName)
+        }
+    }
+
+    /** The user closed Android's dialog without updating. Keep the download for later. */
+    fun onCancelled() {
+        currentUpdate()?.let { _state.value = UpdateState.Ready(it) }
+    }
+
+    /** Android refused the APK. Do not retry that version automatically. */
+    fun onFailed(versionCode: Int, broken: Boolean) {
+        val update = currentUpdate()
+        if (broken) {
+            update?.let { apkFile(it).delete() }
+            scope.launch { settings.setUpdateSkipVersion(versionCode) }
+        }
+        _state.value = UpdateState.Failed(update)
+    }
+
+    private fun currentUpdate(): AvailableUpdate? = when (val s = _state.value) {
+        is UpdateState.Ready -> s.update
+        is UpdateState.Installing -> s.update
+        is UpdateState.Available -> s.update
+        is UpdateState.Failed -> s.update
+        else -> null
+    }
+
+    private fun apkFile(update: AvailableUpdate) = File(dir, "audiobook-${update.release.versionCode}.apk")
+
+    /** Removes downloads that are installed already or replaced by a newer build. */
+    private fun cleanOldFiles(keep: AvailableUpdate?) {
+        val keepName = keep?.let { apkFile(it).name }
+        dir.listFiles()?.filter { it.name != keepName }?.forEach { it.delete() }
+    }
+
+    private fun isMetered(): Boolean =
+        context.getSystemService(ConnectivityManager::class.java)?.isActiveNetworkMetered ?: true
+
+    private companion object {
+        const val MIN_CHECK_GAP_MS = 10 * 60 * 1000L
+        const val BUFFER = 64 * 1024
+    }
+}

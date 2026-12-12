@@ -35,3 +35,6 @@ One row per concept. Code names are generic and stable. UI names can change.
 | Auto-resume | `autoResume` | | Start playback when a chosen Bluetooth device connects. |
 | Skip intro / outro | `introSkip` / `outroSkip` | data/Podcast.kt | Seconds, per podcast. |
 | Ghost tile | `GhostTile` | ui/components/ | Dashed "add" tile at the end of a grid or list. |
+| Update channel | `UpdateChannel` | update/Releases.kt | Stable follows `main`, Experimental follows `experimental`. A build follows the channel it was built from until changed in You. |
+| App release | `AppRelease` | update/Releases.kt | One CI build published as a GitHub release. Tag `v0.1.<run>` (stable) or `v0.1.<run>-exp`. |
+| Updater | `Updater` | update/Updater.kt | Checks, downloads and installs new app builds. |

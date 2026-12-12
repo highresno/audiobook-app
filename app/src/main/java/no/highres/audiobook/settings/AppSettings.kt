@@ -22,6 +22,14 @@ data class DriveSettings(
     val lastBackupAt: Long? = null
 )
 
+/** How the app updates itself. A null channel means the channel the build came from. */
+data class UpdateSettings(
+    val channel: String? = null,
+    val lastCheckAt: Long? = null,
+    /** A version Android refused to install; the hourly check skips it. */
+    val skipVersion: Int? = null
+)
+
 /** App preferences kept with DataStore. */
 class AppSettings(private val context: Context) {
     private object Keys {
@@ -31,11 +39,30 @@ class AppSettings(private val context: Context) {
         val wifiOnly = booleanPreferencesKey("drive_wifi_only")
         val rootFolderId = stringPreferencesKey("drive_root_folder_id")
         val lastBackupAt = stringPreferencesKey("drive_last_backup_at")
+        val updateChannel = stringPreferencesKey("update_channel")
+        val updateCheckedAt = stringPreferencesKey("update_checked_at")
+        val updateSkipVersion = stringPreferencesKey("update_skip_version")
     }
 
     val drive: Flow<DriveSettings> = context.store.data.map { it.toDrive() }
 
     suspend fun driveNow(): DriveSettings = drive.first()
+
+    val updates: Flow<UpdateSettings> = context.store.data.map {
+        UpdateSettings(
+            channel = it[Keys.updateChannel],
+            lastCheckAt = it[Keys.updateCheckedAt]?.toLongOrNull(),
+            skipVersion = it[Keys.updateSkipVersion]?.toIntOrNull()
+        )
+    }
+
+    suspend fun updatesNow(): UpdateSettings = updates.first()
+
+    suspend fun setUpdateChannel(id: String) = context.store.edit { it[Keys.updateChannel] = id }
+
+    suspend fun setUpdateCheckedAt(at: Long) = context.store.edit { it[Keys.updateCheckedAt] = at.toString() }
+
+    suspend fun setUpdateSkipVersion(code: Int) = context.store.edit { it[Keys.updateSkipVersion] = code.toString() }
 
     private fun Preferences.toDrive() = DriveSettings(
         connected = this[Keys.connected] ?: false,

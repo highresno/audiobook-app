@@ -15,8 +15,13 @@ android {
         applicationId = "no.highres.audiobook"
         minSdk = 29
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1.0"
+        // CI sets these on pushes to main and experimental, so every build there is a newer version.
+        val ciVersion = System.getenv("APP_VERSION_CODE")?.toIntOrNull()
+        versionCode = ciVersion ?: 1
+        versionName = "0.1.${ciVersion ?: 0}"
+        // Empty means this build never updates itself (local and pull request builds).
+        buildConfigField("String", "UPDATE_CHANNEL", "\"${System.getenv("APP_UPDATE_CHANNEL").orEmpty()}\"")
+        buildConfigField("String", "UPDATE_REPO", "\"highresno/audiobook-app\"")
     }
 
     // The release key is what Google Cloud knows the app by (SHA-1 in the Android OAuth client).
@@ -49,6 +54,7 @@ android {
     }
     buildFeatures {
         compose = true
+        buildConfig = true
     }
     lint {
         warningsAsErrors = false
