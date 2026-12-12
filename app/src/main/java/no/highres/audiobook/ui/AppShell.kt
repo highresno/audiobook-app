@@ -194,7 +194,10 @@ fun AppShell() {
                         onOpenPlayer = { playerOpen = true }
                     )
 
-                    tab == Tab.Podcasts -> PodcastsScreen(onOpenPodcast = { openPodcast = it })
+                    tab == Tab.Podcasts -> PodcastsScreen(
+                        onOpenPodcast = { openPodcast = it },
+                        onOpenPlayer = { playerOpen = true }
+                    )
 
                     else -> YouScreen()
                 }

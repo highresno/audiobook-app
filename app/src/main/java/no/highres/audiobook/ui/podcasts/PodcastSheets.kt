@@ -319,5 +319,15 @@ fun EpisodeSheet(e: Episode, onPlay: () -> Unit, onDismiss: () -> Unit) {
                 onDismiss()
             }
         )
+        val queued by remember { container.upNext.ids }.collectAsState(initial = emptyList())
+        val inUpNext = e.id in queued
+        ListRow(
+            stringResource(if (inUpNext) R.string.remove_from_up_next else R.string.add_to_up_next),
+            icon = if (inUpNext) R.drawable.ic_playlist else R.drawable.ic_playlist_add,
+            onClick = {
+                scope.launch { container.upNext.toggle(e.id) }
+                onDismiss()
+            }
+        )
     }
 }

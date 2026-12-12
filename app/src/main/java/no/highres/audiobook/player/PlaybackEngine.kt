@@ -69,7 +69,8 @@ class PlaybackEngine(
     private val context: Context,
     private val store: ListeningStore,
     private val scope: CoroutineScope,
-    val settings: PlaybackSettings
+    val settings: PlaybackSettings,
+    private val upNext: UpNext
 ) {
     // Podcast hosts often redirect from http to https through trackers; Media3 refuses that unless allowed.
     private val dataSources = DefaultDataSource.Factory(
@@ -193,7 +194,10 @@ class PlaybackEngine(
                 }
 
                 override fun onPlaybackStateChanged(playbackState: Int) {
-                    if (playbackState == Player.STATE_ENDED) markFinished()
+                    if (playbackState == Player.STATE_ENDED) {
+                        markFinished()
+                        playNextInQueue()
+                    }
                     if (playbackState == Player.STATE_READY) {
                         playbackError = false
                         learnStreamDuration()
@@ -543,9 +547,10 @@ class PlaybackEngine(
         }
         val it = item
         if (it != null && it.isEpisode && IntroOutro.reachedEnd(position(), knownDuration(), it.outroSkipSec)) {
-            // Skip outro: the episode is done here.
+            // Skip outro: the episode is done here, and Up next moves on.
             player.pause()
             markFinished()
+            playNextInQueue()
         }
         if (now - lastSavedAt >= SAVE_EVERY_MS) saveNow()
         publish()
@@ -592,6 +597,15 @@ class PlaybackEngine(
         item = it.copy(speed = speed, skipSilence = skip)
         scope.launch { store.saveAudio(it, speed, skip, boost) }
         publish()
+    }
+
+    /** The item played to its end: start the first thing in Up next. A minutes sleep timer keeps counting. */
+    private fun playNextInQueue() {
+        val keep = sleepMode as? SleepTimerMode.Minutes
+        scope.launch {
+            val started = upNext.playNext { id -> load(id, play = true) }
+            if (started && keep != null) setSleep(keep)
+        }
     }
 
     private fun markFinished() {

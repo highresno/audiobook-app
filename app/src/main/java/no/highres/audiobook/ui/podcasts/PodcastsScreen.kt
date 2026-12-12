@@ -38,19 +38,23 @@ import no.highres.audiobook.ui.LocalContainer
 import no.highres.audiobook.ui.components.CoverImage
 import no.highres.audiobook.ui.components.GhostCover
 import no.highres.audiobook.ui.components.IconAction
+import no.highres.audiobook.ui.components.ListRow
 import no.highres.audiobook.ui.theme.Radius
 import no.highres.audiobook.ui.theme.Space
 import no.highres.audiobook.ui.theme.Theme
+import no.highres.audiobook.ui.upnext.UpNextSheet
 
 private const val REFRESH_EVERY_MS = 15 * 60_000L
 private val ROW_COVER = 64.dp
 
 /** The Podcasts tab: followed podcasts with how many new episodes each has, and a dashed "Add podcast" row. */
 @Composable
-fun PodcastsScreen(onOpenPodcast: (String) -> Unit) {
+fun PodcastsScreen(onOpenPodcast: (String) -> Unit, onOpenPlayer: () -> Unit) {
     val container = LocalContainer.current
     val podcasts by remember { container.db.podcasts().observeAll() }.collectAsState(initial = null)
+    val queued by remember { container.upNext.entries }.collectAsState(initial = emptyList())
     var adding by rememberSaveable { mutableStateOf(false) }
+    var upNextOpen by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(Unit) { container.podcasts.refreshAll(REFRESH_EVERY_MS) }
 
@@ -70,10 +74,39 @@ fun PodcastsScreen(onOpenPodcast: (String) -> Unit) {
                 IconAction(R.drawable.ic_plus, stringResource(R.string.add_podcast), { adding = true })
             }
         }
+        item {
+            ListRow(
+                stringResource(R.string.up_next),
+                subtitle = if (queued.isEmpty()) {
+                    stringResource(R.string.nothing_queued)
+                } else {
+                    pluralStringResource(R.plurals.up_next_count, queued.size, queued.size)
+                },
+                icon = R.drawable.ic_playlist,
+                onClick = { upNextOpen = true }
+            ) {
+                Icon(
+                    painterResource(R.drawable.ic_chevron_right),
+                    null,
+                    tint = Theme.colors.textMuted,
+                    modifier = Modifier.size(16.dp)
+                )
+            }
+        }
         items(list, key = { it.podcast.id }) { row ->
             PodcastRow(row, onClick = { onOpenPodcast(row.podcast.id) })
         }
         item { AddPodcastRow(onClick = { adding = true }) }
+    }
+
+    if (upNextOpen) {
+        UpNextSheet(
+            onPlaying = {
+                upNextOpen = false
+                onOpenPlayer()
+            },
+            onDismiss = { upNextOpen = false }
+        )
     }
 
     if (adding) {

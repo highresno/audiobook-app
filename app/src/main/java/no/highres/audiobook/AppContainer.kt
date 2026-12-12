@@ -20,6 +20,7 @@ import no.highres.audiobook.metadata.MetadataSearch
 import no.highres.audiobook.player.ListeningStore
 import no.highres.audiobook.player.PlaybackEngine
 import no.highres.audiobook.player.PlaybackSettings
+import no.highres.audiobook.player.UpNext
 import no.highres.audiobook.podcast.Podcasts
 import no.highres.audiobook.settings.AppSettings
 import no.highres.audiobook.update.Updater
@@ -39,7 +40,8 @@ class AppContainer(val context: Context) {
     }
     val listening: ListeningStore by lazy { ListeningStore(db.books(), db.podcasts()) }
     val podcasts: Podcasts by lazy { Podcasts(context, db.podcasts(), appScope) }
-    private val engineLazy = lazy { PlaybackEngine(context, listening, appScope, PlaybackSettings()) }
+    val upNext: UpNext by lazy { UpNext(db.queue()) }
+    private val engineLazy = lazy { PlaybackEngine(context, listening, appScope, PlaybackSettings(), upNext) }
     val engine: PlaybackEngine by engineLazy
     val updater: Updater by lazy {
         // Never restart the app for an update in the middle of listening, an import or connecting to Drive.

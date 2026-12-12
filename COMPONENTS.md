@@ -21,3 +21,4 @@ Reusable Compose building blocks. Check here before creating a new one. Add a ro
 | TextAction | ui/components/Buttons.kt | Short accent text action (Retry, See all, Search, Cancel) with a 48 dp touch target. Use it instead of a clickable Text. |
 | fieldColors | ui/components/Fields.kt | Colours for every text field. |
 | AudioSettingsSheet | ui/player/PlayerSheets.kt | Speed, skip silence and voice boost, for the player and a podcast's settings. |
+| UpNextSheet | ui/upnext/UpNextSheet.kt | The Up next queue: Play now, Remove, long-press to drag (Move up/down for TalkBack). Opened from the Podcasts tab and the player's More. |

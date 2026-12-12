@@ -238,7 +238,7 @@
     <string name="skip_intro">Skip intro</string>
     <string name="skip_intro_hint">Start each episode after</string>
     <string name="skip_outro">Skip outro</string>
-    <string name="skip_outro_hint">Stop each episode before the end</string>
+    <string name="skip_outro_hint">Move on to Up next before the end</string>
     <string name="seconds_short">%1$ds</string>
     <string name="off">Off</string>
     <string name="edit_name_and_image">Edit name and image</string>
@@ -252,4 +252,20 @@
     <string name="sleep_end_of_episode">End of episode</string>
     <string name="downloading_episode">Downloading %1$s</string>
     <string name="playing_now">Playing</string>
+    <!-- Up next -->
+    <string name="up_next">Up next</string>
+    <string name="up_next_empty">Your queue is empty. Add books or episodes with Up next.</string>
+    <string name="nothing_queued">Nothing queued</string>
+    <plurals name="up_next_count">
+        <item quantity="one">1 item</item>
+        <item quantity="other">%d items, books and episodes</item>
+    </plurals>
+    <string name="up_next_book">Audiobook · %1$s left</string>
+    <string name="up_next_episode">%1$s · %2$s</string>
+    <string name="play_now">Play now</string>
+    <string name="remove_from_up_next">Remove from Up next</string>
+    <string name="add_to_up_next">Add to Up next</string>
+    <string name="in_up_next">In Up next</string>
+    <string name="move_up">Move up</string>
+    <string name="move_down">Move down</string>
 </resources>

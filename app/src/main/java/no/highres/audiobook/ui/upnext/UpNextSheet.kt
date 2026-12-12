@@ -1,0 +1,197 @@
+package no.highres.audiobook.ui.upnext
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
+import kotlinx.coroutines.launch
+import no.highres.audiobook.R
+import no.highres.audiobook.data.QueueEntry
+import no.highres.audiobook.player.QueueOrder
+import no.highres.audiobook.ui.LocalContainer
+import no.highres.audiobook.ui.components.CoverImage
+import no.highres.audiobook.ui.components.IconAction
+import no.highres.audiobook.ui.components.Sheet
+import no.highres.audiobook.ui.format.hoursMinutes
+import no.highres.audiobook.ui.theme.Radius
+import no.highres.audiobook.ui.theme.Space
+import no.highres.audiobook.ui.theme.Theme
+
+private val ROW_COVER = 44.dp
+private val LIST_MAX = 460.dp
+
+/**
+ * Up next: books and episodes that play when the current item ends. Play now, remove, and long-press a row to
+ * drag it to a new place (TalkBack gets Move up and Move down).
+ */
+@Composable
+fun UpNextSheet(onPlaying: () -> Unit, onDismiss: () -> Unit) {
+    val container = LocalContainer.current
+    val scope = rememberCoroutineScope()
+    val entries by remember { container.upNext.entries }.collectAsState(initial = null)
+    Sheet(onDismiss, title = stringResource(R.string.up_next)) {
+        val list = entries ?: return@Sheet
+        if (list.isEmpty()) {
+            Text(
+                stringResource(R.string.up_next_empty),
+                style = Theme.type.body,
+                color = Theme.colors.textMuted,
+                modifier = Modifier.padding(horizontal = Space.s5, vertical = Space.s3)
+            )
+            return@Sheet
+        }
+        QueueList(
+            list,
+            onPlay = { id ->
+                scope.launch {
+                    container.upNext.remove(id)
+                    if (container.engine.load(id, play = true)) onPlaying()
+                }
+            },
+            onRemove = { id -> scope.launch { container.upNext.remove(id) } },
+            onMove = { from, to -> scope.launch { container.upNext.move(from, to) } }
+        )
+    }
+}
+
+@Composable
+private fun QueueList(
+    list: List<QueueEntry>,
+    onPlay: (String) -> Unit,
+    onRemove: (String) -> Unit,
+    onMove: (Int, Int) -> Unit
+) {
+    // Shown order, moved at once on drop so the row doesn't jump back while the database catches up.
+    var shown by remember(list) { mutableStateOf(list) }
+    var dragged by remember { mutableStateOf<String?>(null) }
+    var offset by remember { mutableFloatStateOf(0f) }
+    var rowPx by remember { mutableFloatStateOf(0f) }
+    val moveUp = stringResource(R.string.move_up)
+    val moveDown = stringResource(R.string.move_down)
+
+    fun move(from: Int, to: Int) {
+        val moved = shown.map { it.itemId }.let { QueueOrder.move(it, from, to) }
+        if (moved == shown.map { it.itemId }) return
+        shown = moved.mapNotNull { id -> shown.firstOrNull { it.itemId == id } }
+        onMove(from, to)
+    }
+
+    Column(Modifier.heightIn(max = LIST_MAX).verticalScroll(rememberScrollState())) {
+        shown.forEachIndexed { index, entry ->
+            key(entry.itemId) {
+                val isDragged = dragged == entry.itemId
+                QueueRow(
+                    entry,
+                    onPlay = { onPlay(entry.itemId) },
+                    onRemove = { onRemove(entry.itemId) },
+                    modifier = Modifier
+                        .onSizeChanged { rowPx = it.height.toFloat() }
+                        .zIndex(if (isDragged) 1f else 0f)
+                        .graphicsLayer { translationY = if (isDragged) offset else 0f }
+                        .background(if (isDragged) Theme.colors.surfaceOverlay else Color.Transparent)
+                        .pointerInput(entry.itemId, shown) {
+                            detectDragGesturesAfterLongPress(
+                                onDragStart = {
+                                    dragged = entry.itemId
+                                    offset = 0f
+                                },
+                                onDrag = { change, amount ->
+                                    change.consume()
+                                    offset += amount.y
+                                },
+                                onDragEnd = {
+                                    val from = shown.indexOfFirst { it.itemId == entry.itemId }
+                                    move(from, QueueOrder.dropIndex(from, offset, rowPx, shown.size))
+                                    dragged = null
+                                    offset = 0f
+                                },
+                                onDragCancel = {
+                                    dragged = null
+                                    offset = 0f
+                                }
+                            )
+                        }
+                        .semantics {
+                            customActions = buildList {
+                                if (index > 0) {
+                                    add(
+                                        CustomAccessibilityAction(moveUp) {
+                                            move(index, index - 1)
+                                            true
+                                        }
+                                    )
+                                }
+                                if (index < shown.size - 1) {
+                                    add(
+                                        CustomAccessibilityAction(moveDown) {
+                                            move(index, index + 1)
+                                            true
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun QueueRow(entry: QueueEntry, onPlay: () -> Unit, onRemove: () -> Unit, modifier: Modifier = Modifier) {
+    val c = Theme.colors
+    val left = hoursMinutes(entry.leftMs)
+    Row(
+        modifier.fillMaxWidth().padding(start = Space.s5, end = Space.s2, top = Space.s2, bottom = Space.s2),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(Space.s3)
+    ) {
+        CoverImage(entry.artwork, entry.title, Modifier.size(ROW_COVER), corner = Radius.sm)
+        Column(Modifier.weight(1f)) {
+            Text(entry.title, style = Theme.type.body, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                if (entry.isEpisode) {
+                    stringResource(R.string.up_next_episode, entry.subtitle, left)
+                } else {
+                    stringResource(R.string.up_next_book, left)
+                },
+                style = Theme.type.caption,
+                color = c.textMuted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        IconAction(R.drawable.ic_player_play, stringResource(R.string.play_now), onPlay)
+        IconAction(R.drawable.ic_x, stringResource(R.string.remove_from_up_next), onRemove, tint = c.textMuted)
+    }
+}

@@ -72,6 +72,8 @@ fun BookScreen(bookId: String, onBack: () -> Unit, onPlay: (String) -> Unit, onD
     val chapters by remember(bookId) { dao.observeChapters(bookId) }.collectAsState(initial = emptyList())
     val bookmarks by remember(bookId) { container.db.bookmarks().observe(bookId) }.collectAsState(initial = emptyList())
     val now by container.engine.state.collectAsState()
+    val queued by remember { container.upNext.ids }.collectAsState(initial = emptyList())
+    val inUpNext = bookId in queued
     val scope = rememberCoroutineScope()
     var showEdit by rememberSaveable { mutableStateOf(false) }
     var showMore by rememberSaveable { mutableStateOf(false) }
@@ -194,6 +196,10 @@ fun BookScreen(bookId: String, onBack: () -> Unit, onPlay: (String) -> Unit, onD
                     Modifier.fillMaxWidth().padding(top = Space.s4),
                     horizontalArrangement = Arrangement.SpaceEvenly
                 ) {
+                    RoundAction(
+                        if (inUpNext) R.drawable.ic_playlist else R.drawable.ic_playlist_add,
+                        stringResource(if (inUpNext) R.string.in_up_next else R.string.up_next)
+                    ) { scope.launch { container.upNext.toggle(b.id) } }
                     RoundAction(R.drawable.ic_pencil, stringResource(R.string.edit)) { showEdit = true }
                     if (b.storage == StorageState.BACKED_UP) {
                         RoundAction(
@@ -209,13 +215,8 @@ fun BookScreen(bookId: String, onBack: () -> Unit, onPlay: (String) -> Unit, onD
                     ) {
                         scope.launch {
                             val finished = b.status != BookStatus.FINISHED
-                            if (!container.engine.setFinished(
-                                    b.id,
-                                    finished
-                                )
-                            ) {
-                                container.editor.setFinished(b.id, finished)
-                            }
+                            val handled = container.engine.setFinished(b.id, finished)
+                            if (!handled) container.editor.setFinished(b.id, finished)
                         }
                     }
                 }

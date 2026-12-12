@@ -31,7 +31,8 @@ One row per concept. Code names are generic and stable. UI names can change.
 | Smart rewind | `smartRewind` | player/SmartRewind.kt | Rewind on resume based on pause length. |
 | Sleep timer | `SleepTimerMode` / `SleepTimerLogic` | player/SleepTimerState.kt | Minutes or end of chapter, fade out, shake for +10 min. End of chapter follows the listener when they seek. |
 | Bookmark | `Bookmark` | data/Bookmark.kt | Position plus optional note. |
-| Up next | `queue` / `QueueItem` | data/QueueItem.kt | One queue mixing books and episodes. |
+| Up next | `UpNext` / `QueueItem` / `queue()` | player/UpNext.kt, data/QueueItem.kt | One queue mixing books and episodes. When an item plays to its end (or an episode reaches its outro skip), the first item in Up next is taken out and plays. |
+| Play now | `UpNextSheet` `onPlay` | ui/upnext/UpNextSheet.kt | Take an item out of Up next and play it at once. |
 | History | `ListenSession` | data/ListenSession.kt | Also used to undo a mis-seek. |
 | Stats | `stats` | ui/you/ | Computed from ListenSession. |
 | Google Drive | `drive` | drive/ | Folder "Lydbøker", drive.file scope. |

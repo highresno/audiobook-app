@@ -8,8 +8,16 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
-    entities = [Book::class, BookFile::class, Chapter::class, Bookmark::class, Podcast::class, Episode::class],
-    version = 3,
+    entities = [
+        Book::class,
+        BookFile::class,
+        Chapter::class,
+        Bookmark::class,
+        Podcast::class,
+        Episode::class,
+        QueueItem::class
+    ],
+    version = 4,
     exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -19,10 +27,12 @@ abstract class AppDatabase : RoomDatabase() {
 
     abstract fun podcasts(): PodcastDao
 
+    abstract fun queue(): QueueDao
+
     companion object {
         fun create(context: Context): AppDatabase =
             Room.databaseBuilder(context, AppDatabase::class.java, "audiobook.db")
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
                 .build()
 
         internal val MIGRATION_1_2 = object : Migration(1, 2) {
@@ -56,6 +66,17 @@ abstract class AppDatabase : RoomDatabase() {
                         "FOREIGN KEY(`podcastId`) REFERENCES `podcasts`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )"
                 )
                 db.execSQL("CREATE INDEX IF NOT EXISTS `index_episodes_podcastId` ON `episodes` (`podcastId`)")
+            }
+        }
+
+        /** Step 4: Up next. Must match [QueueItem] exactly, or Room refuses to open. */
+        internal val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `queue_items` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "`itemId` TEXT NOT NULL, `position` INTEGER NOT NULL)"
+                )
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_queue_items_itemId` ON `queue_items` (`itemId`)")
             }
         }
     }

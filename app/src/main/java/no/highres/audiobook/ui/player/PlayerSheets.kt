@@ -202,9 +202,15 @@ fun ChaptersSheet(chapters: List<Chapter>, current: Int, onPick: (Int) -> Unit, 
 }
 
 @Composable
-fun MoreSheet(now: NowPlaying, onChapters: () -> Unit, onBookmarks: () -> Unit, onDismiss: () -> Unit) {
+fun MoreSheet(
+    now: NowPlaying,
+    onChapters: () -> Unit,
+    onBookmarks: () -> Unit,
+    onUpNext: () -> Unit,
+    onDismiss: () -> Unit
+) {
     if (now.item.isEpisode) {
-        EpisodeMoreSheet(now, onDismiss)
+        EpisodeMoreSheet(now, onUpNext, onDismiss)
         return
     }
     val container = LocalContainer.current
@@ -231,12 +237,25 @@ fun MoreSheet(now: NowPlaying, onChapters: () -> Unit, onBookmarks: () -> Unit, 
             }
         }
         ListRow(stringResource(R.string.bookmarks), icon = R.drawable.ic_bookmarks, onClick = onBookmarks)
+        UpNextRow(onUpNext)
+    }
+}
+
+/** Opens Up next, with how many items wait there. */
+@Composable
+private fun UpNextRow(onClick: () -> Unit) {
+    val container = LocalContainer.current
+    val queued by remember { container.upNext.ids }.collectAsState(initial = emptyList())
+    ListRow(stringResource(R.string.up_next), icon = R.drawable.ic_playlist, onClick = onClick) {
+        if (queued.isNotEmpty()) {
+            Text(queued.size.toString(), style = Theme.type.caption, color = Theme.colors.textMuted)
+        }
     }
 }
 
 /** An episode has no chapters or bookmarks: offer played state and the download instead. */
 @Composable
-private fun EpisodeMoreSheet(now: NowPlaying, onDismiss: () -> Unit) {
+private fun EpisodeMoreSheet(now: NowPlaying, onUpNext: () -> Unit, onDismiss: () -> Unit) {
     val container = LocalContainer.current
     val scope = rememberCoroutineScope()
     val episode by remember(now.item.id) { container.db.podcasts().observeEpisode(now.item.id) }
@@ -279,6 +298,7 @@ private fun EpisodeMoreSheet(now: NowPlaying, onDismiss: () -> Unit) {
                 )
             }
         }
+        UpNextRow(onUpNext)
     }
 }
 

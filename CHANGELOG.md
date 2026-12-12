@@ -6,6 +6,15 @@ Every change to the app, newest first. Each improvement round links its full aud
 
 Audit: [docs/audits/round-02-2026-12-12.md](docs/audits/round-02-2026-12-12.md)
 
+### Added
+- Up next (build step 4, first part; spec in [docs/specs/step4-up-next.md](docs/specs/step4-up-next.md)):
+  - One queue that mixes books and episodes and survives restarts.
+  - Add to Up next from the book page, from each episode row and from the episode sheet. The same button shows when something is already queued, and takes it out again.
+  - The Podcasts tab starts with an Up next row ("3 items, books and episodes" or "Nothing queued"), and the player's More sheet has an Up next row with the count.
+  - The Up next sheet shows cover, title and time left for each item, with Play now and Remove. Long-press a row and drag it to change the order; TalkBack offers Move up and Move down.
+  - When a book or episode plays to its end, or an episode reaches its skip outro, the first item in Up next starts. A minutes sleep timer keeps counting; a sleep timer that stops playback never starts the next item. Items that can't play (a book only in Drive) are skipped.
+- Played episodes are shown in a quieter colour instead of faded, so they stay readable.
+
 ### Fixed
 - An episode download that was running is no longer thrown away when the screen turns or the theme changes (audit B1). Interrupted downloads are picked up once when the app starts, and only if nothing is downloading them already.
 - "Mark finished" on the book you are listening to, and "Mark played" on the episode playing, now stick instead of flipping back a few seconds later (B2). Finishing pauses; "Not finished" near the end starts over. Playing a finished item from well before its end makes it in progress again, as before.

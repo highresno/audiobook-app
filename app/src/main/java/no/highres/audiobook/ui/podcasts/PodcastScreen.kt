@@ -29,7 +29,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -69,6 +68,7 @@ fun PodcastScreen(podcastId: String, onBack: () -> Unit, onOpenPlayer: () -> Uni
     val episodes by remember(podcastId) { container.db.podcasts().observeEpisodes(podcastId) }
         .collectAsState(initial = emptyList())
     val now by container.engine.state.collectAsState()
+    val queued by remember { container.upNext.ids }.collectAsState(initial = emptyList())
     var sheet by rememberSaveable { mutableStateOf<PodcastSheet?>(null) }
     var openEpisode by rememberSaveable { mutableStateOf<String?>(null) }
     val c = Theme.colors
@@ -133,8 +133,10 @@ fun PodcastScreen(podcastId: String, onBack: () -> Unit, onOpenPlayer: () -> Uni
                 e,
                 playing = playingThis && now?.isPlaying == true,
                 positionMs = if (playingThis) now?.positionMs ?: e.positionMs else e.positionMs,
+                queued = e.id in queued,
                 onOpen = { openEpisode = e.id },
-                onPlay = { play(e) }
+                onPlay = { play(e) },
+                onUpNext = { scope.launch { container.upNext.toggle(e.id) } }
             )
         }
         item { Spacer(Modifier.padding(bottom = Space.s8)) }
@@ -204,7 +206,15 @@ private fun Header(p: Podcast, onSettings: () -> Unit, onEdit: () -> Unit) {
 
 /** Date, title and what is left; download state and a small play button on the right. */
 @Composable
-private fun EpisodeRow(e: Episode, playing: Boolean, positionMs: Long, onOpen: () -> Unit, onPlay: () -> Unit) {
+private fun EpisodeRow(
+    e: Episode,
+    playing: Boolean,
+    positionMs: Long,
+    queued: Boolean,
+    onOpen: () -> Unit,
+    onPlay: () -> Unit,
+    onUpNext: () -> Unit
+) {
     val c = Theme.colors
     val played = e.played || IntroOutro.isPlayed(positionMs, e.durationMs)
     Row(
@@ -215,7 +225,7 @@ private fun EpisodeRow(e: Episode, playing: Boolean, positionMs: Long, onOpen: (
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(Space.s2)
     ) {
-        Column(Modifier.weight(1f).alpha(if (played && !playing) 0.55f else 1f)) {
+        Column(Modifier.weight(1f)) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(Space.s1)
@@ -226,7 +236,8 @@ private fun EpisodeRow(e: Episode, playing: Boolean, positionMs: Long, onOpen: (
             Text(
                 e.title,
                 style = Theme.type.bodyStrong,
-                color = c.text,
+                // Played episodes step back with a quieter colour (not transparency, which drops contrast).
+                color = if (played && !playing) c.textMuted else c.text,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
@@ -246,6 +257,13 @@ private fun EpisodeRow(e: Episode, playing: Boolean, positionMs: Long, onOpen: (
             )
         }
         DownloadMark(e)
+        IconAction(
+            if (queued) R.drawable.ic_playlist else R.drawable.ic_playlist_add,
+            stringResource(if (queued) R.string.remove_from_up_next else R.string.add_to_up_next),
+            onUpNext,
+            size = 20.dp,
+            tint = if (queued) c.accent else c.textMuted
+        )
         PlayButton(
             playing,
             stringResource(if (playing) R.string.pause else R.string.play),
