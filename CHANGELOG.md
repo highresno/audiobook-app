@@ -2,6 +2,46 @@
 
 Every change to the app, newest first. Each improvement round links its full audit report in `docs/audits/`.
 
+## Round 12 — 2026-12-12
+
+Audit: [docs/audits/round-12-2026-12-12.md](docs/audits/round-12-2026-12-12.md)
+
+### Added
+- "By series" with no series yet says how to make one ("Add a series name in Edit to group books here") instead of showing an empty area (B7).
+- Tests for the Google Drive client against a fake Drive server: a trashed or missing file is never a backup, a stale token is dropped and tried once more, refused access asks to reconnect, an upload continues after the bytes Drive already has, an expired upload session starts a new one, an upload that stops moving fails instead of looping, and a download continues where it stopped (or starts over when the server sends the whole file).
+- The rule that guards against losing a book ("free up space only when Drive holds the same file") is now one small function with its own tests: a missing, trashed, different-size, unknown-size or different-checksum copy never allows a delete.
+- Tests for how a library change schedules the Drive backup.
+- CI builds the shrunk (R8) release on every push as a separate check, so its keep rules are proven before such a build is ever shipped. It publishes nothing, and a failure there never blocks the update. CI also lists the lint warnings, a count per check, so they can be worked down.
+
+### Changed
+- The You tab is grouped the way the prototype draws it: History, Google Drive, Playback, Resume when connected, Appearance and Updates each sit in their own rounded card under a quiet label, instead of one long list under bold headings.
+- Icons use one size scale across the app (14, 16, 20 and 24 dp) instead of five slightly different sizes.
+- Android asks to allow notifications when something first plays or a book is first imported, which is when they start to matter, instead of on the very first screen before anything is explained.
+- Only the mini player and the full player now redraw as the position moves. The app frame, the book page and the podcast page used to redraw twice a second during playback, which cost battery (B3).
+- History is worked out off the main thread, like the stats next to it, so the You tab and the player's History sheet stay smooth while something plays (B2).
+
+### Fixed
+- A library change no longer waits for hours behind a Drive backup that is retrying. A backup that is sleeping in its retry delay is replaced by a fresh one, a change made during a backup queues exactly one more after it, and retries wait a steady 2, 4, 6… minutes instead of doubling up to 5 hours (B1).
+- Adding a bookmark to an episode that vanished while the sheet was open (an unsubscribe or a feed refresh) shows "Couldn't add the bookmark" instead of closing the app (B8).
+- Finding chapters in an MP3 can no longer hang an import when the phone's decoder never reports the end of the file: it stops after a few seconds without progress and keeps what it measured, or splits evenly (B13).
+- An episode is only treated as played when it was marked played. Before, a saved place near the length the feed or an earlier stream reported could restart it from the beginning (B5).
+- Undo after "Mark finished" (and "Mark not finished") also takes the book back out of "Books finished this year" (B4).
+- Undo after "Mark played" in the player works even after Up next has moved on to the next item (B9).
+- Following a podcast that is already followed at another address (its old address before it moved, or http instead of https) opens the one you have instead of adding it twice (B14).
+- The "Update ready" notification now shows on Android 10 to 12. It checked for a notification permission that only exists from Android 13, which older phones always report as missing.
+- Lint warnings went from 83 to 1 (the reminder to target the newest Android). 31 icons and one text the app no longer uses are gone; two links use Android's own `toUri`; an always-true Android version check and an old resource folder are gone; the widget layout skips baseline work; the widget's Android 12-only attributes, the 24- and 32-bit audio constants, the exported playback service and plain http for podcasts are marked as deliberate, each with the reason next to it; and Android's own cloud backup is switched off explicitly for Android 12 and later, as it already was before (the library is backed up to Google Drive by the app itself). "A newer library version is available" warnings are turned off: upgrades are a step of their own.
+
+### Rejected
+- B6, the decimal comma in the series number: it already works (a typed "2,5" is turned into 2.5 as you type, since round 8); the audit read the pattern without the line above it.
+- UX 1, one time readout in the player: the approved prototype shows the chapter time in the pill and the times under the scrubber, as the app does.
+- Wi-Fi only for episode downloads (§4.6) and showing finished books under All (§4.11): rejected in earlier rounds, and still so.
+
+### Deferred
+- Needs Magnus's decision (they change the frozen spec or prototype): a larger two-line player title and a 15–16 sp body size (UX 2 and 6); a speaker icon instead of the cast icon for audio output (UX 3); the empty library (SPEC says the ghost tile only; the app also shows a short welcome and a button); Resume when connected on Android 12 (SPEC says 12+, the app needs 13); one time readout in the player.
+- Shipping the shrunk release instead of the debug build: first the new R8 check has to pass for a while.
+- B10 (smart rewind while a saved place is still waiting), B11 (a carried book written twice to library.json), B12 (old audio left in Drive), B15, B16, B17, and the UX ideas 4, 7, 8, 9, 11–15 (swipe gestures, chip-style speed and sleep choices, tile meta line, toast placement).
+- Tests for the upload, download and backup workers with WorkManager's test builder, and Compose screenshot tests.
+
 ## Round 11 — 2026-12-12
 
 Audit: [docs/audits/round-11-2026-12-12.md](docs/audits/round-11-2026-12-12.md)

@@ -14,6 +14,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -37,6 +38,8 @@ import no.highres.audiobook.drive.FreeUpResult
 import no.highres.audiobook.drive.TransferState
 import no.highres.audiobook.player.chapterAt
 import no.highres.audiobook.settings.DriveSettings
+import no.highres.audiobook.ui.LIVE_STEP_MS
+import no.highres.audiobook.ui.LiveBook
 import no.highres.audiobook.ui.LocalContainer
 import no.highres.audiobook.ui.components.CoverImage
 import no.highres.audiobook.ui.components.IconAction
@@ -52,6 +55,7 @@ import no.highres.audiobook.ui.format.fileSize
 import no.highres.audiobook.ui.format.hoursMinutes
 import no.highres.audiobook.ui.library.formatIndex
 import no.highres.audiobook.ui.player.ChaptersSheet
+import no.highres.audiobook.ui.theme.IconSize
 import no.highres.audiobook.ui.theme.Radius
 import no.highres.audiobook.ui.theme.Space
 import no.highres.audiobook.ui.theme.Theme
@@ -64,7 +68,21 @@ fun BookScreen(bookId: String, onBack: () -> Unit, onPlay: (String) -> Unit, onD
     val lookup by remember(bookId) { dao.observe(bookId).map { BookLookup(it) } }.collectAsState(initial = null)
     val chapters by remember(bookId) { dao.observeChapters(bookId) }.collectAsState(initial = emptyList())
     val bookmarks by remember(bookId) { container.db.bookmarks().observe(bookId) }.collectAsState(initial = emptyList())
-    val now by container.engine.state.collectAsState()
+    // Only what this page shows of the player: the engine ticks twice a second, and reading its whole state
+    // here would redraw the page (and every chapter row) each time.
+    val nowState = container.engine.state.collectAsState()
+    val live by remember(bookId) {
+        derivedStateOf {
+            nowState.value?.takeIf { it.item.id == bookId }?.let { n ->
+                LiveBook(
+                    playing = n.isPlaying,
+                    // "Resume · 3h left" only shows while paused; while playing a coarse place is enough.
+                    positionMs = if (n.isPlaying) n.positionMs / LIVE_STEP_MS * LIVE_STEP_MS else n.positionMs,
+                    chapterIndex = chapterAt(chapters.map { it.startMs }, n.positionMs)
+                )
+            }
+        }
+    }
     val queued by remember { container.upNext.ids }.collectAsState(initial = emptyList())
     val inUpNext = bookId in queued
     val scope = rememberCoroutineScope()
@@ -94,11 +112,12 @@ fun BookScreen(bookId: String, onBack: () -> Unit, onPlay: (String) -> Unit, onD
         return
     }
     val c = Theme.colors
-    val loaded = now?.item?.id == b.id
-    val position = if (loaded) now!!.positionMs else b.positionMs
-    val current = chapterAt(chapters.map { it.startMs }, position)
+    val l = live
+    val loaded = l != null
+    val position = l?.positionMs ?: b.positionMs
+    val current = l?.chapterIndex ?: chapterAt(chapters.map { it.startMs }, position)
     val started = b.status == BookStatus.IN_PROGRESS
-    val playingThis = loaded && now?.isPlaying == true
+    val playingThis = l?.playing == true
     // Downloads follow the Wi-Fi rule; say so instead of a bare "Waiting".
     val waitingForWifi = b.storage == StorageState.DOWNLOADING && download !is TransferState.Running && drive.wifiOnly
 
@@ -322,22 +341,25 @@ fun BookScreen(bookId: String, onBack: () -> Unit, onPlay: (String) -> Unit, onD
                 onClick = {
                     showMore = false
                     val finished = b.status != BookStatus.FINISHED
-                    container.appScope.launch {
-                        val handled = container.engine.setFinished(b.id, finished)
-                        if (!handled) {
-                            container.editor.setFinished(b.id, finished)
-                            if (finished) container.engine.recordFinishedByHand(b.id, b.positionMs)
+
+                    // Through the player when this book is loaded; otherwise straight to the database. Either way
+                    // the stats follow, so Undo also takes the book back out of "finished this year".
+                    suspend fun markFinished(target: Boolean) {
+                        if (!container.engine.setFinished(b.id, target)) {
+                            container.editor.setFinished(b.id, target)
+                            if (target) {
+                                container.engine.recordFinishedByHand(b.id, b.positionMs)
+                            } else {
+                                container.engine.recordUnfinishedByHand(b.id)
+                            }
                         }
                     }
+                    container.appScope.launch { markFinished(finished) }
                     container.toasts.show(
                         Toast(
                             if (finished) R.string.toast_marked_finished else R.string.toast_marked_unfinished,
                             text = b.title,
-                            undo = {
-                                if (!container.engine.setFinished(b.id, !finished)) {
-                                    container.editor.setFinished(b.id, !finished)
-                                }
-                            }
+                            undo = { markFinished(!finished) }
                         )
                     )
                 }
@@ -419,7 +441,7 @@ private fun StorageLine(
             horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(painterResource(R.drawable.ic_wifi), null, tint = c.textMuted, modifier = Modifier.size(16.dp))
+            Icon(painterResource(R.drawable.ic_wifi), null, tint = c.textMuted, modifier = Modifier.size(IconSize.sm))
             Text(
                 stringResource(R.string.waiting_for_wifi),
                 style = Theme.type.caption,
@@ -436,7 +458,12 @@ private fun StorageLine(
             horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(painterResource(R.drawable.ic_alert_triangle), null, tint = c.warning, modifier = Modifier.size(16.dp))
+            Icon(
+                painterResource(R.drawable.ic_alert_triangle),
+                null,
+                tint = c.warning,
+                modifier = Modifier.size(IconSize.sm)
+            )
             Text(
                 stringResource(R.string.upload_failed),
                 style = Theme.type.caption,
@@ -475,7 +502,7 @@ private fun StorageLine(
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(painterResource(icon), null, tint = c.textMuted, modifier = Modifier.size(16.dp))
+        Icon(painterResource(icon), null, tint = c.textMuted, modifier = Modifier.size(IconSize.sm))
         Text(text, style = Theme.type.caption, color = c.textMuted, modifier = Modifier.padding(start = Space.s2))
     }
 }

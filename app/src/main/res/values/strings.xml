@@ -23,6 +23,7 @@
     <string name="library_empty_title">Your library is empty</string>
     <string name="library_empty_body">Import an audiobook from your phone. The app keeps its own copy, so you can delete the original.</string>
     <string name="library_filter_empty">Nothing here yet.</string>
+    <string name="series_empty">No series yet. Add a series name in Edit to group books here.</string>
     <string name="search_library">Search library</string>
     <string name="search_library_hint">Title, author or series</string>
     <string name="search_library_empty">No books match “%1$s”.</string>
@@ -362,8 +363,8 @@
     <!-- Toasts: a short note after an action, with Undo where it can be taken back. -->
     <string name="undo">Undo</string>
     <string name="toast_removed_from_up_next">Removed from Up next</string>
-    <string name="toast_added_to_up_next">Added to Up next</string>
     <string name="toast_bookmark_deleted">Bookmark deleted</string>
+    <string name="toast_bookmark_failed">Couldn’t add the bookmark</string>
     <string name="toast_marked_finished">Marked as finished</string>
     <string name="toast_marked_unfinished">Marked as not finished</string>
     <string name="toast_marked_played">Marked as played</string>

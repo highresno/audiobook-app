@@ -20,6 +20,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import no.highres.audiobook.R
+import no.highres.audiobook.ui.theme.IconSize
 import no.highres.audiobook.ui.theme.Radius
 import no.highres.audiobook.ui.theme.Theme
 
@@ -58,7 +59,7 @@ fun SearchField(
         query,
         onQueryChange,
         placeholder = { Text(hint) },
-        leadingIcon = { Icon(painterResource(R.drawable.ic_search), null, modifier = Modifier.size(18.dp)) },
+        leadingIcon = { Icon(painterResource(R.drawable.ic_search), null, modifier = Modifier.size(IconSize.md)) },
         trailingIcon = if (query.isNotEmpty()) {
             {
                 IconAction(

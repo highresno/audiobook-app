@@ -92,6 +92,14 @@ object Motion {
     const val SPATIAL = 380
 }
 
+/** Icon sizes, one scale for the whole app: inline with small text, with body text, in rows, and on their own. */
+object IconSize {
+    val xs = 14.dp
+    val sm = 16.dp
+    val md = 20.dp
+    val lg = 24.dp
+}
+
 /** Minimum touch target on touch screens. */
 val TouchTarget = 48.dp
 

@@ -39,6 +39,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import no.highres.audiobook.R
+import no.highres.audiobook.ui.theme.IconSize
 import no.highres.audiobook.ui.theme.Motion
 import no.highres.audiobook.ui.theme.Radius
 import no.highres.audiobook.ui.theme.Space
@@ -117,7 +118,7 @@ private fun ToastPill(toast: Toast, onUndo: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(Space.s2)
     ) {
-        Icon(painterResource(toast.icon), null, tint = c.textMuted, modifier = Modifier.size(16.dp))
+        Icon(painterResource(toast.icon), null, tint = c.textMuted, modifier = Modifier.size(IconSize.sm))
         Text(
             listOfNotNull(stringResource(toast.title), toast.text).joinToString(" · "),
             style = Theme.type.small,

@@ -9,6 +9,17 @@ object PodcastIds {
     /** Stable id from the feed address, so following the same feed twice finds the same podcast. */
     fun podcastId(feedUrl: String) = "pod_" + sha1(feedUrl.trim()).take(16)
 
+    /**
+     * The same feed whatever its spelling: http or https, a trailing slash, the host's capitals. A podcast followed
+     * at its old address and later moved (itunes:new-feed-url) is found again by its current address this way.
+     */
+    fun feedKey(feedUrl: String): String {
+        val t = feedUrl.trim().replaceFirst(Regex("^https?://", RegexOption.IGNORE_CASE), "")
+        val host = t.substringBefore('/')
+        val rest = t.substring(host.length)
+        return host.lowercase() + rest.trimEnd('/')
+    }
+
     fun episodeId(podcastId: String, guid: String) = EPISODE_PREFIX + sha1("$podcastId|$guid").take(20)
 
     /**

@@ -18,6 +18,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import java.time.LocalDate
 import java.time.ZoneId
 import kotlinx.coroutines.Dispatchers
@@ -34,6 +37,7 @@ import no.highres.audiobook.drive.ConnectState
 import no.highres.audiobook.settings.DriveSettings
 import no.highres.audiobook.stats.Stats
 import no.highres.audiobook.ui.LocalContainer
+import no.highres.audiobook.ui.components.Group
 import no.highres.audiobook.ui.components.ListRow
 import no.highres.audiobook.ui.components.Sheet
 import no.highres.audiobook.ui.components.ToggleRow
@@ -69,50 +73,58 @@ fun YouScreen(onOpenPlayer: () -> Unit) {
         val history = rememberHistory(limit = YOU_HISTORY_LIMIT)
         if (!history.isNullOrEmpty()) {
             SectionTitle(stringResource(R.string.history))
-            HistoryRows(history, showTitle = true, onWentBack = onOpenPlayer)
+            Group { HistoryRows(history, showTitle = true, onWentBack = onOpenPlayer) }
         }
         SectionTitle(stringResource(R.string.google_drive))
-        when {
-            !drive.connected || drive.needsReconnect -> ListRow(
-                title = stringResource(
-                    when {
-                        connector.state is ConnectState.Working -> R.string.connecting
-                        drive.needsReconnect -> R.string.reconnect
-                        else -> R.string.connect_drive
-                    }
-                ),
-                subtitle = stringResource(
-                    if (drive.needsReconnect) R.string.drive_needs_reconnect else R.string.drive_not_connected
-                ),
-                icon = R.drawable.ic_brand_google_drive,
-                highlighted = true,
-                onClick = connector.connect
-            )
+        Group {
+            when {
+                !drive.connected || drive.needsReconnect -> ListRow(
+                    title = stringResource(
+                        when {
+                            connector.state is ConnectState.Working -> R.string.connecting
+                            drive.needsReconnect -> R.string.reconnect
+                            else -> R.string.connect_drive
+                        }
+                    ),
+                    subtitle = stringResource(
+                        if (drive.needsReconnect) R.string.drive_needs_reconnect else R.string.drive_not_connected
+                    ),
+                    icon = R.drawable.ic_brand_google_drive,
+                    highlighted = true,
+                    onClick = connector.connect
+                )
 
-            else -> {
-                ListRow(
-                    title = stringResource(R.string.drive_connected),
-                    subtitle = drive.lastBackupAt?.let {
-                        stringResource(
-                            R.string.last_backup,
-                            DateUtils.getRelativeTimeSpanString(it).toString()
-                        )
-                    } ?: stringResource(R.string.no_backup_yet),
-                    icon = R.drawable.ic_cloud_check
-                )
-                val backingUp by remember { container.drive.backupRunning() }.collectAsState(initial = false)
-                ListRow(
-                    title = stringResource(if (backingUp) R.string.backing_up else R.string.back_up_now),
-                    icon = R.drawable.ic_refresh,
-                    onClick = if (backingUp) null else ({ container.drive.scheduleBackup(now = true) })
-                )
-                ListRow(
-                    title = stringResource(R.string.disconnect_drive),
-                    icon = R.drawable.ic_cloud_off,
-                    titleColor = c.textMuted,
-                    onClick = { confirmDisconnect = true }
-                )
+                else -> {
+                    ListRow(
+                        title = stringResource(R.string.drive_connected),
+                        subtitle = drive.lastBackupAt?.let {
+                            stringResource(
+                                R.string.last_backup,
+                                DateUtils.getRelativeTimeSpanString(it).toString()
+                            )
+                        } ?: stringResource(R.string.no_backup_yet),
+                        icon = R.drawable.ic_cloud_check
+                    )
+                    val backingUp by remember { container.drive.backupRunning() }.collectAsState(initial = false)
+                    ListRow(
+                        title = stringResource(if (backingUp) R.string.backing_up else R.string.back_up_now),
+                        icon = R.drawable.ic_refresh,
+                        onClick = if (backingUp) null else ({ container.drive.scheduleBackup(now = true) })
+                    )
+                    ListRow(
+                        title = stringResource(R.string.disconnect_drive),
+                        icon = R.drawable.ic_cloud_off,
+                        titleColor = c.textMuted,
+                        onClick = { confirmDisconnect = true }
+                    )
+                }
             }
+            ToggleRow(
+                title = stringResource(R.string.wifi_only),
+                hint = stringResource(R.string.wifi_only_hint),
+                checked = drive.wifiOnly,
+                icon = R.drawable.ic_wifi
+            ) { v -> scope.launch { container.drive.setWifiOnly(v) } }
         }
         if (confirmDisconnect) {
             Sheet(onDismiss = { confirmDisconnect = false }, title = stringResource(R.string.disconnect_drive_title)) {
@@ -139,7 +151,7 @@ fun YouScreen(onOpenPlayer: () -> Unit) {
                 pluralStringResource(R.plurals.restored_books, it.restored, it.restored),
                 style = Theme.type.caption,
                 color = c.textMuted,
-                modifier = Modifier.padding(horizontal = Space.s5)
+                modifier = Modifier.padding(horizontal = Space.s5, vertical = Space.s2)
             )
         }
         (connector.state as? ConnectState.Failed)?.let {
@@ -148,15 +160,9 @@ fun YouScreen(onOpenPlayer: () -> Unit) {
                 style = Theme.type.caption,
                 // A failed connect can simply be tried again: a calm note, not an alarm.
                 color = c.warning,
-                modifier = Modifier.padding(horizontal = Space.s5)
+                modifier = Modifier.padding(horizontal = Space.s5, vertical = Space.s2)
             )
         }
-        ToggleRow(
-            title = stringResource(R.string.wifi_only),
-            hint = stringResource(R.string.wifi_only_hint),
-            checked = drive.wifiOnly,
-            icon = R.drawable.ic_wifi
-        ) { v -> scope.launch { container.drive.setWifiOnly(v) } }
         Text(
             stringResource(R.string.drive_scope_hint),
             style = Theme.type.caption,
@@ -175,9 +181,12 @@ fun YouScreen(onOpenPlayer: () -> Unit) {
 internal fun SectionTitle(text: String) {
     Text(
         text,
-        style = Theme.type.titleSm,
-        color = Theme.colors.text,
-        modifier = Modifier.padding(start = Space.s5, end = Space.s5, top = Space.s6, bottom = Space.s2)
+        // A quiet label over its group, as in the prototype: the groups carry the structure, not loud headings.
+        style = Theme.type.small.copy(fontWeight = FontWeight.Medium),
+        color = Theme.colors.textMuted,
+        modifier = Modifier
+            .padding(start = Space.s5, end = Space.s5, top = Space.s8, bottom = Space.s2)
+            .semantics { heading() }
     )
 }
 

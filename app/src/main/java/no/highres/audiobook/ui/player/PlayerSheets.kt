@@ -37,6 +37,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import java.util.UUID
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.launch
 import no.highres.audiobook.R
@@ -58,6 +59,7 @@ import no.highres.audiobook.ui.components.ToggleRow
 import no.highres.audiobook.ui.components.fieldColors
 import no.highres.audiobook.ui.format.clock
 import no.highres.audiobook.ui.format.speedLabel
+import no.highres.audiobook.ui.theme.IconSize
 import no.highres.audiobook.ui.theme.Space
 import no.highres.audiobook.ui.theme.Theme
 import no.highres.audiobook.ui.theme.TouchTarget
@@ -290,7 +292,7 @@ fun ChaptersSheet(
                             painterResource(R.drawable.ic_pencil),
                             null,
                             tint = c.textMuted,
-                            modifier = Modifier.size(18.dp)
+                            modifier = Modifier.size(IconSize.md)
                         )
                     } else {
                         Text(clock(ch.endMs - ch.startMs), style = Theme.type.mono, color = c.textMuted)
@@ -364,7 +366,20 @@ fun BookmarkAddedSheet(now: NowPlaying, atMs: Long, onDismiss: () -> Unit) {
         if (bookmarkId != null) return@LaunchedEffect
         val adding = container.bookmarks.addOnce(container.appScope, token, now.item.id, now.item.isEpisode, atMs)
         pending.value = adding
-        bookmarkId = adding.await()
+        // The item can vanish while the sheet is open (an unsubscribe, a feed refresh): say so instead of crashing.
+        val id = try {
+            adding.await()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        }
+        if (id == null) {
+            container.toasts.show(Toast(R.string.toast_bookmark_failed, icon = R.drawable.ic_alert_triangle))
+            onDismiss()
+        } else {
+            bookmarkId = id
+        }
     }
     val chapter = now.chapters.getOrNull(chapterAt(now.chapters.map { it.startMs }, atMs))
     Sheet(onDismiss, title = stringResource(R.string.bookmark_added)) {
@@ -445,7 +460,12 @@ private fun EpisodeMoreSheet(
                     Toast(
                         if (played) R.string.toast_marked_unplayed else R.string.toast_marked_played,
                         text = now.item.title,
-                        undo = { container.engine.setFinished(now.item.id, played) }
+                        undo = {
+                            // After Up next moved on, the episode is no longer loaded: set it in the database instead.
+                            if (!container.engine.setFinished(now.item.id, played)) {
+                                container.podcasts.setPlayed(now.item.id, played)
+                            }
+                        }
                     )
                 )
                 onDismiss()

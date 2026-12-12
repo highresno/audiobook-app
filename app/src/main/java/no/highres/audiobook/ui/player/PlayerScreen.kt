@@ -71,6 +71,7 @@ import no.highres.audiobook.ui.format.clock
 import no.highres.audiobook.ui.format.speedLabel
 import no.highres.audiobook.ui.podcasts.EditPodcastSheet
 import no.highres.audiobook.ui.podcasts.dayText
+import no.highres.audiobook.ui.theme.IconSize
 import no.highres.audiobook.ui.theme.Radius
 import no.highres.audiobook.ui.theme.Space
 import no.highres.audiobook.ui.theme.Theme
@@ -420,7 +421,7 @@ private fun BottomPill(
         horizontalArrangement = Arrangement.spacedBy(Space.s2)
     ) {
         // The row's click label already names it: the icon stays silent so TalkBack says it once.
-        if (icon != null) Icon(painterResource(icon), null, tint = color, modifier = Modifier.size(20.dp))
+        if (icon != null) Icon(painterResource(icon), null, tint = color, modifier = Modifier.size(IconSize.md))
         if (text != null) Text(text, style = Theme.type.bodyStrong, color = color)
     }
 }

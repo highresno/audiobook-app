@@ -22,6 +22,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -46,6 +47,8 @@ import no.highres.audiobook.data.DownloadState
 import no.highres.audiobook.data.Episode
 import no.highres.audiobook.data.Podcast
 import no.highres.audiobook.podcast.IntroOutro
+import no.highres.audiobook.ui.LIVE_STEP_MS
+import no.highres.audiobook.ui.LiveItem
 import no.highres.audiobook.ui.LocalContainer
 import no.highres.audiobook.ui.components.CoverImage
 import no.highres.audiobook.ui.components.IconAction
@@ -56,6 +59,7 @@ import no.highres.audiobook.ui.format.EpisodeDay
 import no.highres.audiobook.ui.format.episodeDay
 import no.highres.audiobook.ui.format.hoursMinutes
 import no.highres.audiobook.ui.format.speedLabel
+import no.highres.audiobook.ui.theme.IconSize
 import no.highres.audiobook.ui.theme.Radius
 import no.highres.audiobook.ui.theme.Space
 import no.highres.audiobook.ui.theme.Theme
@@ -75,7 +79,14 @@ fun PodcastScreen(podcastId: String, onBack: () -> Unit, onOpenPlayer: () -> Uni
         .collectAsState(initial = null)
     val oldestFirst = lookup?.podcast?.oldestFirst == true
     val episodes = loadedEpisodes.orEmpty().let { if (oldestFirst) it.asReversed() else it }
-    val now by container.engine.state.collectAsState()
+    // Only which episode is loaded, whether it plays and a coarse position: the engine ticks twice a second,
+    // and reading its full state here would redraw the whole list each time.
+    val nowState = container.engine.state.collectAsState()
+    val live by remember {
+        derivedStateOf {
+            nowState.value?.let { LiveItem(it.item.id, it.isPlaying, it.positionMs / LIVE_STEP_MS * LIVE_STEP_MS) }
+        }
+    }
     val queued by remember { container.upNext.ids }.collectAsState(initial = emptyList())
     var sheet by rememberSaveable { mutableStateOf<PodcastSheet?>(null) }
     var openEpisode by rememberSaveable { mutableStateOf<String?>(null) }
@@ -106,7 +117,7 @@ fun PodcastScreen(podcastId: String, onBack: () -> Unit, onOpenPlayer: () -> Uni
     }
     fun play(e: Episode) {
         scope.launch {
-            if (now?.item?.id == e.id) {
+            if (container.engine.state.value?.item?.id == e.id) {
                 container.engine.togglePlay()
             } else if (container.engine.load(e.id, play = true)) {
                 onOpenPlayer()
@@ -165,11 +176,11 @@ fun PodcastScreen(podcastId: String, onBack: () -> Unit, onOpenPlayer: () -> Uni
             }
         }
         items(episodes, key = { it.id }) { e ->
-            val playingThis = now?.item?.id == e.id
+            val l = live?.takeIf { it.id == e.id }
             EpisodeRow(
                 e,
-                playing = playingThis && now?.isPlaying == true,
-                positionMs = if (playingThis) now?.positionMs ?: e.positionMs else e.positionMs,
+                playing = l?.playing == true,
+                positionMs = l?.positionMs ?: e.positionMs,
                 queued = e.id in queued,
                 onOpen = { openEpisode = e.id },
                 onPlay = { play(e) },
@@ -335,14 +346,18 @@ private fun DownloadMark(e: Episode) {
             Box(Modifier.size(48.dp).semantics { contentDescription = label }, contentAlignment = Alignment.Center) {
                 val f = progress
                 if (f == null) {
-                    CircularProgressIndicator(color = c.textMuted, strokeWidth = 2.dp, modifier = Modifier.size(20.dp))
+                    CircularProgressIndicator(
+                        color = c.textMuted,
+                        strokeWidth = 2.dp,
+                        modifier = Modifier.size(IconSize.md)
+                    )
                 } else {
                     CircularProgressIndicator(
                         progress = { f },
                         color = c.accent,
                         trackColor = c.border,
                         strokeWidth = 2.dp,
-                        modifier = Modifier.size(20.dp)
+                        modifier = Modifier.size(IconSize.md)
                     )
                 }
             }
@@ -353,7 +368,7 @@ private fun DownloadMark(e: Episode) {
                 painterResource(R.drawable.ic_circle_check),
                 stringResource(R.string.downloaded),
                 tint = c.textMuted,
-                modifier = Modifier.size(20.dp)
+                modifier = Modifier.size(IconSize.md)
             )
         }
     }

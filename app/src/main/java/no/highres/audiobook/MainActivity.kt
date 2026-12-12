@@ -26,10 +26,14 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.google.common.util.concurrent.ListenableFuture
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
 import no.highres.audiobook.auto.CarLibrary
+import no.highres.audiobook.importer.ImportState
 import no.highres.audiobook.player.PlaybackService
 import no.highres.audiobook.settings.ThemeMode
 import no.highres.audiobook.ui.AppShell
@@ -46,8 +50,20 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         val container = (application as AudiobookApp).container
-        // Once per launch, not again on every rotation or theme change.
-        if (savedInstanceState == null) askForNotifications()
+        // Asked when it starts to matter (the first playback or import), not on the very first screen, and only
+        // once per launch however often the screen turns.
+        if (!notificationsAsked) {
+            lifecycleScope.launch {
+                merge(
+                    container.engine.state.map { it?.isPlaying == true },
+                    container.imports.state.map { it is ImportState.Copying }
+                ).first { it }
+                if (!notificationsAsked) {
+                    notificationsAsked = true
+                    askForNotifications()
+                }
+            }
+        }
         // A screen turn recreates the activity with the same intent: act on it only the first time.
         if (savedInstanceState == null) handleIntent(intent)
         // Read once before the first frame, so a Light or Dark choice that differs from the phone's doesn't flash
@@ -152,5 +168,8 @@ class MainActivity : ComponentActivity() {
         const val ACTION_OPEN_PLAYER = "no.highres.audiobook.OPEN_PLAYER"
         const val ACTION_OPEN_SLEEP = "no.highres.audiobook.OPEN_SLEEP"
         private const val START_PREFS_WAIT_MS = 300L
+
+        /** Once per process: a screen turn makes a new activity, which must not ask again. */
+        private var notificationsAsked = false
     }
 }

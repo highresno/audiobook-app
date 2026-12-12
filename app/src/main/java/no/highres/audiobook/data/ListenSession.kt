@@ -66,6 +66,16 @@ interface ListenSessionDao {
     )
     fun observeRows(since: Long): Flow<List<SessionRow>>
 
+    /**
+     * Removes the newest "marked finished by hand" row of [itemId] (one with no listening in it), so marking a book
+     * not finished again, or Undo, takes it back out of "finished this year".
+     */
+    @Query(
+        "DELETE FROM listen_sessions WHERE id = (SELECT id FROM listen_sessions WHERE itemId = :itemId " +
+            "AND endReason = :reason AND startedAt = endedAt ORDER BY endedAt DESC LIMIT 1)"
+    )
+    suspend fun deleteLastMark(itemId: String, reason: SessionEnd)
+
     @Query("DELETE FROM listen_sessions WHERE startedAt < :before")
     suspend fun deleteBefore(before: Long)
 }

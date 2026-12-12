@@ -88,6 +88,9 @@ class Podcasts(private val context: Context, private val dao: PodcastDao, privat
     suspend fun follow(preview: FeedPreview, fallbackImage: String? = null): String {
         val id = PodcastIds.podcastId(preview.feedUrl)
         if (dao.get(id) != null) return id
+        // Already followed under another id: at its old address before the feed moved, or as http vs https.
+        val key = PodcastIds.feedKey(preview.feedUrl)
+        dao.all().firstOrNull { PodcastIds.feedKey(it.feedUrl) == key }?.let { return it.id }
         val f = preview.feed
         dao.insert(
             Podcast(

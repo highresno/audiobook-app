@@ -30,7 +30,9 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -50,6 +52,7 @@ import no.highres.audiobook.PlayerRequest
 import no.highres.audiobook.R
 import no.highres.audiobook.importer.ImportSource
 import no.highres.audiobook.importer.ImportState
+import no.highres.audiobook.player.NowPlaying
 import no.highres.audiobook.ui.book.BookScreen
 import no.highres.audiobook.ui.book.EditBookSheet
 import no.highres.audiobook.ui.components.ListRow
@@ -81,7 +84,10 @@ enum class Tab(@param:StringRes val label: Int, @param:DrawableRes val icon: Int
 fun AppShell() {
     val container = LocalContainer.current
     val scope = rememberCoroutineScope()
-    val now by container.engine.state.collectAsState()
+    // The shell only needs to know whether something is loaded. The engine ticks twice a second; only the mini
+    // player and the full player read its whole state, so the rest of the app does not redraw on every tick.
+    val nowState = container.engine.state.collectAsState()
+    val hasItem by remember { derivedStateOf { nowState.value != null } }
     val importState by container.imports.state.collectAsState()
     var tab by rememberSaveable { mutableStateOf(Tab.Library) }
     var openBook by rememberSaveable { mutableStateOf<String?>(null) }
@@ -150,8 +156,8 @@ fun AppShell() {
     // later Play never pops it open by itself and Back isn't swallowed. Only a loaded item that goes away closes
     // it: right after a restart nothing is loaded yet, and the player the listener had open must survive that.
     var hadItem by remember { mutableStateOf(false) }
-    LaunchedEffect(now == null) {
-        if (now != null) {
+    LaunchedEffect(hasItem) {
+        if (hasItem) {
             hadItem = true
         } else if (hadItem) {
             hadItem = false
@@ -161,14 +167,20 @@ fun AppShell() {
 
     fun play(id: String) {
         scope.launch {
-            if (now?.item?.id == id) container.engine.togglePlay() else container.engine.load(id, play = true)
+            if (container.engine.state.value?.item?.id ==
+                id
+            ) {
+                container.engine.togglePlay()
+            } else {
+                container.engine.load(id, play = true)
+            }
         }
     }
 
     // Back closes what is open, then goes to the Library tab, and only then leaves the app.
-    BackHandler(enabled = (playerOpen && now != null) || openBook != null || tab != Tab.Library) {
+    BackHandler(enabled = (playerOpen && hasItem) || openBook != null || tab != Tab.Library) {
         when {
-            playerOpen && now != null -> playerOpen = false
+            playerOpen && hasItem -> playerOpen = false
             openBook != null -> openBook = null
             tab == Tab.Podcasts && openPodcast != null -> openPodcast = null
             else -> tab = Tab.Library
@@ -178,7 +190,7 @@ fun AppShell() {
     Box(Modifier.fillMaxSize().background(c.bg)) {
         Scaffold(
             // While the full player covers the screen, TalkBack must not reach what is underneath.
-            modifier = if (playerOpen && now != null) Modifier.clearAndSetSemantics {} else Modifier,
+            modifier = if (playerOpen && hasItem) Modifier.clearAndSetSemantics {} else Modifier,
             containerColor = c.bg,
             bottomBar = {
                 Column {
@@ -195,7 +207,7 @@ fun AppShell() {
 
                         else -> if (alreadyInLibrary) ImportBanner(stringResource(R.string.already_in_library))
                     }
-                    now?.let { MiniPlayer(it, onOpen = { playerOpen = true }) }
+                    LiveMiniPlayer(nowState, onOpen = { playerOpen = true })
                     NavigationBar(containerColor = c.surface, tonalElevation = Theme.zero) {
                         Tab.entries.forEach { t ->
                             NavigationBarItem(
@@ -269,11 +281,11 @@ fun AppShell() {
         }
 
         AnimatedVisibility(
-            visible = playerOpen && now != null,
+            visible = playerOpen && hasItem,
             enter = slideInVertically(tween(Motion.SPATIAL)) { it },
             exit = slideOutVertically(tween(Motion.PANEL)) { it }
         ) {
-            now?.let { PlayerScreen(it, onClose = { playerOpen = false }) }
+            nowState.value?.let { PlayerScreen(it, onClose = { playerOpen = false }) }
         }
         // Above the mini player and the tabs, as in the prototype, and above the full player too.
         ToastHost(
@@ -383,3 +395,9 @@ private fun screenTransition(from: Screen, to: Screen): ContentTransform {
 
 /** A page slides in from a quarter of the screen's width: a hint of movement, not a full swipe. */
 private const val PAGE_NUDGE_DIVISOR = 4
+
+/** Reads the ticking player state in its own scope, so only the mini player redraws while something plays. */
+@Composable
+private fun LiveMiniPlayer(state: State<NowPlaying?>, onOpen: () -> Unit) {
+    state.value?.let { MiniPlayer(it, onOpen = onOpen) }
+}

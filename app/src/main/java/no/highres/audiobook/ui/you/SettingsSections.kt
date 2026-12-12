@@ -29,16 +29,21 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import no.highres.audiobook.R
+import no.highres.audiobook.settings.AppSettings
 import no.highres.audiobook.settings.PlaybackPrefs
 import no.highres.audiobook.settings.ThemeMode
 import no.highres.audiobook.ui.LocalContainer
+import no.highres.audiobook.ui.components.Group
 import no.highres.audiobook.ui.components.ListRow
+import no.highres.audiobook.ui.components.LocalRowInset
 import no.highres.audiobook.ui.components.Segmented
 import no.highres.audiobook.ui.components.Sheet
 import no.highres.audiobook.ui.components.ToggleRow
 import no.highres.audiobook.ui.components.nearestChoice
+import no.highres.audiobook.ui.theme.IconSize
 import no.highres.audiobook.ui.theme.Space
 import no.highres.audiobook.ui.theme.Theme
 import no.highres.audiobook.ui.theme.TouchTarget
@@ -53,26 +58,33 @@ fun PlaybackSection() {
     val prefs by container.settings.playback.collectAsState(initial = PlaybackPrefs())
     val scope = container.appScope
     SectionTitle(stringResource(R.string.playback))
+    Group {
+        PlaybackRows(prefs, container.settings, scope)
+    }
+}
+
+@Composable
+private fun PlaybackRows(prefs: PlaybackPrefs, settings: AppSettings, scope: CoroutineScope) {
     SegmentedRow(
         R.drawable.ic_rewind_backward_15,
         stringResource(R.string.skip_back_setting),
         SKIP_BACK_CHOICES,
         prefs.skipBackSec
     ) {
-        scope.launch { container.settings.setSkipBack(it) }
+        scope.launch { settings.setSkipBack(it) }
     }
     SegmentedRow(
         R.drawable.ic_rewind_forward_30,
         stringResource(R.string.skip_forward_setting),
         SKIP_FORWARD_CHOICES,
         prefs.skipForwardSec
-    ) { scope.launch { container.settings.setSkipForward(it) } }
+    ) { scope.launch { settings.setSkipForward(it) } }
     ToggleRow(
         stringResource(R.string.smart_rewind),
         stringResource(R.string.smart_rewind_hint),
         prefs.smartRewind,
         icon = R.drawable.ic_arrow_back_up
-    ) { on -> scope.launch { container.settings.setSmartRewind(on) } }
+    ) { on -> scope.launch { settings.setSmartRewind(on) } }
 }
 
 /** The You tab's Appearance group: System, Light or Dark. */
@@ -87,19 +99,24 @@ fun AppearanceSection() {
         stringResource(R.string.theme_dark)
     )
     SectionTitle(stringResource(R.string.appearance))
-    Row(
-        Modifier.fillMaxWidth().heightIn(min = TouchTarget).padding(horizontal = Space.s5, vertical = Space.s2),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text(
-            stringResource(R.string.theme),
-            style = Theme.type.body,
-            color = Theme.colors.text,
-            modifier = Modifier.weight(1f)
-        )
-        Segmented(labels, modes.indexOf(prefs.theme), { i ->
-            container.appScope.launch { container.settings.setTheme(modes[i]) }
-        }, Modifier.width(SEGMENTED_WIDE))
+    Group {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = TouchTarget)
+                .padding(horizontal = LocalRowInset.current, vertical = Space.s2),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                stringResource(R.string.theme),
+                style = Theme.type.body,
+                color = Theme.colors.text,
+                modifier = Modifier.weight(1f)
+            )
+            Segmented(labels, modes.indexOf(prefs.theme), { i ->
+                container.appScope.launch { container.settings.setTheme(modes[i]) }
+            }, Modifier.width(SEGMENTED_WIDE))
+        }
     }
 }
 
@@ -126,44 +143,46 @@ private fun ResumeDevices() {
         )
         if (info != null) container.appScope.launch { autoResume.added(info, fallbackName) }
     }
+    var removing by remember { mutableStateOf(false) }
     SectionTitle(stringResource(R.string.resume_when_connected))
-    devices.forEach { d ->
-        ToggleRow(
-            d.name,
-            if (d.enabled) stringResource(R.string.resume_device_hint) else null,
-            d.enabled,
-            icon = R.drawable.ic_bluetooth
-        ) { on -> container.appScope.launch { autoResume.setEnabled(d, on) } }
-    }
-    ListRow(
-        title = stringResource(R.string.add_device),
-        subtitle = if (devices.isEmpty()) stringResource(R.string.add_device_hint) else null,
-        icon = R.drawable.ic_plus,
-        titleColor = Theme.colors.accent,
-        onClick = {
-            failed = false
-            autoResume.pick(
-                onPending = { sender -> picker.launch(IntentSenderRequest.Builder(sender).build()) },
-                onAdded = { info -> container.appScope.launch { autoResume.added(info, fallbackName) } },
-                onFailed = { failed = true }
+    Group {
+        devices.forEach { d ->
+            ToggleRow(
+                d.name,
+                if (d.enabled) stringResource(R.string.resume_device_hint) else null,
+                d.enabled,
+                icon = R.drawable.ic_bluetooth
+            ) { on -> container.appScope.launch { autoResume.setEnabled(d, on) } }
+        }
+        ListRow(
+            title = stringResource(R.string.add_device),
+            subtitle = if (devices.isEmpty()) stringResource(R.string.add_device_hint) else null,
+            icon = R.drawable.ic_plus,
+            titleColor = Theme.colors.accent,
+            onClick = {
+                failed = false
+                autoResume.pick(
+                    onPending = { sender -> picker.launch(IntentSenderRequest.Builder(sender).build()) },
+                    onAdded = { info -> container.appScope.launch { autoResume.added(info, fallbackName) } },
+                    onFailed = { failed = true }
+                )
+            }
+        )
+        if (devices.isNotEmpty()) {
+            ListRow(
+                title = stringResource(R.string.remove_device),
+                icon = R.drawable.ic_trash,
+                titleColor = Theme.colors.textMuted,
+                onClick = { removing = true }
             )
         }
-    )
+    }
     if (failed) {
         Text(
             stringResource(R.string.add_device_failed),
             style = Theme.type.caption,
             color = Theme.colors.textMuted,
-            modifier = Modifier.padding(horizontal = Space.s5)
-        )
-    }
-    var removing by remember { mutableStateOf(false) }
-    if (devices.isNotEmpty()) {
-        ListRow(
-            title = stringResource(R.string.remove_device),
-            icon = R.drawable.ic_trash,
-            titleColor = Theme.colors.textMuted,
-            onClick = { removing = true }
+            modifier = Modifier.padding(horizontal = Space.s5, vertical = Space.s2)
         )
     }
     if (removing) {
@@ -196,11 +215,14 @@ private fun SegmentedRow(
 ) {
     val c = Theme.colors
     Row(
-        Modifier.fillMaxWidth().heightIn(min = TouchTarget).padding(horizontal = Space.s5, vertical = Space.s2),
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = TouchTarget)
+            .padding(horizontal = LocalRowInset.current, vertical = Space.s2),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(Space.s4)
+        horizontalArrangement = Arrangement.spacedBy(Space.s3)
     ) {
-        Icon(painterResource(icon), null, tint = c.textMuted, modifier = Modifier.size(20.dp))
+        Icon(painterResource(icon), null, tint = c.textMuted, modifier = Modifier.size(IconSize.md))
         Text(label, style = Theme.type.body, color = c.text, modifier = Modifier.weight(1f))
         Segmented(
             choices.map { stringResource(R.string.seconds_short, it) },

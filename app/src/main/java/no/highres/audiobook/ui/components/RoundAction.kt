@@ -19,6 +19,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import no.highres.audiobook.ui.theme.IconSize
 import no.highres.audiobook.ui.theme.Radius
 import no.highres.audiobook.ui.theme.Space
 import no.highres.audiobook.ui.theme.Theme
@@ -42,7 +43,7 @@ fun RoundAction(@DrawableRes icon: Int, label: String, onClick: () -> Unit) {
                 .border(1.dp, c.border, CircleShape),
             contentAlignment = Alignment.Center
         ) {
-            Icon(painterResource(icon), null, tint = c.text, modifier = Modifier.size(20.dp))
+            Icon(painterResource(icon), null, tint = c.text, modifier = Modifier.size(IconSize.md))
         }
         Text(label, style = Theme.type.caption, color = c.textMuted)
     }

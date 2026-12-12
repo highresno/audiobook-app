@@ -7,6 +7,7 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import no.highres.audiobook.MainActivity
@@ -19,7 +20,10 @@ object UpdateNotification {
     const val ACTION_INSTALL = "no.highres.audiobook.action.INSTALL_UPDATE"
 
     fun showReady(context: Context, versionName: String) {
-        val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) ==
+        // Before Android 13 there is no such permission to ask for: notifications are allowed by default. Checking it
+        // there would always say "denied" and the update note would never show.
+        val granted = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) ==
             PackageManager.PERMISSION_GRANTED
         if (!granted) return
         val nm = context.getSystemService(NotificationManager::class.java)

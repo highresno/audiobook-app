@@ -41,4 +41,11 @@ class PodcastIdsTest {
         assertNull(PodcastIds.movedFeed(now, "not a link"))
         assertNull(PodcastIds.movedFeed(now, "ftp://x.example.com/feed"))
     }
+
+    @Test
+    fun `feed key ignores the scheme, a trailing slash and the host's capitals`() {
+        val key = PodcastIds.feedKey("https://Feeds.Example.com/show/rss/")
+        assertEquals(key, PodcastIds.feedKey("http://feeds.example.com/show/rss"))
+        assertEquals("feeds.example.com/show/RSS", PodcastIds.feedKey("https://feeds.example.com/show/RSS"))
+    }
 }

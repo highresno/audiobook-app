@@ -40,6 +40,7 @@ import no.highres.audiobook.ui.components.CoverImage
 import no.highres.audiobook.ui.components.GhostCover
 import no.highres.audiobook.ui.components.IconAction
 import no.highres.audiobook.ui.components.ListRow
+import no.highres.audiobook.ui.theme.IconSize
 import no.highres.audiobook.ui.theme.Radius
 import no.highres.audiobook.ui.theme.Space
 import no.highres.audiobook.ui.theme.Theme
@@ -91,7 +92,7 @@ fun PodcastsScreen(onOpenPodcast: (String) -> Unit, onOpenPlayer: () -> Unit) {
                     painterResource(R.drawable.ic_chevron_right),
                     null,
                     tint = Theme.colors.textMuted,
-                    modifier = Modifier.size(16.dp)
+                    modifier = Modifier.size(IconSize.sm)
                 )
             }
         }
@@ -161,7 +162,12 @@ private fun PodcastRow(row: PodcastWithNew, onClick: () -> Unit) {
                 color = c.accent
             )
         }
-        Icon(painterResource(R.drawable.ic_chevron_right), null, tint = c.textMuted, modifier = Modifier.size(16.dp))
+        Icon(
+            painterResource(R.drawable.ic_chevron_right),
+            null,
+            tint = c.textMuted,
+            modifier = Modifier.size(IconSize.sm)
+        )
     }
 }
 

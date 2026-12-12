@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Home-screen widget: cover, title and author, then skip back, play, skip forward and the sleep timer. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
     android:id="@+id/widget_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
@@ -12,6 +13,7 @@
     <LinearLayout
         android:id="@+id/widget_header"
         android:layout_width="match_parent"
+        android:baselineAligned="false"
         android:layout_height="wrap_content"
         android:gravity="center_vertical"
         android:orientation="horizontal">
@@ -38,7 +40,8 @@
                 android:clipToOutline="true"
                 android:importantForAccessibility="no"
                 android:scaleType="centerCrop"
-                android:visibility="gone" />
+                android:visibility="gone"
+                tools:targetApi="31" />
         </FrameLayout>
 
         <LinearLayout
@@ -75,6 +78,7 @@
     <LinearLayout
         android:id="@+id/widget_controls"
         android:layout_width="match_parent"
+        android:baselineAligned="false"
         android:layout_height="wrap_content"
         android:layout_marginTop="10dp"
         android:gravity="center_vertical"

@@ -71,6 +71,7 @@ import no.highres.audiobook.ui.components.TextAction
 import no.highres.audiobook.ui.drive.WelcomeScreen
 import no.highres.audiobook.ui.drive.rememberDriveConnector
 import no.highres.audiobook.ui.format.hoursMinutes
+import no.highres.audiobook.ui.theme.IconSize
 import no.highres.audiobook.ui.theme.Radius
 import no.highres.audiobook.ui.theme.Space
 import no.highres.audiobook.ui.theme.Theme
@@ -204,12 +205,23 @@ fun LibraryScreen(onImport: () -> Unit, onOpenBook: (String) -> Unit, onPlay: (S
                             painterResource(R.drawable.ic_chevron_right),
                             null,
                             tint = Theme.colors.textMuted,
-                            modifier = Modifier.size(16.dp)
+                            modifier = Modifier.size(IconSize.sm)
                         )
                     }
                 }
             }
         } else if (!searching && filter == LibraryFilter.SERIES) {
+            if (seriesGroups.isEmpty()) {
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    Text(
+                        stringResource(R.string.series_empty),
+                        style = Theme.type.body,
+                        color = Theme.colors.textMuted,
+                        modifier = Modifier.padding(vertical = Space.s8),
+                        textAlign = TextAlign.Center
+                    )
+                }
+            }
             seriesGroups.forEach { group ->
                 item(span = { GridItemSpan(maxLineSpan) }, key = "series:" + group.series) {
                     SeriesHeader(group.series, group.books.size)
@@ -385,7 +397,12 @@ private fun FilterRow(filter: LibraryFilter, author: String?, count: Int, onClic
                 style = Theme.type.bodyStrong,
                 color = c.text
             )
-            Icon(painterResource(R.drawable.ic_chevron_down), null, tint = c.textMuted, modifier = Modifier.size(16.dp))
+            Icon(
+                painterResource(R.drawable.ic_chevron_down),
+                null,
+                tint = c.textMuted,
+                modifier = Modifier.size(IconSize.sm)
+            )
         }
         Spacer(Modifier.weight(1f))
         Text(
@@ -443,7 +460,7 @@ private fun BookTile(book: Book, active: Boolean, seriesNumber: String? = null, 
                     painterResource(R.drawable.ic_alert_triangle),
                     null,
                     tint = c.warning,
-                    modifier = Modifier.size(14.dp)
+                    modifier = Modifier.size(IconSize.xs)
                 )
                 Text(stringResource(R.string.upload_failed), style = Theme.type.caption, color = c.textMuted)
             }
@@ -491,7 +508,7 @@ private fun BookTile(book: Book, active: Boolean, seriesNumber: String? = null, 
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.s1)) {
             if (metaIcon != null) {
-                Icon(painterResource(metaIcon), null, tint = c.textMuted, modifier = Modifier.size(14.dp))
+                Icon(painterResource(metaIcon), null, tint = c.textMuted, modifier = Modifier.size(IconSize.xs))
             }
             Text(
                 meta,
@@ -541,7 +558,7 @@ private fun ReconnectNote() {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(Space.s3)
     ) {
-        Icon(painterResource(R.drawable.ic_cloud_off), null, tint = c.warning, modifier = Modifier.size(20.dp))
+        Icon(painterResource(R.drawable.ic_cloud_off), null, tint = c.warning, modifier = Modifier.size(IconSize.md))
         Text(
             stringResource(R.string.drive_needs_reconnect),
             style = Theme.type.small,
@@ -561,7 +578,7 @@ private fun OfflineNote() {
         verticalAlignment = Alignment.Top,
         horizontalArrangement = Arrangement.spacedBy(Space.s2)
     ) {
-        Icon(painterResource(R.drawable.ic_cloud_off), null, tint = c.warning, modifier = Modifier.size(16.dp))
+        Icon(painterResource(R.drawable.ic_cloud_off), null, tint = c.warning, modifier = Modifier.size(IconSize.sm))
         Text(stringResource(R.string.drive_offline_note), style = Theme.type.small, color = c.textMuted)
     }
 }

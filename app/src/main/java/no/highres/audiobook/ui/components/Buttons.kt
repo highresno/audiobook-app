@@ -31,6 +31,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import no.highres.audiobook.R
+import no.highres.audiobook.ui.theme.IconSize
 import no.highres.audiobook.ui.theme.Radius
 import no.highres.audiobook.ui.theme.Space
 import no.highres.audiobook.ui.theme.Theme
@@ -56,7 +57,7 @@ fun PrimaryButton(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(Space.s2, Alignment.CenterHorizontally)
     ) {
-        if (icon != null) Icon(painterResource(icon), null, tint = c.bg, modifier = Modifier.size(18.dp))
+        if (icon != null) Icon(painterResource(icon), null, tint = c.bg, modifier = Modifier.size(IconSize.md))
         Text(text, style = Theme.type.bodyStrong, color = if (enabled) c.bg else c.textMuted)
     }
 }

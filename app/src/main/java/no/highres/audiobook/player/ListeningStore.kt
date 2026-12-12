@@ -1,6 +1,7 @@
 package no.highres.audiobook.player
 
 import android.net.Uri
+import androidx.core.net.toUri
 import java.io.File
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -16,7 +17,6 @@ import no.highres.audiobook.data.Episode
 import no.highres.audiobook.data.Podcast
 import no.highres.audiobook.data.PodcastDao
 import no.highres.audiobook.data.statusWhenNotFinished
-import no.highres.audiobook.podcast.IntroOutro
 import no.highres.audiobook.podcast.PodcastIds
 
 /** One piece of audio of an item: a book file, or an episode's stream or download. */
@@ -43,7 +43,7 @@ class ListeningStore(private val books: BookDao, private val podcasts: PodcastDa
             val source = if (local != null) {
                 AudioSource(Uri.fromFile(local), e.durationMs, isStream = false)
             } else {
-                AudioSource(Uri.parse(e.audioUrl), e.durationMs, isStream = true)
+                AudioSource(e.audioUrl.toUri(), e.durationMs, isStream = true)
             }
             return LoadedItem(episodeItem(e, p), emptyList(), listOf(source))
         }
@@ -162,7 +162,8 @@ class ListeningStore(private val books: BookDao, private val podcasts: PodcastDa
             skipSilence = p.skipSilence,
             voiceBoost = p.voiceBoost,
             pausedAt = e.pausedAt,
-            finished = e.played || IntroOutro.isPlayed(e.positionMs, e.durationMs),
+            // Only the played mark: a stored length can be a different fetch of the stream (ads), never a reason to restart.
+            finished = e.played,
             podcastId = p.id,
             introSkipSec = p.introSkipSec,
             outroSkipSec = p.outroSkipSec,

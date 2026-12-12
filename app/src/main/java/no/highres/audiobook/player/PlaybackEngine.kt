@@ -6,6 +6,7 @@ import android.net.Uri
 import android.os.SystemClock
 import android.util.Log
 import androidx.annotation.OptIn
+import androidx.core.net.toUri
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.ForwardingPlayer
@@ -579,13 +580,18 @@ class PlaybackEngine(
         }
         saveNow()
         store.setFinished(item ?: it, finished)
-        if (finished && !it.isEpisode) sessions.finishedByHand(it.id, position())
+        if (!it.isEpisode) {
+            if (finished) sessions.finishedByHand(it.id, position()) else sessions.unfinishedByHand(it.id)
+        }
         publish()
         return true
     }
 
     /** A book that is not loaded was marked finished from a menu: it counts in the stats like one listened to the end. */
     fun recordFinishedByHand(bookId: String, positionMs: Long) = sessions.finishedByHand(bookId, positionMs)
+
+    /** A book that is not loaded was marked not finished: it leaves "finished this year" again. */
+    fun recordUnfinishedByHand(bookId: String) = sessions.unfinishedByHand(bookId)
 
     /**
      * Stops and forgets the loaded item if [match] says so, for example before its files are deleted. It waits for
@@ -666,7 +672,7 @@ class PlaybackEngine(
         // Local images go out as content links: the car and System UI can't read the app's own files.
         val artwork = it.artwork?.let { a ->
             when {
-                a.startsWith("http") -> Uri.parse(a)
+                a.startsWith("http") -> a.toUri()
                 it.isEpisode -> it.podcastId?.let { p -> CoverProvider.podcastUri(p, a) }
                 else -> CoverProvider.bookUri(it.id, a)
             }

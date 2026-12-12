@@ -30,6 +30,12 @@ class SessionRecorderTest {
 
         override fun observeRows(since: Long): Flow<List<SessionRow>> = emptyFlow()
 
+        override suspend fun deleteLastMark(itemId: String, reason: SessionEnd) {
+            saved.filter { it.itemId == itemId && it.endReason == reason && it.startedAt == it.endedAt }
+                .maxByOrNull { it.endedAt }
+                ?.let { saved.remove(it) }
+        }
+
         override suspend fun deleteBefore(before: Long) = Unit
     }
     private var now = 0L
@@ -115,5 +121,23 @@ class SessionRecorderTest {
         assertEquals(SessionEnd.SEEKED, saved[0].endReason)
         assertEquals(30_000L, saved[0].endedAt)
         assertEquals(600_000L, saved[1].fromMs)
+    }
+
+    @Test
+    fun undoingMarkFinishedTakesTheBookOutOfTheStatsAgain() {
+        now = 5_000
+        recorder.finishedByHand("b", 9_000)
+        assertEquals(1, saved.count { it.endReason == SessionEnd.FINISHED })
+        recorder.unfinishedByHand("b")
+        assertEquals(0, saved.count { it.endReason == SessionEnd.FINISHED })
+    }
+
+    @Test
+    fun undoingNeverRemovesABookListenedToTheEnd() {
+        recorder.start("b", 0)
+        now = 60_000
+        recorder.end(60_000, SessionEnd.FINISHED)
+        recorder.unfinishedByHand("b")
+        assertEquals(1, saved.count { it.endReason == SessionEnd.FINISHED })
     }
 }

@@ -67,9 +67,8 @@ class LibraryBackupWorker(context: Context, params: WorkerParameters) : Coroutin
             val text = LibrarySnapshotJson.encode(container.drive.snapshot())
             api.putSmallFile(existing?.id, DriveSync.LIBRARY_FILE, rootId, "application/json", text.toByteArray())
             container.settings.setLastBackupAt(System.currentTimeMillis())
-            // A change that arrived while this ran was not in the snapshot: run once more so it is not lost.
-            val again = container.drive.backupDirtyAgain() || (imagesLeft && runAttemptCount < MAX_ATTEMPTS)
-            if (again) Result.retry() else Result.success()
+            // A change that arrived while this ran has already queued a follow-up backup (DriveSync.scheduleBackup).
+            if (imagesLeft && runAttemptCount < MAX_ATTEMPTS) Result.retry() else Result.success()
         } catch (_: DriveAuthException) {
             container.settings.setNeedsReconnect(true)
             Result.failure()

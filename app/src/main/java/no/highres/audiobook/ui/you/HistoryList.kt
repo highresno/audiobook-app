@@ -11,6 +11,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import java.util.Date
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import no.highres.audiobook.R
@@ -37,6 +41,10 @@ fun rememberHistory(itemId: String? = null, limit: Int = Int.MAX_VALUE): List<Hi
         container.db.sessions().observeRows(since).map { rows ->
             History.events(if (itemId == null) rows else rows.filter { it.itemId == itemId }, limit)
         }
+            // Room sends new rows every few seconds while listening; work them out off the main thread.
+            .conflate()
+            .flowOn(Dispatchers.Default)
+            .distinctUntilChanged()
     }.collectAsState(initial = null)
     return events
 }

@@ -1,5 +1,6 @@
 package no.highres.audiobook.importer
 
+import android.annotation.SuppressLint
 import android.media.AudioFormat
 import android.media.MediaCodec
 import android.media.MediaExtractor
@@ -18,8 +19,13 @@ import kotlinx.coroutines.ensureActive
 object SilenceScanner {
     const val WINDOW_MS = 100L
     private const val TAG = "SilenceScanner"
+    private const val MAX_IDLE_ROUNDS = 200
     private const val TIMEOUT_US = 10_000L
     private const val INT32_FULL_SCALE = 2_147_483_648f
+
+    // The 24- and 32-bit constants are Android 12 values; on older phones decoders never report them, so the
+    // inlined numbers simply never match.
+    @SuppressLint("InlinedApi")
     private val READABLE_ENCODINGS = setOf(
         AudioFormat.ENCODING_PCM_16BIT,
         AudioFormat.ENCODING_PCM_FLOAT,
@@ -71,11 +77,16 @@ object SilenceScanner {
         var encoding = AudioFormat.ENCODING_PCM_16BIT
         var inputDone = false
         var lastPct = -1
+        // Rounds in a row where the decoder neither took input nor gave output. Some decoders never signal the
+        // end of the stream (or stall on a damaged tail); without this the import would wait forever.
+        var idle = 0
         while (true) {
             coroutineContext.ensureActive()
+            var moved = false
             if (!inputDone) {
                 val inIndex = codec.dequeueInputBuffer(TIMEOUT_US)
                 if (inIndex >= 0) {
+                    moved = true
                     val buffer = codec.getInputBuffer(inIndex)!!
                     val size = extractor.readSampleData(buffer, 0)
                     if (size < 0) {
@@ -96,6 +107,12 @@ object SilenceScanner {
                 }
             }
             val outIndex = codec.dequeueOutputBuffer(info, TIMEOUT_US)
+            if (outIndex >= 0 || outIndex == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) moved = true
+            idle = if (moved) 0 else idle + 1
+            if (idle >= MAX_IDLE_ROUNDS) {
+                // Everything was read: keep what was measured. Stuck midway: give up, and the caller splits evenly.
+                if (inputDone) break else return null
+            }
             when {
                 outIndex == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> {
                     val out = codec.outputFormat

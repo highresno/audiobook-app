@@ -24,6 +24,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import no.highres.audiobook.ui.theme.IconSize
 import no.highres.audiobook.ui.theme.Space
 import no.highres.audiobook.ui.theme.Theme
 import no.highres.audiobook.ui.theme.TouchTarget
@@ -37,7 +38,7 @@ fun ListRow(
     @DrawableRes icon: Int? = null,
     highlighted: Boolean = false,
     titleColor: Color = Color.Unspecified,
-    horizontalPadding: Dp = Space.s5,
+    horizontalPadding: Dp = LocalRowInset.current,
     onClick: (() -> Unit)? = null,
     /** Set for a row that switches something on or off: TalkBack then reads the whole row as one switch. */
     toggled: Boolean? = null,
@@ -66,7 +67,7 @@ fun ListRow(
                 painterResource(icon),
                 null,
                 tint = if (highlighted) c.accent else c.textMuted,
-                modifier = Modifier.size(20.dp)
+                modifier = Modifier.size(IconSize.md)
             )
         }
         Column(Modifier.weight(1f)) {

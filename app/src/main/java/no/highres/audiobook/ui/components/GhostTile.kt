@@ -22,6 +22,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import no.highres.audiobook.R
+import no.highres.audiobook.ui.theme.IconSize
 import no.highres.audiobook.ui.theme.Radius
 import no.highres.audiobook.ui.theme.Space
 import no.highres.audiobook.ui.theme.Theme
@@ -52,7 +53,7 @@ fun GhostCover(modifier: Modifier = Modifier) {
             painterResource(R.drawable.ic_plus),
             contentDescription = null,
             tint = Theme.colors.textMuted,
-            modifier = Modifier.size(24.dp)
+            modifier = Modifier.size(IconSize.lg)
         )
     }
 }
