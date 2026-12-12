@@ -2,6 +2,7 @@ package no.highres.audiobook
 
 import android.app.Application
 import kotlinx.coroutines.launch
+import no.highres.audiobook.podcast.PlayedDownloadsWorker
 import no.highres.audiobook.update.UpdateWorker
 import no.highres.audiobook.widget.WidgetRenderer
 
@@ -15,6 +16,10 @@ class AudiobookApp : Application() {
         container.startLibraryBackupWatcher()
         if (WidgetRenderer.placedIds(this).isNotEmpty()) container.startWidgetWatcher()
         container.appScope.launch { container.drive.requeuePending() }
+        // "Remove played downloads": the daily cleanup follows the setting.
+        container.appScope.launch {
+            container.settings.removePlayedAfterDays.collect { PlayedDownloadsWorker.schedule(this@AudiobookApp, it) }
+        }
         container.appScope.launch {
             container.podcasts.requeueDownloads()
             container.podcasts.ensurePeriodicRefresh()

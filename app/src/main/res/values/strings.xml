@@ -327,6 +327,13 @@
     <string name="waiting_for_wifi_upload">Backs up on Wi‑Fi</string>
     <string name="use_mobile_data">Use mobile data</string>
     <string name="playback">Playback</string>
+    <string name="remove_played_downloads">Remove played downloads</string>
+    <string name="remove_played_downloads_hint">Played episodes leave the phone after this long. They can still be streamed.</string>
+    <string name="keep_downloads">Never</string>
+    <plurals name="after_days">
+        <item quantity="one">%d day</item>
+        <item quantity="other">%d days</item>
+    </plurals>
     <string name="skip_back_setting">Skip back</string>
     <string name="skip_forward_setting">Skip forward</string>
     <string name="smart_rewind">Smart rewind</string>

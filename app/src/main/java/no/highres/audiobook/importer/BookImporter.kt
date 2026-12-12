@@ -104,10 +104,13 @@ class BookImporter(private val context: Context, private val books: BookDao) {
                     }
                 }
                 val imported = local.map { (p, f) ->
-                    val marks = if (f.extension in MP4_EXTENSIONS) {
-                        RandomAccessFile(f, "r").use { Mp4Chapters.read(FileByteSource(it)) }
-                    } else {
-                        emptyList()
+                    val marks = when (f.extension) {
+                        in MP4_EXTENSIONS -> RandomAccessFile(f, "r").use { Mp4Chapters.read(FileByteSource(it)) }
+
+                        // MP3 books from many shops carry their chapters in the ID3 tag; then no silence search.
+                        "mp3" -> RandomAccessFile(f, "r").use { Id3Chapters.read(FileByteSource(it)) }
+
+                        else -> emptyList()
                     }
                     ImportedFile(p.name, durationOf(f), marks)
                 }.let { files -> withFoundChapters(files, local.map { it.second }, onFindingChapters) }

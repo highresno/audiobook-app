@@ -10,6 +10,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.DrawableRes
 import androidx.annotation.RequiresApi
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -27,11 +28,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import no.highres.audiobook.R
+import no.highres.audiobook.podcast.PlayedDownloads
 import no.highres.audiobook.settings.AppSettings
 import no.highres.audiobook.settings.PlaybackPrefs
 import no.highres.audiobook.settings.ThemeMode
@@ -85,6 +88,52 @@ private fun PlaybackRows(prefs: PlaybackPrefs, settings: AppSettings, scope: Cor
         prefs.smartRewind,
         icon = R.drawable.ic_arrow_back_up
     ) { on -> scope.launch { settings.setSmartRewind(on) } }
+}
+
+/** The You tab's Podcasts group: when played episodes' downloads leave the phone. */
+@Composable
+fun PodcastsSection() {
+    val container = LocalContainer.current
+    val days by container.settings.removePlayedAfterDays.collectAsState(initial = 0)
+    val choices = PlayedDownloads.CHOICES_DAYS
+    val labels = choices.map { d ->
+        if (d == 0) stringResource(R.string.keep_downloads) else pluralStringResource(R.plurals.after_days, d, d)
+    }
+    SectionTitle(stringResource(R.string.tab_podcasts))
+    Group {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = LocalRowInset.current, vertical = Space.s3),
+            verticalArrangement = Arrangement.spacedBy(Space.s2)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(Space.s3)
+            ) {
+                Icon(
+                    painterResource(R.drawable.ic_trash),
+                    null,
+                    tint = Theme.colors.textMuted,
+                    modifier = Modifier.size(IconSize.md)
+                )
+                Text(
+                    stringResource(R.string.remove_played_downloads),
+                    style = Theme.type.body,
+                    color = Theme.colors.text,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+            Segmented(labels, nearestChoice(choices, days), { i ->
+                container.appScope.launch { container.settings.setRemovePlayedAfterDays(choices[i]) }
+            }, Modifier.fillMaxWidth())
+            Text(
+                stringResource(R.string.remove_played_downloads_hint),
+                style = Theme.type.caption,
+                color = Theme.colors.textMuted
+            )
+        }
+    }
 }
 
 /** The You tab's Appearance group: System, Light or Dark. */

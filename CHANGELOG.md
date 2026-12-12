@@ -16,6 +16,8 @@ Audit: [docs/audits/round-13-2026-12-12.md](docs/audits/round-13-2026-12-12.md)
 - Drive asks Google Play services for a sign-in token once every 40 minutes instead of before every request, which was more than 130 extra calls for a 1 GB upload (B9).
 
 ### Added
+- MP3 books that carry their chapters in the file (ID3 chapter frames, common from audiobook shops and converters) keep those chapters and their names at import, instead of chapters found at long pauses. Versions 2.3 and 2.4 of the tag are read, with titles in any of its text encodings (§4.1). Spec: [docs/specs/id3-chapters-and-played-downloads.md](docs/specs/id3-chapters-and-played-downloads.md).
+- "Remove played downloads" in a new Podcasts group on the You tab: Never (the default), 1 day or 7 days. Once a day, played episodes downloaded that long after their last listening lose the file and can still be streamed. The episode in the player keeps its file (§4.3).
 - A thin ring turns around the play button, and the mini player's line moves, while a stream takes more than a moment to start, so a Pause button with no sound never looks broken (U3).
 - A paused episode in the player can have its download removed; it then streams from the same place, so the player stays as it was (B5).
 

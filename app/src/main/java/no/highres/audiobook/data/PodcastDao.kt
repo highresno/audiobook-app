@@ -163,6 +163,9 @@ interface PodcastDao {
     @Query("SELECT * FROM episodes WHERE podcastId = :podcastId AND localPath IS NOT NULL")
     suspend fun withLocalFiles(podcastId: String): List<Episode>
 
+    @Query("SELECT * FROM episodes WHERE download = 'DONE' AND localPath IS NOT NULL")
+    suspend fun downloaded(): List<Episode>
+
     @Query("SELECT * FROM episodes WHERE download = 'QUEUED' OR download = 'DOWNLOADING'")
     suspend fun pendingDownloads(): List<Episode>
 }

@@ -170,6 +170,7 @@ fun YouScreen(onOpenPlayer: () -> Unit) {
             modifier = Modifier.padding(horizontal = Space.s5, vertical = Space.s3)
         )
         PlaybackSection()
+        PodcastsSection()
         ResumeSection()
         AppearanceSection()
         UpdatesSection()

@@ -77,6 +77,7 @@ class AppSettings(private val context: Context) {
         val smartRewind = booleanPreferencesKey("smart_rewind")
         val theme = stringPreferencesKey("theme")
         val resumeDevices = stringPreferencesKey("resume_devices")
+        val removePlayedAfterDays = intPreferencesKey("remove_played_downloads_days")
     }
 
     val drive: Flow<DriveSettings> = context.store.data.map { it.toDrive() }
@@ -99,6 +100,12 @@ class AppSettings(private val context: Context) {
     suspend fun setSmartRewind(on: Boolean) = context.store.edit { it[Keys.smartRewind] = on }
 
     suspend fun setTheme(mode: ThemeMode) = context.store.edit { it[Keys.theme] = mode.name }
+
+    /** Days after which a played episode's download is removed; 0 keeps downloads until removed by hand. */
+    val removePlayedAfterDays: Flow<Int> =
+        context.store.data.map { it[Keys.removePlayedAfterDays] ?: 0 }.distinctUntilChanged()
+
+    suspend fun setRemovePlayedAfterDays(days: Int) = context.store.edit { it[Keys.removePlayedAfterDays] = days }
 
     /** Puts back what library.json held, on a fresh install's first connect. */
     suspend fun restorePlayback(prefs: PlaybackPrefs, wifiOnly: Boolean) = context.store.edit {
