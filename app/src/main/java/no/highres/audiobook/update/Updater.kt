@@ -148,11 +148,34 @@ class Updater(
             if (!sizeOk || !hashOk || !part.renameTo(target)) throw IOException("The download was damaged")
             _state.value = UpdateState.Ready(update)
             true
-        } catch (e: IOException) {
+        } catch (e: CancellationException) {
+            // Stopped part-way (the app is closing): leave nothing half-written and offer the download again.
+            part.delete()
+            _state.value = UpdateState.Available(update)
+            throw e
+        } catch (e: Exception) {
             part.delete()
             _state.value = UpdateState.Failed(update)
             false
         }
+    }
+
+    /**
+     * Starts a download the user asked for. It runs in the app's scope, so leaving the You tab or turning
+     * the phone does not stop it half-way.
+     */
+    fun startDownload(update: AvailableUpdate) {
+        if (_state.value is UpdateState.Downloading) return
+        scope.launch { download(update) }
+    }
+
+    /** Starts an install or a check the user asked for, outliving the screen that asked. */
+    fun startInstall() {
+        scope.launch { install() }
+    }
+
+    fun startCheck() {
+        scope.launch { check(userAsked = true) }
     }
 
     /**
@@ -207,9 +230,11 @@ class Updater(
                     (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) PendingIntent.FLAG_MUTABLE else 0)
                 session.commit(PendingIntent.getBroadcast(context, id, intent, flags).intentSender)
             }
-        } catch (e: IOException) {
+        } catch (e: CancellationException) {
             _state.value = UpdateState.Ready(update)
-        } catch (e: SecurityException) {
+            throw e
+        } catch (e: Exception) {
+            // Android refused to open an install session: keep the download and let the user try again.
             _state.value = UpdateState.Ready(update)
         }
     }

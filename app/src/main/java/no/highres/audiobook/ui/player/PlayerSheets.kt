@@ -93,7 +93,8 @@ fun AudioSettingsSheet(
     var shown by remember { mutableFloatStateOf(speed) }
     var silence by remember { mutableStateOf(skipSilence) }
     var boost by remember { mutableStateOf(voiceBoost) }
-    Sheet(onDismiss, title = stringResource(R.string.speed_title, speedLabel(shown))) {
+    val shownLabel = speedLabel(shown)
+    Sheet(onDismiss, title = stringResource(R.string.speed_title, shownLabel)) {
         Slider(
             value = shown,
             onValueChange = { shown = (Math.round(it * 20) / 20f) },
@@ -105,7 +106,7 @@ fun AudioSettingsSheet(
                 inactiveTrackColor = c.borderControl
             ),
             // TalkBack reads "1.25×", not a raw number.
-            modifier = Modifier.padding(horizontal = Space.s5).semantics { stateDescription = speedLabel(shown) }
+            modifier = Modifier.padding(horizontal = Space.s5).semantics { stateDescription = shownLabel }
         )
         Row(
             Modifier.fillMaxWidth().padding(horizontal = Space.s3),

@@ -1,0 +1,17 @@
+package no.highres.audiobook.drive
+
+import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
+
+/**
+ * Turns the library's backup key into "back up now" signals.
+ *
+ * Room re-emits a query on every write to its table, even when the rows it returns are the same. Position saves
+ * write the books table every few seconds while listening, so without [distinctUntilChanged] each save would
+ * schedule another library.json upload. The first value is what is already backed up, so it is dropped.
+ */
+@OptIn(FlowPreview::class)
+fun <T> Flow<T>.backupTriggers(debounceMs: Long): Flow<T> = distinctUntilChanged().drop(1).debounce(debounceMs)

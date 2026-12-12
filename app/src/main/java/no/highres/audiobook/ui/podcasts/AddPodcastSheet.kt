@@ -10,11 +10,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -29,7 +27,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
@@ -48,6 +45,7 @@ import no.highres.audiobook.podcast.PodcastHit
 import no.highres.audiobook.podcast.PodcastIds
 import no.highres.audiobook.ui.LocalContainer
 import no.highres.audiobook.ui.components.CoverImage
+import no.highres.audiobook.ui.components.SearchField
 import no.highres.audiobook.ui.components.SecondaryButton
 import no.highres.audiobook.ui.components.Segmented
 import no.highres.audiobook.ui.components.Sheet
@@ -109,15 +107,10 @@ private fun SearchPane() {
         }
     }
 
-    OutlinedTextField(
+    SearchField(
         query,
         { query = it },
-        placeholder = { Text(stringResource(R.string.search_podcasts_hint)) },
-        leadingIcon = { Icon(painterResource(R.drawable.ic_search), null, modifier = Modifier.size(18.dp)) },
-        singleLine = true,
-        shape = RoundedCornerShape(Radius.full),
-        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-        colors = fieldColors(),
+        hint = stringResource(R.string.search_podcasts_hint),
         modifier = Modifier.fillMaxWidth().padding(horizontal = Space.s5, vertical = Space.s2)
     )
     when {

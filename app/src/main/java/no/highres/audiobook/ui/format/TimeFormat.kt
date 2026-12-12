@@ -1,5 +1,9 @@
 package no.highres.audiobook.ui.format
 
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.res.stringResource
+import no.highres.audiobook.R
+
 /** Clock style: 4:05, 1:02:03. */
 fun clock(ms: Long): String {
     val s = (ms.coerceAtLeast(0) / 1000)
@@ -17,9 +21,12 @@ fun hoursMinutes(ms: Long): String {
     return if (h > 0) "${h}h ${m}m" else "${m}m"
 }
 
-/** Speed label: 1×, 1.25×, 0.8×. */
-fun speedLabel(speed: Float): String {
+/** The number in a speed label: 1, 1.25, 0.8. */
+fun speedNumber(speed: Float): String {
     val rounded = Math.round(speed * 100) / 100f
-    val text = if (rounded == rounded.toInt().toFloat()) rounded.toInt().toString() else rounded.toString()
-    return "$text×"
+    return if (rounded == rounded.toInt().toFloat()) rounded.toInt().toString() else rounded.toString()
 }
+
+/** Speed label: 1×, 1.25×, 0.8×. */
+@Composable
+fun speedLabel(speed: Float): String = stringResource(R.string.speed_value, speedNumber(speed))

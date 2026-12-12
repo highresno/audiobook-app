@@ -5,7 +5,6 @@
     <string name="tab_library">Library</string>
     <string name="tab_podcasts">Podcasts</string>
     <string name="tab_you">You</string>
-    <string name="coming_later">Coming in a later update.</string>
 
     <!-- Common -->
     <string name="back">Back</string>
@@ -23,6 +22,10 @@
     <string name="library_empty_title">Your library is empty</string>
     <string name="library_empty_body">Import an audiobook from your phone. The app keeps its own copy, so you can delete the original.</string>
     <string name="library_filter_empty">Nothing here yet.</string>
+    <string name="search_library">Search library</string>
+    <string name="search_library_hint">Title, author or series</string>
+    <string name="search_library_empty">No books match “%1$s”.</string>
+    <string name="clear_search">Clear search</string>
     <string name="filter_title">Show</string>
     <string name="filter_all">All books</string>
     <string name="filter_in_progress">In progress</string>
@@ -48,6 +51,7 @@
     <string name="import_m4b_hint">One M4B or MP3 file</string>
     <string name="import_folder">Choose a folder</string>
     <string name="import_folder_hint">A folder of MP3 files, one book</string>
+    <string name="importing_title">Importing audiobook</string>
     <string name="importing_pct">Importing audiobook · %1$d%%</string>
     <string name="already_in_library">This book is already in your library</string>
     <string name="import_failed">Import didn’t work</string>
@@ -113,6 +117,8 @@
     <string name="playback_error">This audio can’t be played. The file may be missing or damaged.</string>
     <string name="chapter_of">%1$d of %2$d</string>
     <string name="speed_title">Speed %1$s</string>
+    <string name="speed_value">%1$s×</string>
+    <string name="audio_output">Audio output</string>
     <string name="skip_silence">Skip silence</string>
     <string name="skip_silence_hint">Shortens long pauses</string>
     <string name="voice_boost">Voice boost</string>
@@ -220,7 +226,6 @@
         <item quantity="one">%d episode · image from the feed</item>
         <item quantity="other">%d episodes · image from the feed</item>
     </plurals>
-    <string name="now_following">Following %1$s</string>
     <string name="episodes">Episodes</string>
     <string name="no_episodes">No episodes yet.</string>
     <string name="refresh_failed">Couldn’t check for new episodes. Showing the ones on your phone.</string>
@@ -255,7 +260,6 @@
     <string name="saved_for_this_podcast">Saved for this podcast.</string>
     <string name="sleep_end_of_episode">End of episode</string>
     <string name="downloading_episode">Downloading %1$s</string>
-    <string name="playing_now">Playing</string>
     <!-- Up next -->
     <string name="up_next">Up next</string>
     <string name="up_next_empty">Your queue is empty. Add books or episodes with Up next.</string>

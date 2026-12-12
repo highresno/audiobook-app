@@ -6,13 +6,10 @@ import android.util.Log
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -21,8 +18,10 @@ import no.highres.audiobook.data.BookEditor
 import no.highres.audiobook.drive.ConnectState
 import no.highres.audiobook.drive.DriveAuth
 import no.highres.audiobook.drive.DriveSync
+import no.highres.audiobook.drive.backupTriggers
 import no.highres.audiobook.importer.BookImporter
 import no.highres.audiobook.importer.ImportController
+import no.highres.audiobook.importer.ImportService
 import no.highres.audiobook.metadata.MetadataSearch
 import no.highres.audiobook.player.ListeningStore
 import no.highres.audiobook.player.NowPlaying
@@ -56,7 +55,9 @@ class AppContainer(val context: Context) {
     val editor: BookEditor by lazy { BookEditor(context, db.books()) }
     val metadata: MetadataSearch by lazy { MetadataSearch() }
     val imports: ImportController by lazy {
-        ImportController(importer, appScope) { bookId -> appScope.launch { drive.enqueueUpload(bookId) } }
+        ImportController(importer, appScope, keepAlive = {
+            ImportService.start(context)
+        }) { bookId -> appScope.launch { drive.enqueueUpload(bookId) } }
     }
     val listening: ListeningStore by lazy { ListeningStore(db.books(), db.podcasts()) }
     val podcasts: Podcasts by lazy { Podcasts(context, db.podcasts(), appScope) }
@@ -90,7 +91,6 @@ class AppContainer(val context: Context) {
     }
 
     /** Backs up library.json a few minutes after books, chapters, bookmarks or followed podcasts change. */
-    @OptIn(FlowPreview::class)
     fun startLibraryBackupWatcher() {
         appScope.launch {
             combine(
@@ -102,8 +102,7 @@ class AppContainer(val context: Context) {
                 // The You tab's choices go into library.json too.
                 .combine(settings.playback) { library, prefs -> library to prefs }
                 .combine(settings.drive.map { it.wifiOnly }.distinctUntilChanged()) { a, wifi -> a to wifi }
-                .drop(1)
-                .debounce(BACKUP_DEBOUNCE_MS)
+                .backupTriggers(BACKUP_DEBOUNCE_MS)
                 .collect { if (settings.driveNow().connected) drive.scheduleBackup() }
         }
     }

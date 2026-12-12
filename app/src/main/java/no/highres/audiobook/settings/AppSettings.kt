@@ -163,6 +163,14 @@ class AppSettings(private val context: Context) {
         it[Keys.rootFolderId] = rootFolderId
     }
 
+    /**
+     * Records a recreated Lydbøker folder from a background upload or backup. Atomic with the check, so a
+     * worker that was already running when the user pressed Disconnect never connects Drive again.
+     */
+    suspend fun replaceRootFolderIfConnected(rootFolderId: String) = context.store.edit {
+        if (it[Keys.connected] == true) it[Keys.rootFolderId] = rootFolderId
+    }
+
     suspend fun setSkipped() = context.store.edit { it[Keys.skipped] = true }
 
     suspend fun setNeedsReconnect(value: Boolean) = context.store.edit { it[Keys.needsReconnect] = value }

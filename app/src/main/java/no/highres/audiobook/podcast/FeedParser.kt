@@ -203,7 +203,9 @@ object FeedParser {
             val url = audioUrl ?: return null
             val shown = title.ifBlank { itunesTitle.orEmpty() }.ifBlank { return null }
             return FeedItem(
-                guid = guid.ifBlank { url },
+                // No guid: the audio link without its query, since hosts add tracking values that change on
+                // every fetch and would make the same episode look new each time.
+                guid = guid.ifBlank { url.substringBefore('?') },
                 title = plainText(shown),
                 publishedAt = published,
                 audioUrl = url,

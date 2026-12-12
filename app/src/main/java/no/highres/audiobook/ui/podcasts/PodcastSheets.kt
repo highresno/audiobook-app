@@ -141,8 +141,8 @@ fun EditPodcastSheet(p: Podcast, onDismiss: () -> Unit) {
     val container = LocalContainer.current
     val c = Theme.colors
     var name by rememberSaveable { mutableStateOf(p.shownTitle) }
-    var picked by remember { mutableStateOf<Uri?>(null) }
-    var useFeedImage by remember { mutableStateOf(false) }
+    var picked by rememberSaveable { mutableStateOf<Uri?>(null) }
+    var useFeedImage by rememberSaveable { mutableStateOf(false) }
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) {
             picked = uri

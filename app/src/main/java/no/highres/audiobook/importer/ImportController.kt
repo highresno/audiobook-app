@@ -25,6 +25,8 @@ sealed interface ImportState {
 class ImportController(
     private val importer: BookImporter,
     private val scope: CoroutineScope,
+    /** Keeps the app alive while copying (see [ImportService]). */
+    private val keepAlive: () -> Unit,
     private val onImported: (String) -> Unit
 ) {
     private val _state = MutableStateFlow<ImportState>(ImportState.Idle)
@@ -34,6 +36,7 @@ class ImportController(
     fun start(source: ImportSource) {
         if (job?.isActive == true) return
         _state.value = ImportState.Copying(0f)
+        keepAlive()
         job = scope.launch {
             _state.value = try {
                 when (val r = importer.import(source) { p -> _state.value = ImportState.Copying(p) }) {

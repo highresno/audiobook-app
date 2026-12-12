@@ -9,7 +9,7 @@ Reusable Compose building blocks. Check here before creating a new one. Add a ro
 | ListRow | ui/components/ListRow.kt | Every tappable row: icon, title, subtitle, trailing content. Pass `onClick = null` for a row that can't be tapped. `highlighted` reads as selected; `toggled` makes the row one switch for TalkBack. |
 | ToggleRow | ui/components/ToggleRow.kt | A ListRow with a switch; the whole row toggles. |
 | ProgressLine | ui/components/ProgressLine.kt | Thin progress bar. Accent only while active. |
-| Sheet | ui/components/Sheet.kt | Bottom sheet with optional title, for every choice and confirm. |
+| Sheet | ui/components/Sheet.kt | Bottom sheet with optional title, for every choice and confirm. Scrolls its content; pass `scrollable = false` when the content scrolls itself. |
 | PrimaryButton / SecondaryButton | ui/components/Buttons.kt | The one main action on a screen, and its quieter alternative. |
 | IconAction | ui/components/Buttons.kt | Icon-only button with a content description, 48 dp touch target. |
 | PlayButton / RoundTextButton | ui/components/Buttons.kt | Round play/pause, and round outline skip buttons with text (-15, +30). |
@@ -20,6 +20,7 @@ Reusable Compose building blocks. Check here before creating a new one. Add a ro
 | SmallButton | ui/components/Buttons.kt | Compact pill button inside a row (Follow). `primary` fills it. The whole 48 dp height takes the tap. |
 | TextAction | ui/components/Buttons.kt | Short accent text action (Retry, See all, Search, Cancel) with a 48 dp touch target. Use it instead of a clickable Text. |
 | fieldColors | ui/components/Fields.kt | Colours for every text field. |
+| SearchField | ui/components/Fields.kt | The pill search field with a Clear button (Library search, podcast search). `autoFocus` opens the keyboard. |
 | AudioSettingsSheet | ui/player/PlayerSheets.kt | Speed, skip silence and voice boost, for the player and a podcast's settings. |
 | UpNextSheet | ui/upnext/UpNextSheet.kt | The Up next queue: Play now, Remove, long-press to drag (Move up/down for TalkBack). Opened from the Podcasts tab and the player's More. |
 | NotFound | ui/components/NotFound.kt | A page whose book or podcast is gone: one muted line and Back, never a blank screen. |

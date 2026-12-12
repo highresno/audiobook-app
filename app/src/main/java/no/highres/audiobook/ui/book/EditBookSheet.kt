@@ -1,6 +1,6 @@
 package no.highres.audiobook.ui.book
 
-import android.net.Uri
+import android.content.Context
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -38,13 +38,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.core.net.toUri
 import coil3.compose.AsyncImage
+import java.io.File
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import no.highres.audiobook.R
 import no.highres.audiobook.data.Book
 import no.highres.audiobook.metadata.MetadataMatch
@@ -71,15 +76,17 @@ fun EditBookSheet(
     searchOnOpen: Boolean = false
 ) {
     val container = LocalContainer.current
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var name by rememberSaveable { mutableStateOf(book.title) }
     var author by rememberSaveable { mutableStateOf(book.author) }
     var series by rememberSaveable { mutableStateOf(book.series.orEmpty()) }
     var number by rememberSaveable { mutableStateOf(book.seriesIndex?.let { formatIndex(it) }.orEmpty()) }
-    // A new cover is only a preview until Save, so closing the sheet keeps everything as it was.
-    var pendingCover by remember { mutableStateOf<Any?>(null) }
+    // A new cover is only a preview until Save, so closing the sheet keeps everything as it was. It is kept as
+    // text (a picked image's content:// link, or a downloaded cover's file), so turning the phone keeps it.
+    var pendingCover by rememberSaveable { mutableStateOf<String?>(null) }
     val pickCover = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-        if (uri != null) pendingCover = uri
+        if (uri != null) pendingCover = uri.toString()
     }
     var matches by remember { mutableStateOf<List<MetadataMatch>?>(null) }
     var searching by remember { mutableStateOf(false) }
@@ -98,7 +105,7 @@ fun EditBookSheet(
     val c = Theme.colors
     val fieldColors = fieldColors()
 
-    Sheet(onDismiss = onDismiss, title = title) {
+    Sheet(onDismiss = onDismiss, title = title, scrollable = false) {
         // Scrolls and makes room for the keyboard, so Save is always reachable on small phones and with large text.
         Column(
             Modifier
@@ -123,7 +130,7 @@ fun EditBookSheet(
                     CoverImage(book.coverPath, name, Modifier.size(72.dp))
                 } else {
                     AsyncImage(
-                        model = preview,
+                        model = pendingCoverModel(preview),
                         contentDescription = null,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.size(72.dp).clip(RoundedCornerShape(Radius.md))
@@ -146,7 +153,9 @@ fun EditBookSheet(
                     if (url != null) {
                         applying = m
                         scope.launch {
-                            container.metadata.download(url)?.let { pendingCover = it }
+                            container.metadata.download(url)?.let { bytes ->
+                                pendingCover = savePendingCover(context, book.id, bytes)
+                            }
                             applying = null
                         }
                     }
@@ -191,9 +200,15 @@ fun EditBookSheet(
                 stringResource(R.string.save),
                 onClick = {
                     scope.launch {
-                        when (val cover = pendingCover) {
-                            is Uri -> container.editor.setCoverFromUri(book.id, cover)
-                            is ByteArray -> container.editor.setCoverFromBytes(book.id, cover)
+                        pendingCover?.let { cover ->
+                            if (cover.startsWith(CONTENT_SCHEME)) {
+                                container.editor.setCoverFromUri(book.id, cover.toUri())
+                            } else {
+                                val file = File(cover)
+                                val bytes = withContext(Dispatchers.IO) { file.takeIf { it.exists() }?.readBytes() }
+                                bytes?.let { container.editor.setCoverFromBytes(book.id, it) }
+                                file.delete()
+                            }
                         }
                         container.editor.saveDetails(book.id, name, author, series, number.toDoubleOrNull())
                         onDismiss()
@@ -204,6 +219,19 @@ fun EditBookSheet(
         }
     }
 }
+
+private const val CONTENT_SCHEME = "content:"
+
+private fun pendingCoverModel(pending: String): Any =
+    if (pending.startsWith(CONTENT_SCHEME)) pending.toUri() else File(pending)
+
+/** Keeps a downloaded cover in the cache until Save, so it survives the phone turning. */
+private suspend fun savePendingCover(context: Context, bookId: String, bytes: ByteArray): String? =
+    withContext(Dispatchers.IO) {
+        runCatching {
+            File(context.cacheDir, "pending-cover-$bookId").apply { writeBytes(bytes) }.absolutePath
+        }.getOrNull()
+    }
 
 @Composable
 private fun OnlineMatches(

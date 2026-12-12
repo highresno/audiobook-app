@@ -2,6 +2,45 @@
 
 Every change to the app, newest first. Each improvement round links its full audit report in `docs/audits/`.
 
+## Round 6 — 2026-12-12
+
+Audit: [docs/audits/round-06-2026-12-12.md](docs/audits/round-06-2026-12-12.md)
+
+### Added
+- Search the library: the search button next to + on the Library tab finds books by title, author or series. It ignores capitals and accents, and every word you type must match, so "nesbo sno" finds "Snømannen" by Jo Nesbø. Back or Cancel closes it.
+- An audio output button in the player, between speed and the sleep timer, as in the design: it opens Android's own picker for the phone, earbuds, car or speakers (Android 14 and later).
+
+### Fixed
+- The Drive backup no longer runs again and again while you listen (audit B1). Round 2 grouped positions into 30-minute steps, but the database reports every 5-second position save as a change even when the backed-up details are the same, so each save still started a backup. Equal reports are now ignored, and a test keeps it that way.
+- An app update no longer gets stuck on "Downloading" when you leave the You tab or turn the phone (B2). The download now belongs to the app, not the screen; if it is stopped, nothing half-written is left and the update can be downloaded again.
+- Importing a big book keeps going when you leave the app (B3). A quiet "Importing audiobook" notification with progress shows while it copies, which also stops Android from closing the app half-way.
+- Sheets scroll, and the player's cover shrinks instead of pushing the controls off screen, so every button stays reachable with large text.
+- The widget's skip buttons work when the app was closed (B6): they load what the widget shows, paused, and move it.
+- The widget no longer cuts off its buttons at its smallest size (B7).
+- Resume when connected no longer takes over when another app is already playing, or during a call (B8).
+- An episode download that had finished but wasn't kept yet (the app stopped in between) now completes instead of failing (B9).
+- Podcasts whose feed has no episode ids but adds changing tracking values to the audio links no longer show the same episodes as new on every refresh (B10).
+- A wrong link that sends endless data can no longer fill the phone's memory: feeds, cover images and search answers have a size limit (B11).
+- A background upload or backup that was running when you disconnected Google Drive can no longer connect it again (B12).
+- Free up space now also refuses when Drive doesn't report the copy's size (B13); the MD5 check was already required.
+- A transfer that Android doesn't allow to show its notification is now logged instead of failing silently (B14).
+- Downloads from Drive and episode downloads show a download icon in their notification, not an upload icon (B15).
+- A picked or found cover in the Edit book and Edit podcast sheets is kept when the phone turns (B16).
+- Plain http is still allowed for podcast feeds, which often need it, but no longer for Google Drive, sign-in, GitHub updates or the book-details searches.
+- File sizes use the phone's own units and language, and the speed sign is in the app's texts (decision 0004).
+- TalkBack reads segmented choices (skip intervals, Search/RSS) as a choice, "selected, 2 of 3", instead of as tabs.
+
+### Changed
+- Removed an unused navigation library and three texts nothing showed.
+
+### Deferred
+- B4: an MP3 book whose earlier files have no readable length can still start at its first file until the player has measured them. Needs a phone to test the fix.
+- B5: the lock screen and notification still show progress per file for MP3 books (a custom Media3 timeline, needs a phone).
+- B14 in full: user-initiated data transfer jobs on Android 14+ for very large first uploads.
+- Room schema files (they can only be generated on a build machine; MigrationTest covers the upgrade path), R8 release build in CI, engine/Drive integration tests, episode bookmarks, per-podcast episode order, web cover search, series headers, silence split.
+- Not changed on purpose: Chapters and Bookmark stay under More in the player. The approved prototype has Speed, audio output and Sleep in that row, and it is calmer.
+- Shake for 10 more minutes and the fade-out are always on (they already work); separate switches for them were left out to keep the sleep timer simple.
+
 ## Round 5 — 2026-12-12
 
 Audit: [docs/audits/round-05-2026-12-12.md](docs/audits/round-05-2026-12-12.md)

@@ -12,6 +12,7 @@ One row per concept. Code names are generic and stable. UI names can change.
 | Follow / Unsubscribe | `Podcasts.follow` / `Podcasts.unsubscribe` | podcast/Podcasts.kt | Start or stop following a podcast. UI says Follow, Following, Unsubscribe; never "subscribe". |
 | Feed | `Feed` / `FeedParser` | podcast/FeedParser.kt | A podcast's RSS feed as read by the app. |
 | Search (podcasts) | `PodcastSearch` / `PodcastHit` | podcast/PodcastSearch.kt | iTunes Search API results. |
+| Search (library) | `LibrarySearch` | ui/library/LibrarySearch.kt | Finds books on the phone by title, author or series. Not the podcast search. |
 | Download (episode) | `DownloadState` / `EpisodeDownloadWorker` | data/Episode.kt, podcast/ | Manual download of one episode to the phone. Not the same as a book's Drive download. |
 | New (episode) | `Episode.isNew` | data/Episode.kt | Arrived since the listener last opened the podcast. Shown as "N new" and a dot. |
 | Played | `Episode.played` | data/Episode.kt | Finished, or stopped within 30 s of the end or at the outro skip. |
@@ -19,7 +20,7 @@ One row per concept. Code names are generic and stable. UI names can change.
 | (none) | `ListeningStore` | player/ListeningStore.kt | Loads items and saves position, pause, speed and finished state for books and episodes alike. |
 | Library | `library` | ui/library/ | Tab with books. |
 | Continue | `continueItem` | ui/library/ | The hero card for the last played book. |
-| Import audiobook | `importer` | importer/ | Pick M4B or MP3 folder, copy, read tags, confirm metadata. |
+| Import audiobook | `importer` | importer/ | Pick M4B or MP3 folder, copy, read tags, confirm metadata. `ImportService` keeps the app alive while it copies. |
 | Metadata match | `metadataMatch` | metadata/ | Proposal from Google Books, iTunes or Open Library. |
 | Cover | `cover` | | Custom image wins over fetched image. |
 | Player | `player` | ui/player/ | Full-screen player. |

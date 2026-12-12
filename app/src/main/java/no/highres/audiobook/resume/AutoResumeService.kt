@@ -46,7 +46,8 @@ class AutoResumeService : CompanionDeviceService() {
                 ?: false
             val go = ResumeRules.shouldResume(
                 deviceEnabled = device?.enabled == true,
-                alreadyPlaying = engine.state.value?.isPlaying == true,
+                // Another app (music, a call, navigation) already playing counts too: never take over its sound.
+                alreadyPlaying = engine.state.value?.isPlaying == true || otherAudioPlaying(),
                 hasLastItem = lastId != null,
                 lastResumeAtMs = lastResumeAt[associationId],
                 nowMs = now,
@@ -56,6 +57,8 @@ class AutoResumeService : CompanionDeviceService() {
             lastResumeAt[associationId] = now
             // Never start on the phone speaker: wait until the car or earbuds are the audio output.
             if (!waitForBluetoothAudio()) return@launch
+            // The car or another app may have started its own audio while the route came up.
+            if (otherAudioPlaying()) return@launch
             if (engine.loadedId() == null) {
                 val id = container.listening.lastPlayedId() ?: return@launch
                 if (!engine.load(id, play = false)) return@launch
@@ -73,6 +76,12 @@ class AutoResumeService : CompanionDeviceService() {
                 controller.release()
             }.onFailure { Log.w(TAG, "Couldn't resume on connect", it) }
         }
+    }
+
+    /** Sound from any app, or a call, is playing now. Our own playback is checked separately. */
+    private fun otherAudioPlaying(): Boolean {
+        val audio = getSystemService(AudioManager::class.java) ?: return false
+        return audio.isMusicActive || audio.mode != AudioManager.MODE_NORMAL
     }
 
     private suspend fun waitForBluetoothAudio(): Boolean {

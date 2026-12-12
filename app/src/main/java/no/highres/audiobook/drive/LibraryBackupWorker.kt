@@ -29,7 +29,9 @@ class LibraryBackupWorker(context: Context, params: WorkerParameters) : Coroutin
         return try {
             // If the Lydbøker folder was deleted or trashed, make it again instead of silently skipping the backup.
             val rootId = api.getFile(root)?.id
-                ?: api.findOrCreateFolder(DriveSync.ROOT_FOLDER, null).id.also { container.settings.setConnected(it) }
+                ?: api.findOrCreateFolder(DriveSync.ROOT_FOLDER, null).id.also {
+                    container.settings.replaceRootFolderIfConnected(it)
+                }
             for (b in books.all()) {
                 val cover = b.coverPath ?: continue
                 val folder = b.driveFolderId ?: continue

@@ -55,7 +55,9 @@ import no.highres.audiobook.ui.components.ListRow
 import no.highres.audiobook.ui.components.PlayButton
 import no.highres.audiobook.ui.components.PrimaryButton
 import no.highres.audiobook.ui.components.ProgressLine
+import no.highres.audiobook.ui.components.SearchField
 import no.highres.audiobook.ui.components.Sheet
+import no.highres.audiobook.ui.components.TextAction
 import no.highres.audiobook.ui.drive.WelcomeScreen
 import no.highres.audiobook.ui.drive.rememberDriveConnector
 import no.highres.audiobook.ui.format.hoursMinutes
@@ -83,8 +85,15 @@ fun LibraryScreen(onImport: () -> Unit, onOpenBook: (String) -> Unit, onPlay: (S
     var filter by rememberSaveable { mutableStateOf(LibraryFilter.ALL) }
     var showFilter by rememberSaveable { mutableStateOf(false) }
     var author by rememberSaveable { mutableStateOf<String?>(null) }
+    var searching by rememberSaveable { mutableStateOf(false) }
+    var query by rememberSaveable { mutableStateOf("") }
     // Back from one author's books goes to the author list, not out of the app.
     BackHandler(enabled = author != null) { author = null }
+    // Back closes the search first.
+    BackHandler(enabled = searching) {
+        searching = false
+        query = ""
+    }
 
     val drive by container.settings.drive.collectAsState(initial = null)
     val all = books ?: return
@@ -100,19 +109,11 @@ fun LibraryScreen(onImport: () -> Unit, onOpenBook: (String) -> Unit, onPlay: (S
     val continueBook = all.firstOrNull { it.id == nowId && it.status != BookStatus.FINISHED }
         ?: all.firstOrNull { it.status == BookStatus.IN_PROGRESS && it.storage.hasAudio() }
 
-    val shown: List<Book> = when (filter) {
-        LibraryFilter.ALL -> all
-
-        LibraryFilter.IN_PROGRESS -> all.filter { it.status == BookStatus.IN_PROGRESS }
-
-        LibraryFilter.NOT_STARTED -> all.filter { it.status == BookStatus.NOT_STARTED }
-
-        LibraryFilter.FINISHED -> all.filter { it.status == BookStatus.FINISHED }
-
-        LibraryFilter.AUTHORS -> author?.let { a -> all.filter { it.author.trim() == a } } ?: emptyList()
-
-        LibraryFilter.SERIES -> all.filter { it.series != null }
-            .sortedWith(compareBy<Book> { it.series }.thenBy { it.seriesIndex ?: Double.MAX_VALUE })
+    val searchActive = searching && query.isNotBlank()
+    val shown: List<Book> = if (searching) {
+        all.filter { LibrarySearch.matches(query, it.title, it.author, it.series) }
+    } else {
+        filteredBooks(all, filter, author)
     }
 
     LazyVerticalGrid(
@@ -127,12 +128,29 @@ fun LibraryScreen(onImport: () -> Unit, onOpenBook: (String) -> Unit, onPlay: (S
         verticalArrangement = Arrangement.spacedBy(Space.s5)
     ) {
         item(span = { GridItemSpan(maxLineSpan) }) {
-            Header(onImport)
+            Header(onImport, onSearch = { searching = true })
+        }
+        if (searching) {
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    SearchField(
+                        query,
+                        { query = it },
+                        hint = stringResource(R.string.search_library_hint),
+                        modifier = Modifier.weight(1f),
+                        autoFocus = true
+                    )
+                    TextAction(stringResource(R.string.cancel), onClick = {
+                        searching = false
+                        query = ""
+                    })
+                }
+            }
         }
         if (driveState.needsReconnect) {
             item(span = { GridItemSpan(maxLineSpan) }) { ReconnectNote() }
         }
-        if (continueBook != null) {
+        if (continueBook != null && !searching) {
             item(span = { GridItemSpan(maxLineSpan) }) {
                 ContinueCard(continueBook, nowState, onOpen = { onOpenBook(continueBook.id) }, onPlay = {
                     onPlay(continueBook.id)
@@ -141,19 +159,21 @@ fun LibraryScreen(onImport: () -> Unit, onOpenBook: (String) -> Unit, onPlay: (S
         }
         // Keyed by the real (trimmed) author so a book with no author can be opened too; "de Waal" sorts with D.
         val authors = all.groupBy { it.author.trim() }.toList().sortedBy { it.first.lowercase() }
-        item(span = { GridItemSpan(maxLineSpan) }) {
-            FilterRow(
-                filter,
-                author,
-                count = if (filter == LibraryFilter.AUTHORS && author == null) {
-                    authors.size
-                } else {
-                    shown.size
-                },
-                onClick = { showFilter = true }
-            )
+        if (!searching) {
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                FilterRow(
+                    filter,
+                    author,
+                    count = if (filter == LibraryFilter.AUTHORS && author == null) {
+                        authors.size
+                    } else {
+                        shown.size
+                    },
+                    onClick = { showFilter = true }
+                )
+            }
         }
-        if (filter == LibraryFilter.AUTHORS && author == null) {
+        if (!searching && filter == LibraryFilter.AUTHORS && author == null) {
             authors.forEach { (name, list) ->
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     ListRow(
@@ -175,7 +195,7 @@ fun LibraryScreen(onImport: () -> Unit, onOpenBook: (String) -> Unit, onPlay: (S
             items(shown, key = { it.id }) { b ->
                 BookTile(b, active = nowId == b.id, onClick = { onOpenBook(b.id) })
             }
-            if (filter == LibraryFilter.ALL) {
+            if (!searching && filter == LibraryFilter.ALL) {
                 item {
                     GhostTile(
                         title = stringResource(R.string.import_audiobook),
@@ -184,10 +204,14 @@ fun LibraryScreen(onImport: () -> Unit, onOpenBook: (String) -> Unit, onPlay: (S
                     )
                 }
             }
-            if (shown.isEmpty() && filter != LibraryFilter.ALL) {
+            if (shown.isEmpty() && (searchActive || (!searching && filter != LibraryFilter.ALL))) {
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     Text(
-                        stringResource(R.string.library_filter_empty),
+                        if (searchActive) {
+                            stringResource(R.string.search_library_empty, query.trim())
+                        } else {
+                            stringResource(R.string.library_filter_empty)
+                        },
                         style = Theme.type.body,
                         color = Theme.colors.textMuted,
                         modifier = Modifier.padding(vertical = Space.s8),
@@ -219,8 +243,24 @@ fun LibraryScreen(onImport: () -> Unit, onOpenBook: (String) -> Unit, onPlay: (S
     }
 }
 
+/** The books a filter shows. Authors shows one author's books once one is picked. */
+private fun filteredBooks(all: List<Book>, filter: LibraryFilter, author: String?): List<Book> = when (filter) {
+    LibraryFilter.ALL -> all
+
+    LibraryFilter.IN_PROGRESS -> all.filter { it.status == BookStatus.IN_PROGRESS }
+
+    LibraryFilter.NOT_STARTED -> all.filter { it.status == BookStatus.NOT_STARTED }
+
+    LibraryFilter.FINISHED -> all.filter { it.status == BookStatus.FINISHED }
+
+    LibraryFilter.AUTHORS -> author?.let { a -> all.filter { it.author.trim() == a } } ?: emptyList()
+
+    LibraryFilter.SERIES -> all.filter { it.series != null }
+        .sortedWith(compareBy<Book> { it.series }.thenBy { it.seriesIndex ?: Double.MAX_VALUE })
+}
+
 @Composable
-private fun Header(onImport: () -> Unit) {
+private fun Header(onImport: () -> Unit, onSearch: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().padding(top = Space.s4),
         verticalAlignment = Alignment.CenterVertically
@@ -231,6 +271,7 @@ private fun Header(onImport: () -> Unit) {
             color = Theme.colors.text,
             modifier = Modifier.weight(1f)
         )
+        IconAction(R.drawable.ic_search, stringResource(R.string.search_library), onSearch)
         IconAction(R.drawable.ic_plus, stringResource(R.string.import_audiobook), onImport)
     }
 }

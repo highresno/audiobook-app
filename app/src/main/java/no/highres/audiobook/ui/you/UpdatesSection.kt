@@ -87,24 +87,22 @@ fun UpdatesSection() {
             UpdateState.Off, UpdateState.Checking, is UpdateState.Downloading, is UpdateState.Installing -> null
 
             is UpdateState.Available -> {
-                { scope.launch { updater.download(s.update) } }
+                { updater.startDownload(s.update) }
             }
 
             is UpdateState.Ready -> {
-                { scope.launch { updater.install() } }
+                { updater.startInstall() }
             }
 
             is UpdateState.Failed -> {
                 {
-                    scope.launch {
-                        val u = s.update
-                        if (u != null) updater.download(u) else updater.check(userAsked = true)
-                    }
+                    val u = s.update
+                    if (u != null) updater.startDownload(u) else updater.startCheck()
                 }
             }
 
             else -> {
-                { scope.launch { updater.check(userAsked = true) } }
+                { updater.startCheck() }
             }
         }
     )

@@ -30,8 +30,8 @@ class EpisodeDownloadWorker(context: Context, params: WorkerParameters) : Corout
         if (e.download == DownloadState.DONE || e.download == DownloadState.NONE) return Result.success()
 
         val title = applicationContext.getString(R.string.downloading_episode, e.title)
-        runCatching { setForeground(TransferNotification.foregroundInfo(applicationContext, id.hashCode(), title, 0f)) }
-        val bar = TransferNotification.Progress(this, id.hashCode(), title)
+        TransferNotification.goForeground(this, id.hashCode(), title, TransferNotification.Direction.Download)
+        val bar = TransferNotification.Progress(this, id.hashCode(), title, TransferNotification.Direction.Download)
 
         val ext = extension(e.audioUrl, e.mimeType)
         val target = File(Podcasts.podcastDir(applicationContext, e.podcastId), "${e.id}.$ext")
@@ -45,6 +45,9 @@ class EpisodeDownloadWorker(context: Context, params: WorkerParameters) : Corout
                 .apply { if (have > 0) header("Range", "bytes=$have-") }
                 .build()
             podcasts.http.newCall(request).execute().use { r ->
+                // 416 for "bytes=N-" means the part file already holds the whole episode (the app stopped
+                // after the last byte, before keeping the file): finish it instead of failing.
+                if (r.code == HTTP_RANGE_NOT_SATISFIABLE && have > 0) return@use
                 if (!r.isSuccessful) throw IOException("HTTP ${r.code}")
                 // 206: the server continues where we stopped. 200: it starts over.
                 val append = r.code == 206 && have > 0
@@ -116,5 +119,6 @@ class EpisodeDownloadWorker(context: Context, params: WorkerParameters) : Corout
         const val MAX_ATTEMPTS = 6
         const val BUFFER = 64 * 1024
         const val REPORT_EVERY = 256 * 1024L
+        const val HTTP_RANGE_NOT_SATISFIABLE = 416
     }
 }

@@ -1,5 +1,9 @@
 package no.highres.audiobook.ui.player
 
+import android.content.Context
+import android.media.MediaRouter2
+import android.os.Build
+import androidx.annotation.RequiresApi
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -34,10 +38,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
@@ -115,14 +121,19 @@ fun PlayerScreen(now: NowPlaying, onClose: () -> Unit) {
             )
             IconAction(R.drawable.ic_dots, stringResource(R.string.more), { sheet = PlayerSheet.MORE })
         }
-        Spacer(Modifier.weight(0.6f))
-        CoverImage(
-            now.item.artwork,
-            now.item.title,
-            Modifier.fillMaxWidth(0.82f).widthIn(max = 360.dp),
-            corner = Radius.xl
-        )
-        Spacer(Modifier.weight(0.6f))
+        // The cover takes the room the controls leave, so large text shrinks the cover instead of pushing the
+        // controls off the screen.
+        Box(
+            Modifier.weight(1f).fillMaxWidth().padding(vertical = Space.s5),
+            contentAlignment = Alignment.Center
+        ) {
+            CoverImage(
+                now.item.artwork,
+                now.item.title,
+                Modifier.fillMaxWidth(0.82f).widthIn(max = 360.dp),
+                corner = Radius.xl
+            )
+        }
         Text(
             now.item.title,
             style = Theme.type.titleMd,
@@ -226,6 +237,16 @@ fun PlayerScreen(now: NowPlaying, onClose: () -> Unit) {
             verticalAlignment = Alignment.CenterVertically
         ) {
             BottomPill(speedLabel(now.speed), active = now.speed != 1f) { sheet = PlayerSheet.SPEED }
+            // Android's own output switcher (phone, earbuds, car, speakers). Only Android 14+ lets apps open it.
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                val context = LocalContext.current
+                BottomPill(
+                    text = null,
+                    icon = R.drawable.ic_cast,
+                    label = stringResource(R.string.audio_output),
+                    active = false
+                ) { showOutputSwitcher(context) }
+            }
             BottomPill(
                 text = when {
                     now.sleepMode is SleepTimerMode.EndOfChapter -> stringResource(endLabel(now))
@@ -300,6 +321,8 @@ private fun BottomPill(
             .heightIn(min = TouchTarget)
             .clip(RoundedCornerShape(Radius.full))
             .clickable(role = Role.Button, onClickLabel = label, onClick = onClick)
+            // With no text, the label is also what TalkBack calls the button.
+            .then(if (text == null && label != null) Modifier.semantics { contentDescription = label } else Modifier)
             .padding(horizontal = Space.s4),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(Space.s2)
@@ -308,6 +331,12 @@ private fun BottomPill(
         if (icon != null) Icon(painterResource(icon), null, tint = color, modifier = Modifier.size(20.dp))
         if (text != null) Text(text, style = Theme.type.bodyStrong, color = color)
     }
+}
+
+/** Opens Android's output picker: phone speaker, earbuds, car or speakers. */
+@RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
+private fun showOutputSwitcher(context: Context) {
+    MediaRouter2.getInstance(context).showSystemOutputSwitcher()
 }
 
 /** Bar above the tabs while something is loaded. Tap opens the player. */

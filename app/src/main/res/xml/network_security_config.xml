@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Podcast feeds and episodes can live on any host, and many still use plain http, so http stays allowed in
+     general. The hosts the app itself talks to (Google Drive and sign-in, GitHub updates, book metadata) are
+     https only, so a downgraded connection to them is refused. -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true" />
+    <domain-config cleartextTrafficPermitted="false">
+        <domain includeSubdomains="true">googleapis.com</domain>
+        <domain includeSubdomains="true">google.com</domain>
+        <domain includeSubdomains="true">github.com</domain>
+        <domain includeSubdomains="true">githubusercontent.com</domain>
+        <domain includeSubdomains="true">openlibrary.org</domain>
+        <domain includeSubdomains="true">itunes.apple.com</domain>
+    </domain-config>
+</network-security-config>

@@ -80,6 +80,18 @@ class FeedParserTest {
     }
 
     @Test
+    fun guidFallbackIgnoresChangingTrackingValues() {
+        fun feedWith(url: String) = "<rss><channel><title>A</title><item><title>One</title>" +
+            "<enclosure url=\"$url\"/></item></channel></rss>"
+        val first = FeedParser.parse(feedWith("https://cdn.example.com/ep1.mp3?ts=111&amp;uid=a"))!!.items.single()
+        val again = FeedParser.parse(feedWith("https://cdn.example.com/ep1.mp3?ts=222&amp;uid=b"))!!.items.single()
+        assertEquals(first.guid, again.guid)
+        assertEquals("https://cdn.example.com/ep1.mp3", first.guid)
+        // The audio link itself keeps its query: some hosts need it to serve the file.
+        assertEquals("https://cdn.example.com/ep1.mp3?ts=111&uid=a", first.audioUrl)
+    }
+
+    @Test
     fun truncatedFeedKeepsFinishedItems() {
         val cut = "<rss><channel><title>A</title><item><title>One</title>" +
             "<enclosure url=\"https://x/1.mp3\"/></item><item><title>Two"

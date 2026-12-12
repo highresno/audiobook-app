@@ -7,7 +7,9 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SheetValue
@@ -27,6 +29,8 @@ fun Sheet(
     onDismiss: () -> Unit,
     title: String? = null,
     dismissible: Boolean = true,
+    /** Scrolls its content, so the last action stays reachable with large text. Off for sheets that scroll themselves. */
+    scrollable: Boolean = true,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val c = Theme.colors
@@ -49,7 +53,8 @@ fun Sheet(
             )
         }
     ) {
-        Column(Modifier.navigationBarsPadding().padding(bottom = Space.s4)) {
+        val scroll = if (scrollable) Modifier.verticalScroll(rememberScrollState()) else Modifier
+        Column(Modifier.navigationBarsPadding().then(scroll).padding(bottom = Space.s4)) {
             if (title != null) {
                 Text(
                     title,

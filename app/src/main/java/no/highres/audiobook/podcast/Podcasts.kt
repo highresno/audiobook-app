@@ -28,6 +28,9 @@ import no.highres.audiobook.data.DownloadState
 import no.highres.audiobook.data.Episode
 import no.highres.audiobook.data.Podcast
 import no.highres.audiobook.data.PodcastDao
+import no.highres.audiobook.net.MAX_FEED_BYTES
+import no.highres.audiobook.net.TooLargeException
+import no.highres.audiobook.net.bytesCapped
 import okhttp3.OkHttpClient
 import okhttp3.Request
 
@@ -61,10 +64,12 @@ class Podcasts(private val context: Context, private val dao: PodcastDao, privat
             http.newCall(request).execute().use { r ->
                 if (r.code == 404 || r.code == 410) throw FeedException(FeedProblem.NOT_A_FEED)
                 if (!r.isSuccessful) throw FeedException(FeedProblem.NETWORK)
-                r.body.bytes()
+                r.body.bytesCapped(MAX_FEED_BYTES)
             }
         } catch (e: FeedException) {
             throw e
+        } catch (e: TooLargeException) {
+            throw FeedException(FeedProblem.NOT_A_FEED, e)
         } catch (e: IOException) {
             throw FeedException(FeedProblem.NETWORK, e)
         }

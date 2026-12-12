@@ -32,8 +32,8 @@ class UploadBookWorker(context: Context, params: WorkerParameters) : CoroutineWo
         if (book.storage == StorageState.BACKED_UP || book.storage == StorageState.FREED) return Result.success()
 
         val title = applicationContext.getString(R.string.uploading_book, book.title)
-        runCatching { setForeground(TransferNotification.foregroundInfo(applicationContext, id.hashCode(), title, 0f)) }
-        val bar = TransferNotification.Progress(this, id.hashCode(), title)
+        TransferNotification.goForeground(this, id.hashCode(), title, TransferNotification.Direction.Upload)
+        val bar = TransferNotification.Progress(this, id.hashCode(), title, TransferNotification.Direction.Upload)
         // A run that moved bytes is not a failure, even if Android stopped it: big books on slow uplinks take
         // several runs, and every run counts as an attempt.
         var progressed = false
@@ -42,7 +42,9 @@ class UploadBookWorker(context: Context, params: WorkerParameters) : CoroutineWo
             books.setStorage(bookId, StorageState.UPLOADING)
             // The user may have deleted or trashed the folders in Drive: make them again.
             val root = api.getFile(settings.rootFolderId)?.id
-                ?: api.findOrCreateFolder(DriveSync.ROOT_FOLDER, null).id.also { container.settings.setConnected(it) }
+                ?: api.findOrCreateFolder(DriveSync.ROOT_FOLDER, null).id.also {
+                    container.settings.replaceRootFolderIfConnected(it)
+                }
             val folder = book.driveFolderId?.let { api.getFile(it)?.id }
                 ?: api.findOrCreateFolder(DriveSync.folderName(book), root).id
                     .also { books.setDriveFolder(bookId, it) }

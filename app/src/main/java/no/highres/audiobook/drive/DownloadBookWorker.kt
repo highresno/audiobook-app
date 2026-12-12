@@ -26,8 +26,8 @@ class DownloadBookWorker(context: Context, params: WorkerParameters) : Coroutine
         if (book.storage == StorageState.BACKED_UP) return Result.success()
 
         val title = applicationContext.getString(R.string.downloading_book, book.title)
-        runCatching { setForeground(TransferNotification.foregroundInfo(applicationContext, id.hashCode(), title, 0f)) }
-        val bar = TransferNotification.Progress(this, id.hashCode(), title)
+        TransferNotification.goForeground(this, id.hashCode(), title, TransferNotification.Direction.Download)
+        val bar = TransferNotification.Progress(this, id.hashCode(), title, TransferNotification.Direction.Download)
         // A run that brought bytes down is not a failure, even if Android stopped it: every run counts as an attempt.
         var progressed = false
 

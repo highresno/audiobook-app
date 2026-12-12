@@ -302,8 +302,8 @@ class DriveSync(
             for (f in files) {
                 val id = f.driveFileId ?: return@withContext FreeUpResult.NOT_BACKED_UP
                 val remote = api.getFile(id)
-                val remoteSize = remote?.size
-                val sameSize = remoteSize == null || remoteSize == f.sizeBytes
+                // Drive always reports a size for uploaded files; a missing one is not a match.
+                val sameSize = remote?.size == f.sizeBytes
                 if (remote == null || !sameSize || !Md5.matches(f.md5, remote.md5)) {
                     db.books().setStorage(bookId, StorageState.LOCAL)
                     enqueueUpload(bookId)

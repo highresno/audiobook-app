@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -39,7 +40,9 @@ fun Segmented(options: List<String>, selected: Int, onSelect: (Int) -> Unit, mod
             .height(IntrinsicSize.Min)
             .clip(outer)
             .border(1.dp, c.border, outer)
-            .padding(3.dp),
+            .padding(3.dp)
+            // TalkBack reads a value picker ("selected, 2 of 3"), not navigation tabs.
+            .selectableGroup(),
         horizontalArrangement = Arrangement.spacedBy(3.dp)
     ) {
         options.forEachIndexed { i, label ->
@@ -50,7 +53,7 @@ fun Segmented(options: List<String>, selected: Int, onSelect: (Int) -> Unit, mod
                     .fillMaxHeight()
                     .clip(RoundedCornerShape(Radius.sm))
                     .background(if (on) c.borderControl.copy(alpha = 0.3f) else Color.Transparent)
-                    .selectable(selected = on, role = Role.Tab, onClick = { onSelect(i) })
+                    .selectable(selected = on, role = Role.RadioButton, onClick = { onSelect(i) })
                     .padding(horizontal = Space.s2),
                 contentAlignment = Alignment.Center
             ) {

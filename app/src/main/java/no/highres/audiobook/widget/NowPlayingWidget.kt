@@ -29,10 +29,25 @@ class NowPlayingWidget : AppWidgetProvider() {
         super.onReceive(context, intent)
         val action = intent.action
         if (action != ACTION_SKIP_BACK && action != ACTION_SKIP_FORWARD) return
-        // Skips move the item that is loaded; with nothing loaded there is nothing to move.
-        val engine = (context.applicationContext as AudiobookApp).container.engine
-        if (engine.loadedId() == null) return
-        if (action == ACTION_SKIP_BACK) engine.skipBack() else engine.skipForward()
+        val container = (context.applicationContext as AudiobookApp).container
+        val engine = container.engine
+        val back = action == ACTION_SKIP_BACK
+        if (engine.loadedId() != null) {
+            if (back) engine.skipBack() else engine.skipForward()
+            return
+        }
+        // Nothing loaded (the app was closed): load what the widget shows, paused, then move it.
+        val pending = goAsync()
+        container.appScope.launch {
+            try {
+                val id = container.listening.lastPlayedId()
+                if (id != null && engine.load(id, play = false)) {
+                    if (back) engine.skipBack() else engine.skipForward()
+                }
+            } finally {
+                pending.finish()
+            }
+        }
     }
 
     companion object {
