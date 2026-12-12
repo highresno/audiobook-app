@@ -56,7 +56,11 @@ class AutoResumeService : CompanionDeviceService() {
                 if (!engine.load(id, play = false)) return@launch
             }
             runCatching {
-                val token = SessionToken(this@AutoResumeService, ComponentName(this@AutoResumeService, PlaybackService::class.java))
+                val token =
+                    SessionToken(
+                        this@AutoResumeService,
+                        ComponentName(this@AutoResumeService, PlaybackService::class.java)
+                    )
                 val controller = MediaController.Builder(this@AutoResumeService, token).buildAsync().await()
                 controller.play()
                 // The session keeps playing on its own; the notification is up by now.

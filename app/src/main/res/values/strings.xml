@@ -299,7 +299,6 @@
     <string name="playback">Playback</string>
     <string name="skip_back_setting">Skip back</string>
     <string name="skip_forward_setting">Skip forward</string>
-    <string name="seconds_short">%1$ds</string>
     <string name="smart_rewind">Smart rewind</string>
     <string name="smart_rewind_hint">3 s after a short pause, up to 30 s after a night</string>
     <string name="resume_when_connected">Resume when connected</string>
