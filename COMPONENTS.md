@@ -4,5 +4,14 @@ Reusable Compose building blocks. Check here before creating a new one. Add a ro
 
 | Component | File | Use for |
 | --- | --- | --- |
-| (none yet) | | Planned: CoverImage, GhostTile, RoundIconButton, ProgressBar, BottomSheet, ListRow, MiniPlayer |
+| CoverImage | ui/components/CoverImage.kt | A book cover, or a generated cover with the title when there is none. `dimmed` for books in Drive only. |
+| GhostTile | ui/components/GhostTile.kt | Dashed "add" tile at the end of a grid or list. |
+| ListRow | ui/components/ListRow.kt | Every tappable row: icon, title, subtitle, trailing content. Pass `onClick = null` for a row that can't be tapped. |
 | ToggleRow | ui/components/ToggleRow.kt | A ListRow with a switch; the whole row toggles. |
+| ProgressLine | ui/components/ProgressLine.kt | Thin progress bar. Accent only while active. |
+| Sheet | ui/components/Sheet.kt | Bottom sheet with optional title, for every choice and confirm. |
+| PrimaryButton / SecondaryButton | ui/components/Buttons.kt | The one main action on a screen, and its quieter alternative. |
+| IconAction | ui/components/Buttons.kt | Icon-only button with a content description, 48 dp touch target. |
+| PlayButton / RoundTextButton | ui/components/Buttons.kt | Round play/pause, and round outline skip buttons with text (-15, +30). |
+| MiniPlayer | ui/player/PlayerScreen.kt | Bar above the tabs while something is loaded. |
+| ImportBanner | ui/library/ImportBanner.kt | Quiet, non-blocking bar above the mini player for import progress and short notes. |
