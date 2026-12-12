@@ -59,3 +59,5 @@ One row per concept. Code names are generic and stable. UI names can change.
 | Playback prefs | `PlaybackPrefs`, `PlaybackSettings` | settings/AppSettings.kt, player/PlaybackSettings.kt | The You tab's skip intervals, smart rewind on/off and theme. `PlaybackSettings` is the engine's copy. Backed up in `library.json`. |
 | Theme mode | `ThemeMode` | settings/AppSettings.kt | System, Light or Dark. |
 | Resume when connected | `AutoResume`, `AutoResumeService`, `ResumeDevice` | resume/ | Chosen cars and earbuds (Android companion associations). When one connects, the last book or episode continues once audio goes to Bluetooth, unless it is finished. "Remove a device" forgets one (`AutoResume.remove`). Never called "autoplay". |
+| Widget | `NowPlayingWidget`, `WidgetRenderer`, `WidgetInfo` | widget/ | The "Now playing" home-screen widget: cover, title, skip back, play/pause, skip forward, sleep timer. Play/pause goes through Media3's `MediaButtonReceiver`, like a headset. |
+| Player request | `PlayerRequest` | AppContainer.kt | A widget tap asking the app to open the player, or its sleep timer sheet. |

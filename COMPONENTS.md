@@ -27,3 +27,4 @@ Reusable Compose building blocks. Check here before creating a new one. Add a ro
 | HistoryRows / HistorySheet | ui/you/HistoryList.kt | History lines with Go back: on the You tab (all items) and as the player's History sheet (the item playing). |
 | PlaybackSection / AppearanceSection / ResumeSection | ui/you/SettingsSections.kt | The You tab's Playback, Appearance and Resume when connected groups. `SegmentedRow` inside is a label with a few choices on the right. |
 | SectionTitle | ui/you/YouScreen.kt | A group heading on the You tab, with room above it. |
+| Now playing widget | widget/WidgetRenderer.kt, res/layout/widget_now_playing.xml | The home-screen widget's `RemoteViews`. Colours are `widget_*` in `values` and `values-night`, mirroring the theme tokens, because widgets can't use Compose. |

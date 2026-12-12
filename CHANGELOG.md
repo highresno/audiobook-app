@@ -7,6 +7,7 @@ Every change to the app, newest first. Each improvement round links its full aud
 Audit: [docs/audits/round-05-2026-12-12.md](docs/audits/round-05-2026-12-12.md)
 
 ### Added
+- A home-screen widget, "Now playing" (build step 4, fourth part; spec in [docs/specs/step4-widget.md](docs/specs/step4-widget.md)). It shows the cover, title and author of what you're listening to (or listened to last), with skip back, play/pause, skip forward and the sleep timer. Play works even when the app is closed, the same way a headset's play button does. The skip labels follow your skip settings, the moon turns blue while a sleep timer runs, and tapping the moon opens the player with the sleep timer. It follows the phone's light or dark mode.
 - Rename chapters: the Chapters sheet (from the book page or the player) has a Rename action. Tap a chapter, type its new name, Save. The player shows the new name at once, and it is part of the Drive backup.
 - Remove a device from Resume when connected: "Remove a device" on the You tab lists your cars and earbuds; one tap forgets one, and Android's pairing with the app ends too.
 - Disconnect Google Drive, on the You tab, after a short confirm. Nothing in Drive is deleted. Uploads and downloads stop until you connect again, and connecting again never brings back books you deleted meanwhile.

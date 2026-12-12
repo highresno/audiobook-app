@@ -3,6 +3,7 @@ package no.highres.audiobook
 import android.app.Application
 import kotlinx.coroutines.launch
 import no.highres.audiobook.update.UpdateWorker
+import no.highres.audiobook.widget.WidgetRenderer
 
 class AudiobookApp : Application() {
     lateinit var container: AppContainer
@@ -12,6 +13,7 @@ class AudiobookApp : Application() {
         super.onCreate()
         container = AppContainer(this)
         container.startLibraryBackupWatcher()
+        if (WidgetRenderer.placedIds(this).isNotEmpty()) container.startWidgetWatcher()
         container.appScope.launch { container.drive.requeuePending() }
         container.appScope.launch {
             container.podcasts.requeueDownloads()

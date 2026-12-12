@@ -8,10 +8,12 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import no.highres.audiobook.data.AppDatabase
@@ -23,14 +25,19 @@ import no.highres.audiobook.importer.BookImporter
 import no.highres.audiobook.importer.ImportController
 import no.highres.audiobook.metadata.MetadataSearch
 import no.highres.audiobook.player.ListeningStore
+import no.highres.audiobook.player.NowPlaying
 import no.highres.audiobook.player.PlaybackEngine
 import no.highres.audiobook.player.PlaybackSettings
 import no.highres.audiobook.player.SessionRecorder
+import no.highres.audiobook.player.SleepTimerMode
 import no.highres.audiobook.player.UpNext
 import no.highres.audiobook.podcast.Podcasts
 import no.highres.audiobook.resume.AutoResume
 import no.highres.audiobook.settings.AppSettings
+import no.highres.audiobook.settings.PlaybackPrefs
 import no.highres.audiobook.update.Updater
+import no.highres.audiobook.widget.WidgetInfo
+import no.highres.audiobook.widget.WidgetRenderer
 
 /** Manual dependency container. One instance per process, created in [AudiobookApp]. */
 class AppContainer(val context: Context) {
@@ -101,8 +108,45 @@ class AppContainer(val context: Context) {
         }
     }
 
+    /** Set by the widget's taps (open the player, or its sleep timer); the app shell acts on it and clears it. */
+    val playerRequest = MutableStateFlow<PlayerRequest?>(null)
+
+    private var widgetWatcherStarted = false
+
+    /** What the home-screen widget shows now: the item loaded, or else the last one played. */
+    suspend fun widgetInfoNow(): WidgetInfo = widgetInfo(engine.state.value, settings.playbackNow())
+
+    private suspend fun widgetInfo(now: NowPlaying?, prefs: PlaybackPrefs): WidgetInfo {
+        val item = now?.item ?: listening.lastPlayedId()?.let { listening.observe(it).first() }
+        return WidgetInfo.of(
+            item,
+            playing = now?.isPlaying == true,
+            sleepOn = now != null && now.sleepMode != SleepTimerMode.Off,
+            skipBackSec = prefs.skipBackSec,
+            skipForwardSec = prefs.skipForwardSec
+        )
+    }
+
+    /**
+     * Redraws the widget when what it shows changes. Started once a widget is placed (or at app start when one
+     * is), so an app without widgets never creates the player just for this.
+     */
+    fun startWidgetWatcher() {
+        if (widgetWatcherStarted) return
+        widgetWatcherStarted = true
+        appScope.launch {
+            combine(engine.state, settings.playback) { now, prefs -> now to prefs }
+                .map { (now, prefs) -> widgetInfo(now, prefs) }
+                .distinctUntilChanged()
+                .collect { WidgetRenderer.update(context, it) }
+        }
+    }
+
     private companion object {
         const val BACKUP_DEBOUNCE_MS = 2_000L
         const val TAG = "Audiobook"
     }
 }
+
+/** What a widget tap asks the app to show. */
+enum class PlayerRequest { PLAYER, SLEEP_TIMER }

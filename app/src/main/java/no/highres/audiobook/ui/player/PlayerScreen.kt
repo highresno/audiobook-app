@@ -24,6 +24,7 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -42,6 +43,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import no.highres.audiobook.PlayerRequest
 import no.highres.audiobook.R
 import no.highres.audiobook.player.NowPlaying
 import no.highres.audiobook.player.SleepTimerMode
@@ -69,6 +71,15 @@ fun PlayerScreen(now: NowPlaying, onClose: () -> Unit) {
     val prefs by LocalContainer.current.settings.playback.collectAsState(initial = PlaybackPrefs())
     val c = Theme.colors
     var sheet by rememberSaveable { mutableStateOf<PlayerSheet?>(null) }
+    // The widget's sleep button opens the player with the sleep timer sheet.
+    val request by LocalContainer.current.playerRequest.collectAsState()
+    val requests = LocalContainer.current.playerRequest
+    LaunchedEffect(request) {
+        if (request == PlayerRequest.SLEEP_TIMER) {
+            sheet = PlayerSheet.SLEEP
+            requests.value = null
+        }
+    }
     var dragging by remember { mutableStateOf<Float?>(null) }
     // Chapter start and length frozen when a drag begins, so crossing a chapter mid-drag can't shift the seek.
     var dragChapter by remember { mutableStateOf<Pair<Long, Long>?>(null) }

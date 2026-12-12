@@ -36,6 +36,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import no.highres.audiobook.PlayerRequest
 import no.highres.audiobook.R
 import no.highres.audiobook.importer.ImportSource
 import no.highres.audiobook.importer.ImportState
@@ -83,6 +84,22 @@ fun AppShell() {
         if (container.engine.state.value == null) {
             container.listening.lastPlayedId()?.let { container.engine.load(it, play = false) }
         }
+    }
+
+    // A widget tap: open the player (loading the last item if nothing is loaded yet). The player itself opens
+    // the sleep timer sheet for a sleep request, and clears it.
+    val playerRequest by container.playerRequest.collectAsState()
+    LaunchedEffect(playerRequest) {
+        val request = playerRequest ?: return@LaunchedEffect
+        if (container.engine.state.value == null) {
+            val id = container.listening.lastPlayedId()
+            if (id == null || !container.engine.load(id, play = false)) {
+                container.playerRequest.value = null
+                return@LaunchedEffect
+            }
+        }
+        playerOpen = true
+        if (request == PlayerRequest.PLAYER) container.playerRequest.value = null
     }
 
     val pickFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->

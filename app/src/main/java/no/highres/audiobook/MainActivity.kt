@@ -83,8 +83,16 @@ class MainActivity : ComponentActivity() {
         handleIntent(intent)
     }
 
-    /** The "Update ready" notification opens the app and shows Android's install dialog. */
+    /**
+     * The widget opens the player (or its sleep timer). The "Update ready" notification opens the app and shows
+     * Android's install dialog.
+     */
     private fun handleIntent(intent: Intent?) {
+        val container = (application as AudiobookApp).container
+        when (intent?.action) {
+            ACTION_OPEN_PLAYER -> container.playerRequest.value = PlayerRequest.PLAYER
+            ACTION_OPEN_SLEEP -> container.playerRequest.value = PlayerRequest.SLEEP_TIMER
+        }
         if (intent?.action != UpdateNotification.ACTION_INSTALL) return
         val updater = (application as AudiobookApp).container.updater
         updater.foreground = true
@@ -110,5 +118,10 @@ class MainActivity : ComponentActivity() {
         updater.foreground = false
         if (!isChangingConfigurations) updater.onBackground()
         super.onStop()
+    }
+
+    companion object {
+        const val ACTION_OPEN_PLAYER = "no.highres.audiobook.OPEN_PLAYER"
+        const val ACTION_OPEN_SLEEP = "no.highres.audiobook.OPEN_SLEEP"
     }
 }

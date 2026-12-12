@@ -1,4 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="bg">#09090B</color>
+    <color name="widget_bg">#1C1C21</color>
+    <color name="widget_border">#26262C</color>
+    <color name="widget_control_border">#6E6E78</color>
+    <color name="widget_text">#EDEDF2</color>
+    <color name="widget_text_muted">#8E8E9A</color>
+    <color name="widget_accent">#8DB8FF</color>
+    <color name="widget_on_play">#09090B</color>
 </resources>
