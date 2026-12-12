@@ -43,7 +43,17 @@ data class SessionRow(
 @Dao
 interface ListenSessionDao {
     @Insert
-    suspend fun insert(session: ListenSession)
+    suspend fun insert(session: ListenSession): Long
+
+    /**
+     * Moves the end of a stretch that is still being listened to. A later end never goes back to an earlier one, so
+     * checkpoints that land out of order can't shorten it.
+     */
+    @Query(
+        "UPDATE listen_sessions SET endedAt = :endedAt, toMs = :toMs, endReason = :reason " +
+            "WHERE id = :id AND endedAt <= :endedAt"
+    )
+    suspend fun extend(id: Long, endedAt: Long, toMs: Long, reason: SessionEnd)
 
     @Query("SELECT * FROM listen_sessions WHERE startedAt >= :since ORDER BY startedAt")
     fun observeSince(since: Long): Flow<List<ListenSession>>

@@ -4,7 +4,7 @@
 Prototype: none (an import detail). SPEC.md: "MP3 auto-chapters" — MP3 books without chapters are split into chapters automatically, and the chapters can be renamed.
 
 Acceptance criteria:
-- [x] A long audio file without chapter marks (at least 40 minutes, typically an MP3 book in one file) gets chapters at its long silences when it is imported.
+- [x] A book in one long audio file without chapter marks (at least 40 minutes, typically an MP3 book in one file) gets chapters at its long silences when it is imported. A folder of several files keeps one chapter per file, named after its files, as SPEC says (round 9).
 - [x] A pause must last at least 2 seconds to count; the pauses between sentences never do.
 - [x] No chapter is shorter than 5 minutes, and no break is within 5 minutes of the file's start or end. Where two pauses compete, the longer one wins.
 - [x] A chapter starts 0.3 s before the voice comes back, so its first word is never cut.

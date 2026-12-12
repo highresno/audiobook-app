@@ -34,6 +34,10 @@ interface PodcastDao {
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insert(podcast: Podcast)
 
+    /** The publisher moved the feed: later refreshes read it from its new address. */
+    @Query("UPDATE podcasts SET feedUrl = :feedUrl WHERE id = :id")
+    suspend fun setFeedUrl(id: String, feedUrl: String)
+
     @Query(
         "UPDATE podcasts SET title = :title, author = :author, description = :description, imageUrl = :imageUrl, " +
             "lastRefreshedAt = :now WHERE id = :id"

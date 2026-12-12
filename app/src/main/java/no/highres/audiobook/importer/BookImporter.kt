@@ -120,16 +120,18 @@ class BookImporter(private val context: Context, private val books: BookDao) {
         }
 
     /**
-     * A long file with no chapter marks (an MP3 book in one file) gets chapters at its long silences, or even parts
-     * when it has none or can't be decoded. Files that already have chapters, and short files, stay as they are.
+     * A book in one long file with no chapter marks (an MP3 book in one file) gets chapters at its long silences, or
+     * even parts when it has none or can't be decoded. Books in many files, files that already have chapters, and
+     * short files stay as they are.
      */
     private suspend fun withFoundChapters(
         files: List<ImportedFile>,
         local: List<File>,
         onProgress: (Float) -> Unit
     ): List<ImportedFile> {
+        // Only a book in one file: a folder of parts keeps one chapter per file, named after its files (SPEC).
         val long = files.indices.filter { i ->
-            files[i].marks.isEmpty() && files[i].durationMs >= SilenceChapters.MIN_FILE_MS
+            files.size == 1 && files[i].marks.isEmpty() && files[i].durationMs >= SilenceChapters.MIN_FILE_MS
         }
         if (long.isEmpty()) return files
         val total = long.sumOf { files[it].durationMs }.toFloat()
@@ -266,7 +268,11 @@ class BookImporter(private val context: Context, private val books: BookDao) {
 
     private fun sourceKey(picked: List<Picked>): String {
         val md = MessageDigest.getInstance("SHA-256")
+        // Some providers (cloud drives, network shares) report no sizes. Names alone like 01.mp3, 02.mp3… would
+        // make different books look the same, so the files' own addresses are part of the key then.
+        val sizesKnown = picked.all { it.size > 0 }
         picked.forEach { md.update("${it.name}:${it.size};".toByteArray()) }
+        if (!sizesKnown) picked.forEach { md.update("${it.uri};".toByteArray()) }
         return md.digest().joinToString("") { "%02x".format(it) }
     }
 

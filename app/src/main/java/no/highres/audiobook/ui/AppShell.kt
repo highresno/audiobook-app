@@ -175,7 +175,8 @@ fun AppShell() {
                     NavigationBar(containerColor = c.surface, tonalElevation = Theme.zero) {
                         Tab.entries.forEach { t ->
                             NavigationBarItem(
-                                selected = t == tab && openBook == null,
+                                // A book page belongs to the Library, wherever it was opened from.
+                                selected = if (openBook != null) t == Tab.Library else t == tab,
                                 onClick = {
                                     // Tapping the tab you are on goes back to its top, as on iOS.
                                     if (t == tab) openPodcast = null

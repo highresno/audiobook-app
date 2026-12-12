@@ -19,6 +19,13 @@ object SilenceScanner {
     const val WINDOW_MS = 100L
     private const val TAG = "SilenceScanner"
     private const val TIMEOUT_US = 10_000L
+    private const val INT32_FULL_SCALE = 2_147_483_648f
+    private val READABLE_ENCODINGS = setOf(
+        AudioFormat.ENCODING_PCM_16BIT,
+        AudioFormat.ENCODING_PCM_FLOAT,
+        AudioFormat.ENCODING_PCM_32BIT,
+        AudioFormat.ENCODING_PCM_24BIT_PACKED
+    )
 
     /** [onProgress] gets 0..1 as the file is read. Cancelling the import stops the scan. */
     suspend fun levels(file: File, durationMs: Long, onProgress: (Float) -> Unit): FloatArray? {
@@ -54,14 +61,14 @@ object SilenceScanner {
         input: MediaFormat,
         durationMs: Long,
         onProgress: (Float) -> Unit
-    ): FloatArray {
+    ): FloatArray? {
         val info = MediaCodec.BufferInfo()
         var meter = LevelMeter(
             input.getInteger(MediaFormat.KEY_SAMPLE_RATE),
             input.getInteger(MediaFormat.KEY_CHANNEL_COUNT),
             WINDOW_MS
         )
-        var floatPcm = false
+        var encoding = AudioFormat.ENCODING_PCM_16BIT
         var inputDone = false
         var lastPct = -1
         while (true) {
@@ -92,8 +99,13 @@ object SilenceScanner {
             when {
                 outIndex == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> {
                     val out = codec.outputFormat
-                    floatPcm = out.containsKey(MediaFormat.KEY_PCM_ENCODING) &&
-                        out.getInteger(MediaFormat.KEY_PCM_ENCODING) == AudioFormat.ENCODING_PCM_FLOAT
+                    encoding = if (out.containsKey(MediaFormat.KEY_PCM_ENCODING)) {
+                        out.getInteger(MediaFormat.KEY_PCM_ENCODING)
+                    } else {
+                        AudioFormat.ENCODING_PCM_16BIT
+                    }
+                    // A sample format this can't read would give nonsense levels: the caller splits evenly instead.
+                    if (encoding !in READABLE_ENCODINGS) return null
                     // Only the first format change can come before any samples: start counting with the real format.
                     meter = LevelMeter(
                         out.getInteger(MediaFormat.KEY_SAMPLE_RATE),
@@ -108,12 +120,37 @@ object SilenceScanner {
                         buffer.position(info.offset)
                         buffer.limit(info.offset + info.size)
                         val ordered = buffer.order(ByteOrder.nativeOrder())
-                        if (floatPcm) {
-                            val f = ordered.asFloatBuffer()
-                            while (f.hasRemaining()) meter.add(f.get())
-                        } else {
-                            val s = ordered.asShortBuffer()
-                            while (s.hasRemaining()) meter.addPcm16(s.get())
+                        when (encoding) {
+                            AudioFormat.ENCODING_PCM_FLOAT -> {
+                                val f = ordered.asFloatBuffer()
+                                val chunk = FloatArray(f.remaining())
+                                f.get(chunk)
+                                for (v in chunk) meter.add(v)
+                            }
+
+                            AudioFormat.ENCODING_PCM_32BIT -> {
+                                val i = ordered.asIntBuffer()
+                                val chunk = IntArray(i.remaining())
+                                i.get(chunk)
+                                for (v in chunk) meter.add(v / INT32_FULL_SCALE)
+                            }
+
+                            AudioFormat.ENCODING_PCM_24BIT_PACKED -> {
+                                val bytes = ByteArray(ordered.remaining())
+                                ordered.get(bytes)
+                                var k = 0
+                                while (k + 2 < bytes.size) {
+                                    meter.add(Pcm.packed24(bytes[k], bytes[k + 1], bytes[k + 2]))
+                                    k += 3
+                                }
+                            }
+
+                            else -> {
+                                val s = ordered.asShortBuffer()
+                                val chunk = ShortArray(s.remaining())
+                                s.get(chunk)
+                                for (v in chunk) meter.addPcm16(v)
+                            }
                         }
                     }
                     codec.releaseOutputBuffer(outIndex, false)

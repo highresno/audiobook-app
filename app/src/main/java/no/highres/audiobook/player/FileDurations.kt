@@ -16,7 +16,9 @@ object FileDurations {
     /**
      * File [fileIndex] really lasts [realMs]. Returns the corrected file lengths and chapters, or null when the
      * stored length is already right. Chapters in later files move by the difference; the last chapter of this
-     * file ends where the file now ends, and no chapter of this file reaches past it.
+     * file ends where the file now ends, and no chapter of this file reaches past it. A chapter that started past
+     * the file's new end would be left with no length at all: it is dropped (the file keeps at least one), and the
+     * chapters are numbered again from 0.
      */
     fun relearn(durations: List<Long>, fileIndex: Int, realMs: Long, chapters: List<Chapter>): Relearned? {
         val old = durations.getOrNull(fileIndex) ?: return null
@@ -38,7 +40,10 @@ object FileDurations {
                 else -> c
             }
         }
-        return Relearned(durations.toMutableList().also { it[fileIndex] = realMs }, moved)
+        val firstInFile = moved.firstOrNull { it.fileIndex == fileIndex }?.index
+        val kept = moved.filter { c -> c.fileIndex != fileIndex || c.endMs > c.startMs || c.index == firstInFile }
+            .mapIndexed { i, c -> if (c.index == i) c else c.copy(index = i) }
+        return Relearned(durations.toMutableList().also { it[fileIndex] = realMs }, kept)
     }
 
     /**

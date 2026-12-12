@@ -56,10 +56,11 @@ class MetadataSearch(private val http: OkHttpClient = defaultClient()) {
     private fun enc(s: String) = URLEncoder.encode(s, "UTF-8")
 
     private fun googleUrl(title: String, author: String): String {
-        val q = buildString {
-            append("intitle:").append(title)
-            if (author.isNotBlank()) append(" inauthor:").append(author)
-        }
+        // A blank title would send a bare "intitle:", which Google answers with noise.
+        val q = listOfNotNull(
+            title.takeIf { it.isNotBlank() }?.let { "intitle:$it" },
+            author.takeIf { it.isNotBlank() }?.let { "inauthor:$it" }
+        ).joinToString(" ")
         return "https://www.googleapis.com/books/v1/volumes?maxResults=5&q=${enc(q)}"
     }
 

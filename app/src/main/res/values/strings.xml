@@ -44,6 +44,12 @@
         <item quantity="one">%d author</item>
         <item quantity="other">%d authors</item>
     </plurals>
+    <plurals name="series_count">
+        <item quantity="one">%d series</item>
+        <item quantity="other">%d series</item>
+    </plurals>
+    <string name="in_drive">In Drive</string>
+    <string name="uploading_short">Uploading %1$d%%</string>
 
     <!-- Import -->
     <string name="import_audiobook">Import audiobook</string>

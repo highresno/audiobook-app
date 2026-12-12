@@ -16,7 +16,7 @@ Acceptance criteria:
 Out of scope (later in step 4): stats and history, widget, Android Auto, Bluetooth auto-resume. Up next is not part of library.json (it is short-lived).
 
 Logic the prototype does not show:
-- One entry per item: adding something already in Up next does nothing. The item that is loaded can be added too; it plays again when its turn comes.
+- One entry per item: adding something already in Up next does nothing. The item that is loaded can be added too; when it ends it is taken out of Up next instead of starting over (changed in round 7, see `QueueOrder.afterEnd`).
 - Play now on the item that is loaded just opens the player.
 
 ## Plan

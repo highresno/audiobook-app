@@ -15,7 +15,6 @@ import no.highres.audiobook.data.Book
 import no.highres.audiobook.data.BookStatus
 import no.highres.audiobook.data.Episode
 import no.highres.audiobook.data.Podcast
-import no.highres.audiobook.data.StorageState
 import no.highres.audiobook.player.UpNext
 
 /**
@@ -87,7 +86,7 @@ class CarLibrary(private val context: Context, private val db: AppDatabase, priv
                 val e = db.podcasts().episode(q.itemId) ?: return@mapNotNull null
                 podcasts[e.podcastId]?.let { episodeItem(e, it, id) }
             } else {
-                db.books().get(q.itemId)?.takeIf { it.storage.hasAudio() }?.let { bookItem(it, id) }
+                db.books().get(q.itemId)?.takeIf { it.storage.hasAudio }?.let { bookItem(it, id) }
             }
         }
     }
@@ -120,7 +119,7 @@ class CarLibrary(private val context: Context, private val db: AppDatabase, priv
         lastPlayedAt = b.lastPlayedAt,
         started = b.status == BookStatus.IN_PROGRESS,
         finished = b.status == BookStatus.FINISHED,
-        playable = b.storage.hasAudio(),
+        playable = b.storage.hasAudio,
         progress = b.progress
     )
 
@@ -218,6 +217,4 @@ class CarLibrary(private val context: Context, private val db: AppDatabase, priv
         BrowseIds.BOOKS -> R.string.car_books
         else -> R.string.tab_podcasts
     }
-
-    private fun StorageState.hasAudio() = this != StorageState.FREED && this != StorageState.DOWNLOADING
 }

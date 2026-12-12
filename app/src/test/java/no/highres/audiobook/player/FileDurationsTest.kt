@@ -37,6 +37,30 @@ class FileDurationsTest {
     }
 
     @Test
+    fun chapterPastTheNewEndIsDroppedAndTheRestNumberedAgain() {
+        val chapters = listOf(
+            ch(0, 0, 300_000, 0),
+            ch(1, 300_000, 900_000, 0),
+            ch(2, 900_000, 1_000_000, 0),
+            ch(3, 1_000_000, 1_600_000, 1)
+        )
+        val r = FileDurations.relearn(listOf(1_000_000L, 600_000L), 0, 800_000L, chapters)!!
+        assertEquals(
+            listOf(ch(0, 0, 300_000, 0), ch(1, 300_000, 800_000, 0), ch(3, 800_000, 1_400_000, 1).copy(index = 2)),
+            r.chapters
+        )
+    }
+
+    @Test
+    fun aFileKeepsAtLeastOneChapter() {
+        val chapters = listOf(ch(0, 0, 100_000, 0), ch(1, 900_000, 1_000_000, 1))
+        val r = FileDurations.relearn(listOf(1_000_000L, 0L), 1, 0L, chapters)
+        assertNull(r)
+        val shrunk = FileDurations.relearn(listOf(100_000L, 900_000L), 0, 50_000L, listOf(ch(0, 0, 100_000, 0)))!!
+        assertEquals(listOf(ch(0, 0, 50_000, 0)), shrunk.chapters)
+    }
+
+    @Test
     fun zeroLengthFileIsLearned() {
         val chapters = listOf(ch(0, 0, 0, 0), ch(1, 0, 0, 1))
         val first = FileDurations.relearn(listOf(0L, 0L), 0, 400_000L, chapters)!!

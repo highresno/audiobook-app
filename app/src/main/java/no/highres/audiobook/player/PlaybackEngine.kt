@@ -337,6 +337,7 @@ class PlaybackEngine(
                     if (playbackState == Player.STATE_READY) {
                         readySinceLoad = true
                         playbackError = false
+                        playbackOffline = false
                         learnStreamDuration()
                     }
                     // Ended or failed while buffering: no isPlaying change will come, so stop here.
@@ -382,13 +383,27 @@ class PlaybackEngine(
      * Returns false when the item has no audio on the phone (a freed or downloading book), so callers never seek
      * or control whatever other item is loaded.
      */
-    suspend fun load(id: String, play: Boolean): Boolean = loadLock.withLock {
+    suspend fun load(id: String, play: Boolean): Boolean = loadLock.withLock { loadLocked(id, play) }
+
+    /**
+     * Up next starting [id] after an item ended, unless the listener has loaded something since [generation]. The
+     * check sits under the load lock, so a pick made while the queue was being read always wins.
+     */
+    private suspend fun loadUnlessMoved(id: String, generation: Int): Boolean = loadLock.withLock {
+        if (loadGeneration != generation) return@withLock false
+        val started = loadLocked(id, play = true)
+        // Nothing was loaded (a book only in Drive): the next queued item is still measured against the same pick.
+        if (!started) loadGeneration = generation
+        started
+    }
+
+    private suspend fun loadLocked(id: String, play: Boolean): Boolean {
         loadGeneration++
         if (item?.id == id) {
             if (play) playFromAnywhere()
-            return@withLock true
+            return true
         }
-        val prepared = prepare(id) ?: return@withLock false
+        val prepared = prepare(id) ?: return false
         // Pause first, so the old item gets its own pause time and position saved.
         if (listening || player.isPlaying) {
             stopReason = SessionEnd.SWITCHED
@@ -403,7 +418,7 @@ class PlaybackEngine(
         if (play) player.prepare()
         player.playWhenReady = play
         publish()
-        true
+        return true
     }
 
     /**
@@ -419,8 +434,9 @@ class PlaybackEngine(
     /** For a headset or car asking to resume after the app was closed: loads the last item without playing. */
     suspend fun prepareForResumption(): MediaSession.MediaItemsWithStartPosition? = loadLock.withLock {
         sessionItemsNow()?.let { return@withLock it }
-        val id = item?.id ?: store.lastPlayedId() ?: return@withLock null
-        val prepared = prepare(id) ?: return@withLock null
+        val id = item?.id ?: store.lastPlayableId() ?: return@withLock null
+        val prepared = prepare(id) ?: store.lastPlayableId()?.takeIf { it != id }?.let { prepare(it) }
+            ?: return@withLock null
         apply(prepared)
         // Give the player the files now, with the right source for each, so the session's own set of the same
         // items is skipped and its Play starts this item at its saved place.
@@ -633,6 +649,7 @@ class PlaybackEngine(
         pendingStartMs = p.pendingStartMs
         pendingPlayingSince = null
         playbackError = false
+        playbackOffline = false
         readySinceLoad = false
         setSleep(SleepTimerMode.Off)
         player.playbackParameters = PlaybackParameters(p.item.speed)
@@ -910,6 +927,7 @@ class PlaybackEngine(
         lastSavedAt = SystemClock.elapsedRealtime()
         item = it.copy(positionMs = pos)
         scope.launch { store.savePosition(it, pos, System.currentTimeMillis()) }
+        sessions.checkpoint(pos)
     }
 
     private fun saveAudio() {
@@ -942,7 +960,7 @@ class PlaybackEngine(
         scope.launch {
             // The listener picked something else in the meantime: leave it playing.
             if (loadGeneration != generation) return@launch
-            val started = upNext.playNext(ended) { id -> load(id, play = true) }
+            val started = upNext.playNext(ended) { id -> loadUnlessMoved(id, generation) }
             if (started && keep != null) setSleep(keep)
         }
     }

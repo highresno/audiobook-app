@@ -49,7 +49,12 @@ class AutoResume(private val context: Context, private val settings: AppSettings
 
     /** Saves a picked device, switched on, and starts listening for it. */
     suspend fun added(info: AssociationInfo, fallbackName: String) = addLock.withLock {
-        val address = info.deviceMacAddress?.toString()?.uppercase() ?: return@withLock
+        val address = info.deviceMacAddress?.toString()?.uppercase()
+        if (address == null) {
+            // Nothing to listen for without an address: undo the pairing instead of leaving it behind unused.
+            runCatching { cdm.disassociate(info.id) }
+            return@withLock
+        }
         // Android reports a new pairing both to the picker's result and to its callback: handle it once.
         if (settings.resumeDevicesNow().any { it.associationId == info.id && it.enabled }) return@withLock
         val name = info.displayName?.toString()?.takeIf { it.isNotBlank() } ?: fallbackName

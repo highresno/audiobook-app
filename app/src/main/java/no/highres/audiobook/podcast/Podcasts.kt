@@ -109,6 +109,8 @@ class Podcasts(private val context: Context, private val dao: PodcastDao, privat
         }
         val f = preview.feed
         dao.updateFromFeed(id, f.title, f.author, f.description, f.imageUrl ?: p.imageUrl, System.currentTimeMillis())
+        // The publisher moved the feed: follow it there from now on. The podcast keeps its id and episodes.
+        PodcastIds.movedFeed(p.feedUrl, f.newFeedUrl)?.let { dao.setFeedUrl(id, it) }
         val known = dao.episodeIds(id).toSet()
         val (old, fresh) = f.items.partition { PodcastIds.episodeId(id, it.guid) in known }
         old.forEach {

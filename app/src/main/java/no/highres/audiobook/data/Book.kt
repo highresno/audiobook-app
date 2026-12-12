@@ -9,7 +9,17 @@ enum class BookStatus { NOT_STARTED, IN_PROGRESS, FINISHED }
  * Where the audio lives. LOCAL: phone only. UPLOAD_FAILED: phone only, the upload gave up and waits for Retry.
  * BACKED_UP: phone and Drive (verified). FREED: Drive only.
  */
-enum class StorageState { LOCAL, UPLOADING, UPLOAD_FAILED, BACKED_UP, FREED, DOWNLOADING }
+enum class StorageState {
+    LOCAL,
+    UPLOADING,
+    UPLOAD_FAILED,
+    BACKED_UP,
+    FREED,
+    DOWNLOADING;
+
+    /** The book's audio is on the phone, so it can play. Freed and still-downloading books can't. */
+    val hasAudio: Boolean get() = this != FREED && this != DOWNLOADING
+}
 
 @Entity(tableName = "books")
 data class Book(

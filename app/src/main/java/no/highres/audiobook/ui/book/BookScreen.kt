@@ -101,7 +101,7 @@ fun BookScreen(bookId: String, onBack: () -> Unit, onPlay: (String) -> Unit, onD
     // Downloads follow the Wi-Fi rule; say so instead of a bare "Waiting".
     val waitingForWifi = b.storage == StorageState.DOWNLOADING && download !is TransferState.Running && drive.wifiOnly
 
-    val hasAudio = b.storage != StorageState.FREED && b.storage != StorageState.DOWNLOADING
+    val hasAudio = b.storage.hasAudio
 
     /** Plays this book from [ms]. Never touches another loaded book when this one has no audio on the phone. */
     fun playAt(ms: Long) {

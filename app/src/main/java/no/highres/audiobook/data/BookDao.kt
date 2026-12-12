@@ -42,6 +42,13 @@ interface BookDao {
     @Query("SELECT * FROM books WHERE lastPlayedAt IS NOT NULL ORDER BY lastPlayedAt DESC LIMIT 1")
     suspend fun lastPlayed(): Book?
 
+    /** The book listened to most recently that has its audio on the phone (not freed, not downloading). */
+    @Query(
+        "SELECT * FROM books WHERE lastPlayedAt IS NOT NULL AND storage NOT IN ('FREED', 'DOWNLOADING') " +
+            "ORDER BY lastPlayedAt DESC LIMIT 1"
+    )
+    suspend fun lastPlayedWithAudio(): Book?
+
     @Query("SELECT * FROM chapters WHERE bookId = :bookId ORDER BY `index`")
     fun observeChapters(bookId: String): Flow<List<Chapter>>
 
@@ -111,6 +118,9 @@ interface BookDao {
     @Query("UPDATE books SET durationMs = :durationMs WHERE id = :id")
     suspend fun setDuration(id: String, durationMs: Long)
 
+    @Query("DELETE FROM chapters WHERE bookId = :bookId")
+    suspend fun deleteChapters(bookId: String)
+
     @Query("UPDATE chapters SET startMs = :startMs, endMs = :endMs WHERE bookId = :bookId AND `index` = :index")
     suspend fun setChapterTimes(bookId: String, index: Int, startMs: Long, endMs: Long)
 
@@ -147,8 +157,14 @@ interface BookDao {
         }
         fileDurationsMs.forEachIndexed { i, d -> setFileDuration(bookId, i, d) }
         setDuration(bookId, fileDurationsMs.sum())
-        // Times only: a chapter renamed meanwhile keeps its new name.
-        chapters.forEach { setChapterTimes(bookId, it.index, it.startMs, it.endMs) }
+        if (chapters.size == chapters(bookId).size) {
+            // Times only: a chapter renamed meanwhile keeps its new name.
+            chapters.forEach { setChapterTimes(bookId, it.index, it.startMs, it.endMs) }
+        } else {
+            // Chapters that ended up with no length were dropped and the rest numbered again.
+            deleteChapters(bookId)
+            insertChapters(chapters)
+        }
     }
 
     @Query("SELECT * FROM books")

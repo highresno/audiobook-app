@@ -147,4 +147,14 @@ class FeedParserTest {
         assertNull(FeedParser.reencoded("<?xml version=\"1.0\" encoding=\"utf-8\"?><rss/>".toByteArray()))
         assertNull(FeedParser.reencoded("<rss/>".toByteArray()))
     }
+
+    @Test
+    fun readsTheNewFeedAddress() {
+        val moved = FeedParser.parse(
+            "<rss xmlns:itunes=\"http://www.itunes.com/dtds/podcast-1.0.dtd\"><channel><title>A</title>" +
+                "<itunes:new-feed-url> https://new.example.com/feed.xml </itunes:new-feed-url></channel></rss>"
+        )!!
+        assertEquals("https://new.example.com/feed.xml", moved.newFeedUrl)
+        assertNull(FeedParser.parse(feed)!!.newFeedUrl)
+    }
 }

@@ -136,3 +136,12 @@ class LevelMeter(sampleRate: Int, private val channels: Int, windowMs: Long) {
         const val INITIAL_WINDOWS = 4096
     }
 }
+
+/** Turns raw PCM bytes into samples from -1 to 1, for formats the platform has no buffer view for. */
+object Pcm {
+    /** One little-endian 24-bit sample from its three bytes. */
+    fun packed24(b0: Byte, b1: Byte, b2: Byte): Float {
+        val v = (b0.toInt() and 0xFF) or ((b1.toInt() and 0xFF) shl 8) or (b2.toInt() shl 16)
+        return v / 8_388_608f
+    }
+}

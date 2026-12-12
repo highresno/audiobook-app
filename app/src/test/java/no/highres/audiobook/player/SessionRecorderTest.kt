@@ -14,8 +14,16 @@ import org.junit.Test
 class SessionRecorderTest {
     private val saved = mutableListOf<ListenSession>()
     private val dao = object : ListenSessionDao {
-        override suspend fun insert(session: ListenSession) {
-            saved += session
+        override suspend fun insert(session: ListenSession): Long {
+            saved += session.copy(id = saved.size + 1L)
+            return saved.size.toLong()
+        }
+
+        override suspend fun extend(id: Long, endedAt: Long, toMs: Long, reason: SessionEnd) {
+            val i = saved.indexOfFirst { it.id == id }
+            if (i >= 0 && saved[i].endedAt <= endedAt) {
+                saved[i] = saved[i].copy(endedAt = endedAt, toMs = toMs, endReason = reason)
+            }
         }
 
         override fun observeSince(since: Long): Flow<List<ListenSession>> = emptyFlow()
@@ -32,7 +40,7 @@ class SessionRecorderTest {
         recorder.start("b", 1_000)
         now = 60_000
         recorder.end(61_000, SessionEnd.PAUSED)
-        assertEquals(listOf(ListenSession(0, "b", 0, 60_000, 1_000, 61_000, SessionEnd.PAUSED)), saved)
+        assertEquals(listOf(ListenSession(1, "b", 0, 60_000, 1_000, 61_000, SessionEnd.PAUSED)), saved)
     }
 
     @Test
@@ -63,5 +71,49 @@ class SessionRecorderTest {
         now = 500
         recorder.end(500, SessionEnd.PAUSED)
         assertEquals(emptyList<ListenSession>(), saved)
+    }
+
+    @Test
+    fun checkpointsKeepAStretchThatIsNeverEnded() {
+        recorder.start("b", 0)
+        now = 5_000
+        recorder.checkpoint(5_000)
+        now = 10_000
+        recorder.checkpoint(10_000)
+        // The app is killed here: end() never comes, but the stretch is saved up to the last checkpoint.
+        assertEquals(listOf(ListenSession(1, "b", 0, 10_000, 0, 10_000, SessionEnd.PAUSED)), saved)
+    }
+
+    @Test
+    fun endAfterCheckpointsUpdatesTheSameRow() {
+        recorder.start("b", 0)
+        now = 5_000
+        recorder.checkpoint(5_000)
+        now = 9_000
+        recorder.end(9_000, SessionEnd.SLEEP_TIMER)
+        assertEquals(listOf(ListenSession(1, "b", 0, 9_000, 0, 9_000, SessionEnd.SLEEP_TIMER)), saved)
+    }
+
+    @Test
+    fun aCheckpointRightAfterPlayWritesNothing() {
+        recorder.start("b", 0)
+        now = 1_000
+        recorder.checkpoint(1_000)
+        assertEquals(emptyList<ListenSession>(), saved)
+    }
+
+    @Test
+    fun aSeekAfterACheckpointStartsANewRow() {
+        recorder.start("b", 0)
+        now = 5_000
+        recorder.checkpoint(5_000)
+        now = 30_000
+        recorder.seeked(30_000, 600_000)
+        now = 40_000
+        recorder.end(610_000, SessionEnd.PAUSED)
+        assertEquals(2, saved.size)
+        assertEquals(SessionEnd.SEEKED, saved[0].endReason)
+        assertEquals(30_000L, saved[0].endedAt)
+        assertEquals(600_000L, saved[1].fromMs)
     }
 }

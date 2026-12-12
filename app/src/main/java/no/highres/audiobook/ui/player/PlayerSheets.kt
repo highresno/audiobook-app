@@ -36,7 +36,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Deferred
-import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import no.highres.audiobook.R
 import no.highres.audiobook.data.Chapter
@@ -62,6 +61,9 @@ import no.highres.audiobook.ui.theme.TouchTarget
 // The slider still goes from 0.5× to 3×; these are the speeds people pick most.
 private val SPEED_PRESETS = listOf(1f, 1.25f, 1.5f, 1.75f, 2f)
 private val SLEEP_MINUTES = listOf(5, 10, 15, 30, 45, 60)
+
+/** 0.5× to 3× in steps of 0.05×: 51 values, so 49 steps between the ends. */
+private const val SPEED_STEPS = 49
 
 @Composable
 fun SpeedSheet(now: NowPlaying, onDismiss: () -> Unit) {
@@ -103,10 +105,14 @@ fun AudioSettingsSheet(
             onValueChange = { shown = (Math.round(it * 20) / 20f) },
             onValueChangeFinished = { onSpeed(shown) },
             valueRange = 0.5f..3f,
+            // Steps of 0.05×, so TalkBack's volume-key steps land on real speeds; the step ticks stay hidden.
+            steps = SPEED_STEPS,
             colors = SliderDefaults.colors(
                 thumbColor = c.accent,
                 activeTrackColor = c.accent,
-                inactiveTrackColor = c.borderControl
+                inactiveTrackColor = c.borderControl,
+                activeTickColor = Color.Transparent,
+                inactiveTickColor = Color.Transparent
             ),
             // TalkBack reads "1.25×", not a raw number.
             modifier = Modifier.padding(horizontal = Space.s5).semantics { stateDescription = shownLabel }
@@ -336,7 +342,7 @@ fun BookmarkAddedSheet(now: NowPlaying, atMs: Long, onDismiss: () -> Unit) {
     val pending = remember(atMs) { mutableStateOf<Deferred<Long>?>(null) }
     LaunchedEffect(atMs) {
         if (bookmarkId != null) return@LaunchedEffect
-        val adding = container.appScope.async { container.bookmarks.add(now.item.id, now.item.isEpisode, atMs) }
+        val adding = container.bookmarks.addOnce(container.appScope, now.item.id, now.item.isEpisode, atMs)
         pending.value = adding
         bookmarkId = adding.await()
     }
@@ -461,7 +467,19 @@ fun BookmarksSheet(now: NowPlaying, onDismiss: () -> Unit) {
     var note by rememberSaveable { mutableStateOf("") }
     val c = Theme.colors
     Sheet(onDismiss, title = stringResource(R.string.bookmarks)) {
-        if (marks.isEmpty()) {
+        // Editing a note shows that bookmark alone, so the field sits right under the title, never below a long
+        // list or behind the keyboard.
+        val edited = marks.firstOrNull { it.id == editing }
+        if (edited != null) {
+            val ch = now.chapters.getOrNull(chapterAt(now.chapters.map { it.startMs }, edited.positionMs))
+            Text(
+                listOfNotNull(ch?.title, clock(edited.positionMs)).joinToString(" · "),
+                style = Theme.type.caption,
+                color = c.textMuted,
+                modifier = Modifier.padding(horizontal = Space.s5)
+            )
+        }
+        if (editing == null && marks.isEmpty()) {
             Text(
                 stringResource(R.string.bookmarks_empty),
                 style = Theme.type.body,
@@ -469,33 +487,34 @@ fun BookmarksSheet(now: NowPlaying, onDismiss: () -> Unit) {
                 modifier = Modifier.padding(horizontal = Space.s5, vertical = Space.s4)
             )
         }
-        LazyColumn(Modifier.heightIn(max = 420.dp)) {
-            itemsIndexed(marks, key = { _, m -> m.id }) { _, m ->
-                val ch = now.chapters.getOrNull(chapterAt(now.chapters.map { it.startMs }, m.positionMs))
-                ListRow(
-                    title = m.note.ifBlank { stringResource(R.string.no_note) },
-                    titleColor = if (m.note.isBlank()) c.textMuted else c.text,
-                    subtitle = listOfNotNull(ch?.title, clock(m.positionMs)).joinToString(" · "),
-                    icon = R.drawable.ic_bookmark,
-                    onClick = {
-                        container.engine.seekTo(m.positionMs)
-                        onDismiss()
+        if (editing == null) {
+            LazyColumn(Modifier.heightIn(max = 420.dp)) {
+                itemsIndexed(marks, key = { _, m -> m.id }) { _, m ->
+                    val ch = now.chapters.getOrNull(chapterAt(now.chapters.map { it.startMs }, m.positionMs))
+                    ListRow(
+                        title = m.note.ifBlank { stringResource(R.string.no_note) },
+                        titleColor = if (m.note.isBlank()) c.textMuted else c.text,
+                        subtitle = listOfNotNull(ch?.title, clock(m.positionMs)).joinToString(" · "),
+                        icon = R.drawable.ic_bookmark,
+                        onClick = {
+                            container.engine.seekTo(m.positionMs)
+                            onDismiss()
+                        }
+                    ) {
+                        IconAction(
+                            R.drawable.ic_pencil,
+                            stringResource(R.string.edit_note),
+                            {
+                                editing = m.id
+                                note = m.note
+                            },
+                            size = 18.dp,
+                            tint = c.textMuted
+                        )
                     }
-                ) {
-                    IconAction(
-                        R.drawable.ic_pencil,
-                        stringResource(R.string.edit_note),
-                        {
-                            editing = m.id
-                            note = m.note
-                        },
-                        size = 18.dp,
-                        tint = c.textMuted
-                    )
                 }
             }
-        }
-        if (editing != null) {
+        } else {
             OutlinedTextField(
                 note,
                 { note = it },

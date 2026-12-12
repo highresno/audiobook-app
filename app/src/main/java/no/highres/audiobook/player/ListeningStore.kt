@@ -15,7 +15,6 @@ import no.highres.audiobook.data.DownloadState
 import no.highres.audiobook.data.Episode
 import no.highres.audiobook.data.Podcast
 import no.highres.audiobook.data.PodcastDao
-import no.highres.audiobook.data.StorageState
 import no.highres.audiobook.data.statusWhenNotFinished
 import no.highres.audiobook.podcast.IntroOutro
 import no.highres.audiobook.podcast.PodcastIds
@@ -47,7 +46,7 @@ class ListeningStore(private val books: BookDao, private val podcasts: PodcastDa
             return LoadedItem(episodeItem(e, p), emptyList(), listOf(source))
         }
         val b = books.get(id) ?: return null
-        if (b.storage == StorageState.FREED || b.storage == StorageState.DOWNLOADING) return null
+        if (!b.storage.hasAudio) return null
         val files = books.files(id)
         if (files.isEmpty()) return null
         return LoadedItem(
@@ -65,6 +64,21 @@ class ListeningStore(private val books: BookDao, private val podcasts: PodcastDa
         }
     } else {
         books.observe(id).map { it?.let(::bookItem) }
+    }
+
+    /**
+     * The item listened to most recently that can play now, for a headset, widget or car asking to resume with the
+     * app closed. A freed or downloading book is passed over for the next one, so Play never lands on nothing.
+     */
+    suspend fun lastPlayableId(): String? {
+        val b = books.lastPlayedWithAudio()
+        val e = podcasts.lastPlayed()
+        return when {
+            b == null -> e?.id
+            e == null -> b.id
+            (e.lastPlayedAt ?: 0) > (b.lastPlayedAt ?: 0) -> e.id
+            else -> b.id
+        }
     }
 
     /** The item listened to most recently, book or episode, for resuming after a restart. */

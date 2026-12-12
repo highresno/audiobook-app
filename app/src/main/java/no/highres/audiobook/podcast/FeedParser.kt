@@ -19,7 +19,9 @@ data class Feed(
     val author: String,
     val description: String,
     val imageUrl: String?,
-    val items: List<FeedItem>
+    val items: List<FeedItem>,
+    /** The address the publisher moved the feed to (itunes:new-feed-url), if any. */
+    val newFeedUrl: String? = null
 )
 
 /** One playable item in a feed. Items without audio are left out. */
@@ -59,7 +61,8 @@ object FeedParser {
             author = handler.author,
             description = plainText(handler.description).take(MAX_DESCRIPTION),
             imageUrl = handler.imageUrl,
-            items = handler.items.distinctBy { it.guid }
+            items = handler.items.distinctBy { it.guid },
+            newFeedUrl = handler.newFeedUrl
         )
     }
 
@@ -102,6 +105,7 @@ object FeedParser {
         var author = ""
         var description = ""
         var imageUrl: String? = null
+        var newFeedUrl: String? = null
         val items = mutableListOf<FeedItem>()
 
         private val text = StringBuilder()
@@ -165,6 +169,7 @@ object FeedParser {
                     "author", "managingEditor" -> if (author.isBlank()) author = value
                     "description" -> if (description.isBlank()) description = value
                     "itunes:summary" -> if (description.isBlank()) description = value
+                    "itunes:new-feed-url" -> if (value.isNotBlank()) newFeedUrl = value
                 }
 
                 name == "url" && parent == "image" && path.elementAtOrNull(path.size - 3) == "channel" ->

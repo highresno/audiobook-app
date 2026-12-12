@@ -40,10 +40,14 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import no.highres.audiobook.R
 import no.highres.audiobook.data.Book
@@ -114,7 +118,7 @@ fun LibraryScreen(onImport: () -> Unit, onOpenBook: (String) -> Unit, onPlay: (S
         return
     }
     val continueBook = all.firstOrNull { it.id == nowId && it.status != BookStatus.FINISHED }
-        ?: all.firstOrNull { it.status == BookStatus.IN_PROGRESS && it.storage.hasAudio() }
+        ?: all.firstOrNull { it.status == BookStatus.IN_PROGRESS && it.storage.hasAudio }
 
     val searchActive = searching && query.isNotBlank()
     val shown: List<Book> = if (searching) {
@@ -166,6 +170,7 @@ fun LibraryScreen(onImport: () -> Unit, onOpenBook: (String) -> Unit, onPlay: (S
                 })
             }
         }
+        val seriesGroups = SeriesGroups.of(shown, { it.series }, { it.seriesIndex }, { it.title })
         // Keyed by the real (trimmed) author so a book with no author can be opened too; "de Waal" sorts with D.
         val authors = all.groupBy { it.author.trim() }.toList().sortedBy { it.first.lowercase() }
         if (!searching) {
@@ -173,10 +178,10 @@ fun LibraryScreen(onImport: () -> Unit, onOpenBook: (String) -> Unit, onPlay: (S
                 FilterRow(
                     filter,
                     author,
-                    count = if (filter == LibraryFilter.AUTHORS && author == null) {
-                        authors.size
-                    } else {
-                        shown.size
+                    count = when {
+                        filter == LibraryFilter.AUTHORS && author == null -> authors.size
+                        filter == LibraryFilter.SERIES -> seriesGroups.size
+                        else -> shown.size
                     },
                     onClick = { showFilter = true }
                 )
@@ -198,6 +203,20 @@ fun LibraryScreen(onImport: () -> Unit, onOpenBook: (String) -> Unit, onPlay: (S
                             modifier = Modifier.size(16.dp)
                         )
                     }
+                }
+            }
+        } else if (!searching && filter == LibraryFilter.SERIES) {
+            seriesGroups.forEach { group ->
+                item(span = { GridItemSpan(maxLineSpan) }, key = "series:" + group.series) {
+                    SeriesHeader(group.series, group.books.size)
+                }
+                items(group.books, key = { it.id }) { b ->
+                    BookTile(
+                        b,
+                        active = nowId == b.id,
+                        seriesNumber = b.seriesIndex?.let(::formatIndex),
+                        onClick = { onOpenBook(b.id) }
+                    )
                 }
             }
         } else {
@@ -367,12 +386,10 @@ private fun FilterRow(filter: LibraryFilter, author: String?, count: Int, onClic
         Spacer(Modifier.weight(1f))
         Text(
             pluralStringResource(
-                if (filter == LibraryFilter.AUTHORS &&
-                    author == null
-                ) {
-                    R.plurals.authors_count
-                } else {
-                    R.plurals.books_count
+                when {
+                    filter == LibraryFilter.AUTHORS && author == null -> R.plurals.authors_count
+                    filter == LibraryFilter.SERIES -> R.plurals.series_count
+                    else -> R.plurals.books_count
                 },
                 count,
                 count
@@ -384,7 +401,7 @@ private fun FilterRow(filter: LibraryFilter, author: String?, count: Int, onClic
 }
 
 @Composable
-private fun BookTile(book: Book, active: Boolean, onClick: () -> Unit) {
+private fun BookTile(book: Book, active: Boolean, seriesNumber: String? = null, onClick: () -> Unit) {
     val c = Theme.colors
     Column(
         Modifier
@@ -428,10 +445,11 @@ private fun BookTile(book: Book, active: Boolean, onClick: () -> Unit) {
             }
         }
         Text(
-            buildString {
-                if (book.series != null && book.seriesIndex != null) {
-                    append(formatIndex(book.seriesIndex))
-                    append("  ")
+            buildAnnotatedString {
+                // In the series view the book's number leads, quietly, as in the prototype.
+                if (seriesNumber != null) {
+                    withStyle(SpanStyle(color = c.textMuted)) { append(seriesNumber) }
+                    append("\u00A0 ")
                 }
                 append(book.title)
             },
@@ -440,8 +458,22 @@ private fun BookTile(book: Book, active: Boolean, onClick: () -> Unit) {
             maxLines = 2,
             overflow = TextOverflow.Ellipsis
         )
-        Text(
-            when (book.status) {
+        val running = transfer as? TransferState.Running
+        // Where the audio is comes first, as in the prototype: a freed book says "In Drive" next to the Drive mark,
+        // so it is plain to see (and to TalkBack) why it needs a download before it plays.
+        val (metaIcon, meta) = when {
+            book.storage == StorageState.DOWNLOADING && running != null ->
+                R.drawable.ic_download to stringResource(R.string.downloading_pct, (running.fraction * 100).toInt())
+
+            book.storage == StorageState.DOWNLOADING ->
+                R.drawable.ic_download to stringResource(R.string.waiting_to_download)
+
+            book.storage == StorageState.FREED -> R.drawable.ic_brand_google_drive to stringResource(R.string.in_drive)
+
+            running != null && book.storage != StorageState.BACKED_UP ->
+                R.drawable.ic_cloud_upload to stringResource(R.string.uploading_short, (running.fraction * 100).toInt())
+
+            else -> null to when (book.status) {
                 BookStatus.FINISHED -> stringResource(R.string.status_finished)
 
                 BookStatus.IN_PROGRESS -> stringResource(
@@ -451,11 +483,42 @@ private fun BookTile(book: Book, active: Boolean, onClick: () -> Unit) {
 
                 BookStatus.NOT_STARTED -> listOf(book.author, hoursMinutes(book.durationMs))
                     .filter { it.isNotBlank() }.joinToString(" · ")
-            },
-            style = Theme.type.caption,
-            color = c.textMuted,
+            }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.s1)) {
+            if (metaIcon != null) {
+                Icon(painterResource(metaIcon), null, tint = c.textMuted, modifier = Modifier.size(14.dp))
+            }
+            Text(
+                meta,
+                style = Theme.type.caption,
+                color = c.textMuted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+@Composable
+private fun SeriesHeader(name: String, count: Int) {
+    Row(
+        Modifier.fillMaxWidth().padding(top = Space.s2),
+        verticalAlignment = Alignment.Bottom,
+        horizontalArrangement = Arrangement.spacedBy(Space.s3)
+    ) {
+        Text(
+            name,
+            style = Theme.type.titleSm,
+            color = Theme.colors.text,
             maxLines = 1,
-            overflow = TextOverflow.Ellipsis
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f, fill = false).semantics { heading() }
+        )
+        Text(
+            pluralStringResource(R.plurals.books_count, count, count),
+            style = Theme.type.label,
+            color = Theme.colors.textMuted
         )
     }
 }
@@ -498,8 +561,6 @@ private fun OfflineNote() {
         Text(stringResource(R.string.drive_offline_note), style = Theme.type.small, color = c.textMuted)
     }
 }
-
-private fun StorageState.hasAudio() = this != StorageState.FREED && this != StorageState.DOWNLOADING
 
 @Composable
 private fun EmptyLibrary(onImport: () -> Unit) {

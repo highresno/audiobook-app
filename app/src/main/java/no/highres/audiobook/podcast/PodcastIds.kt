@@ -11,6 +11,16 @@ object PodcastIds {
 
     fun episodeId(podcastId: String, guid: String) = EPISODE_PREFIX + sha1("$podcastId|$guid").take(20)
 
+    /**
+     * The new address of a feed that says it moved ([newFeedUrl], from itunes:new-feed-url), or null when it didn't
+     * move or the new address isn't a usable http(s) link.
+     */
+    fun movedFeed(current: String, newFeedUrl: String?): String? {
+        val moved = newFeedUrl?.let(::normaliseUrl) ?: return null
+        if (!moved.startsWith("https://") && !moved.startsWith("http://")) return null
+        return moved.takeIf { it != current }
+    }
+
     /** Accepts what people paste: "feed://", "itpc://", "pcast://" or no scheme at all. Null if hopeless. */
     fun normaliseUrl(link: String): String? {
         val t = link.trim()

@@ -6,8 +6,34 @@ Every change to the app, newest first. Each improvement round links its full aud
 
 Audit: [docs/audits/round-09-2026-12-12.md](docs/audits/round-09-2026-12-12.md)
 
+### Changed
+- "By series" shows each series under its own heading with its number of books, the books in order, and each book's number quietly in front of its title, as in the prototype. The count at the top counts series (U6).
+- A book that lives only in Google Drive says "In Drive" with the Drive mark under its cover, and books that are downloading or uploading show how far along they are there too. TalkBack reads it as well (U2).
+- The series number no longer sits in front of every book title in the other views, where "1  Title" read like a typo (U3).
+- Editing a bookmark's note shows just that bookmark and its field, so the field is never pushed off-screen by a long list (U5).
+- The Library tab stays selected while a book page is open (U7).
+- The speed slider moves in steps of 0.05×, so TalkBack's volume keys land on real speeds; the steps are invisible (U9).
+
 ### Fixed
 - Pause on a book's page pauses the book in place. Before, it kept playing and opened the full player (B1).
+- A folder of long MP3 parts keeps one chapter per file, named after the files. Only a book in one file is split at its pauses, as the spec says. Before, every long part was split and the chapters read "Chapter 1, Chapter 2, Chapter 1…" (B2).
+- Listening is saved while it happens. Before, a stretch was only written when it ended, so the app being killed or updating itself lost it from the stats and History (B3).
+- Play from earbuds, the widget or the car with the app closed passes over a book that is only in Drive and continues the last thing that can play (B5).
+- Up next can no longer replace something you picked in the moment after an item ended (B6).
+- Turning the phone right after Add bookmark no longer adds the bookmark twice (B7).
+- A chapter left with no length after the player measured its file is dropped, instead of showing as a 0:00 chapter (B8).
+- "No connection" no longer sticks to a later error that has nothing to do with the network (B9).
+- Importing a different book from a cloud drive or network share that reports no file sizes no longer says "Already in library" (B10).
+- A car or earbuds without an address are unpaired again instead of being left half-added (B12).
+- Finding chapters in a single-file book reads 24- and 32-bit audio correctly, and splits evenly for any format it can't read, instead of finding nonsense breaks (B13).
+- Searching book details with an empty title no longer sends Google a broken query (B14).
+- A damaged settings file starts over instead of crashing the app on every start (B15).
+- A podcast that moved its feed (itunes:new-feed-url) is followed to its new address on the next refresh.
+
+### Rejected
+- B11, removing a downloaded episode while it plays: the podcast page already hides Remove download for the episode that is loaded, and the player's own sheet only shows "Downloaded".
+- Episode downloads following "Upload on Wi-Fi only": that switch is about Google Drive, and an episode download is something you just asked for; making it wait silently for Wi-Fi would look broken. Streaming already uses mobile data.
+- B16: the code (the ended item leaves Up next) is right; the Up next spec was updated to say so.
 
 ## Round 8 — 2026-12-12
 

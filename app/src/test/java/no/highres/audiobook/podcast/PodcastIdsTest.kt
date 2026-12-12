@@ -31,4 +31,14 @@ class PodcastIdsTest {
         assertEquals(e, PodcastIds.episodeId(p, "guid-1"))
         assertNotEquals(e, PodcastIds.episodeId(p, "guid-2"))
     }
+
+    @Test
+    fun movedFeeds() {
+        val now = "https://old.example.com/feed"
+        assertEquals("https://new.example.com/feed", PodcastIds.movedFeed(now, "https://new.example.com/feed"))
+        assertNull(PodcastIds.movedFeed(now, now))
+        assertNull(PodcastIds.movedFeed(now, null))
+        assertNull(PodcastIds.movedFeed(now, "not a link"))
+        assertNull(PodcastIds.movedFeed(now, "ftp://x.example.com/feed"))
+    }
 }

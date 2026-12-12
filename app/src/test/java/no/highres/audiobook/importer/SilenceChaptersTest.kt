@@ -100,4 +100,12 @@ class SilenceChaptersTest {
         assertEquals(1, meter.levels().size)
         assertEquals(-20f, meter.levels()[0], 0.01f)
     }
+
+    @Test
+    fun packed24BitSamplesAreReadLittleEndianAndSigned() {
+        assertEquals(0f, Pcm.packed24(0, 0, 0), 0f)
+        assertEquals(0.5f, Pcm.packed24(0, 0, 0x40), 1e-6f)
+        assertEquals(-1f, Pcm.packed24(0, 0, 0x80.toByte()), 1e-6f)
+        assertEquals(-1f / 8_388_608f, Pcm.packed24(0xFF.toByte(), 0xFF.toByte(), 0xFF.toByte()), 1e-9f)
+    }
 }
