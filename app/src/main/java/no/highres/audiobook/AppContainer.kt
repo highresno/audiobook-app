@@ -11,6 +11,7 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import no.highres.audiobook.data.AppDatabase
 import no.highres.audiobook.data.BookEditor
+import no.highres.audiobook.drive.ConnectState
 import no.highres.audiobook.drive.DriveAuth
 import no.highres.audiobook.drive.DriveSync
 import no.highres.audiobook.importer.BookImporter
@@ -41,21 +42,24 @@ class AppContainer(val context: Context) {
     private val engineLazy = lazy { PlaybackEngine(context, listening, appScope, PlaybackSettings()) }
     val engine: PlaybackEngine by engineLazy
     val updater: Updater by lazy {
-        // Never restart the app for an update in the middle of listening.
-        Updater(context, settings, appScope) { engineLazy.isInitialized() && engine.state.value?.isPlaying == true }
+        // Never restart the app for an update in the middle of listening, an import or connecting to Drive.
+        Updater(context, settings, appScope) {
+            (engineLazy.isInitialized() && engine.state.value?.isPlaying == true) ||
+                imports.isRunning() ||
+                drive.connectState.value is ConnectState.Working
+        }
     }
 
-    /** Backs up library.json a few minutes after books, bookmarks or followed podcasts change. */
+    /** Backs up library.json a few minutes after books, chapters, bookmarks or followed podcasts change. */
     @OptIn(FlowPreview::class)
     fun startLibraryBackupWatcher() {
         appScope.launch {
-            combine(db.books().observeAll(), db.bookmarks().observeChangeKey(), db.podcasts().observeBackupKey()) {
-                    b,
-                    m,
-                    p
-                ->
-                Triple(b, m, p)
-            }
+            combine(
+                db.books().observeBackupKey(),
+                db.books().observeChapterKey(),
+                db.bookmarks().observeChangeKey(),
+                db.podcasts().observeBackupKey()
+            ) { b, ch, m, p -> listOf(b, ch, m, p) }
                 .drop(1)
                 .debounce(BACKUP_DEBOUNCE_MS)
                 .collect { if (settings.driveNow().connected) drive.scheduleBackup() }

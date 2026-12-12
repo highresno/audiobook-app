@@ -1,5 +1,6 @@
 package no.highres.audiobook.ui.player
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -11,6 +12,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -34,6 +36,8 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -50,6 +54,7 @@ import no.highres.audiobook.ui.format.speedLabel
 import no.highres.audiobook.ui.theme.Radius
 import no.highres.audiobook.ui.theme.Space
 import no.highres.audiobook.ui.theme.Theme
+import no.highres.audiobook.ui.theme.TouchTarget
 
 private enum class PlayerSheet { SPEED, SLEEP, CHAPTERS, MORE, BOOKMARKS }
 
@@ -116,7 +121,7 @@ fun PlayerScreen(now: NowPlaying, onClose: () -> Unit) {
         }
         if (now.playbackError) {
             Text(
-                stringResource(R.string.playback_error),
+                stringResource(playbackErrorText(now)),
                 style = Theme.type.small,
                 color = c.danger,
                 textAlign = TextAlign.Center,
@@ -139,6 +144,7 @@ fun PlayerScreen(now: NowPlaying, onClose: () -> Unit) {
                     .padding(horizontal = Space.s3, vertical = Space.s1)
             )
         }
+        val scrubState = stringResource(R.string.scrubber_state, clock(shownPos), clock(length))
         Slider(
             value = fraction,
             onValueChange = {
@@ -155,17 +161,21 @@ fun PlayerScreen(now: NowPlaying, onClose: () -> Unit) {
             colors = SliderDefaults.colors(
                 thumbColor = c.accent,
                 activeTrackColor = c.accent,
-                inactiveTrackColor = c.border,
+                inactiveTrackColor = c.borderControl,
                 disabledThumbColor = c.border,
                 disabledInactiveTrackColor = c.border
             ),
-            modifier = Modifier.fillMaxWidth().padding(top = Space.s4)
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = Space.s4)
+                // TalkBack reads where you are in time, not a percentage.
+                .semantics { stateDescription = scrubState }
         )
         Row(Modifier.fillMaxWidth()) {
             Text(clock(shownPos), style = Theme.type.mono, color = c.textMuted, modifier = Modifier.weight(1f))
             if (!lengthUnknown) {
                 Text(
-                    "-" + clock(((length - shownPos) / now.speed).toLong()),
+                    stringResource(R.string.time_left_short, clock(((length - shownPos) / now.speed).toLong())),
                     style = Theme.type.mono,
                     color = c.textMuted
                 )
@@ -253,7 +263,7 @@ private fun BottomPill(
     val color = if (active) c.accent else c.text
     Row(
         Modifier
-            .height(44.dp)
+            .heightIn(min = TouchTarget)
             .clip(RoundedCornerShape(Radius.full))
             .clickable(role = Role.Button, onClickLabel = label, onClick = onClick)
             .padding(horizontal = Space.s4),
@@ -294,7 +304,7 @@ fun MiniPlayer(now: NowPlaying, onOpen: () -> Unit) {
                 )
                 Text(
                     if (now.playbackError) {
-                        stringResource(R.string.playback_error)
+                        stringResource(playbackErrorText(now))
                     } else {
                         listOfNotNull(
                             now.sleepRemainingMs?.let {
@@ -329,3 +339,8 @@ fun MiniPlayer(now: NowPlaying, onOpen: () -> Unit) {
         }
     }
 }
+
+/** Why the audio stopped: no connection for a stream (Play tries again), or a file that can't be played. */
+@StringRes
+fun playbackErrorText(now: NowPlaying): Int =
+    if (now.playbackOffline) R.string.playback_offline else R.string.playback_error

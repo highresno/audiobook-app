@@ -42,6 +42,9 @@ android {
         val signing = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
         debug {
             signingConfig = signing
+            // Builds CI publishes to the phone are not debuggable: they run faster, and nothing on a cable can
+            // read the app's private data. Local builds stay debuggable.
+            isDebuggable = System.getenv("APP_VERSION_CODE") == null
         }
         release {
             isMinifyEnabled = false

@@ -2,6 +2,7 @@ package no.highres.audiobook.podcast
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class FeedParserTest {
@@ -112,5 +113,26 @@ class FeedParserTest {
         assertEquals(1_796_702_400_000L, FeedParser.parseDate("2026-12-08T04:00:00Z"))
         assertEquals(1_796_702_400_000L, FeedParser.parseDate("08 Dec 2026 04:00:00 +0000"))
         assertEquals(0L, FeedParser.parseDate("someday"))
+    }
+
+    @Test
+    fun windows1252FeedIsReencodedAsUtf8() {
+        val xml =
+            "<?xml version=\"1.0\" encoding=\"windows-1252\"?>" +
+                "<rss><channel><title>Caf\u00e9 \u201cX\u201d</title>" +
+                "<item><title>A</title><guid>1</guid>" +
+                "<enclosure url=\"https://x.test/a.mp3\" type=\"audio/mpeg\"/></item>" +
+                "</channel></rss>"
+        val utf8 = FeedParser.reencoded(xml.toByteArray(charset("windows-1252")))!!
+        assertTrue(String(utf8, Charsets.UTF_8).startsWith("<?xml version=\"1.0\" encoding=\"UTF-8\"?>"))
+        val feed = FeedParser.parse(utf8)!!
+        assertEquals("Caf\u00e9 \u201cX\u201d", feed.title)
+        assertEquals(1, feed.items.size)
+    }
+
+    @Test
+    fun utf8FeedIsNotReencoded() {
+        assertNull(FeedParser.reencoded("<?xml version=\"1.0\" encoding=\"utf-8\"?><rss/>".toByteArray()))
+        assertNull(FeedParser.reencoded("<rss/>".toByteArray()))
     }
 }

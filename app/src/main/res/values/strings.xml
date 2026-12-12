@@ -103,6 +103,9 @@
         <item quantity="other">Skip forward %1$d seconds</item>
     </plurals>
     <string name="chapter_pill">%1$s · %2$s / %3$s</string>
+    <string name="time_left_short">−%1$s</string>
+    <string name="scrubber_state">%1$s of %2$s</string>
+    <string name="playback_offline">No connection. Press Play to try again.</string>
     <string name="playback_error">This audio can’t be played. The file may be missing or damaged.</string>
     <string name="chapter_of">%1$d of %2$d</string>
     <string name="speed_title">Speed %1$s</string>
@@ -207,6 +210,7 @@
     <string name="fetch">Fetch</string>
     <string name="paste_link_first">Paste a link first.</string>
     <string name="feed_not_found">No podcast found at this address. Check that the link points to an RSS feed.</string>
+    <string name="follow_failed">Couldn’t follow that podcast. Check your connection and try again.</string>
     <string name="feed_network">Couldn’t reach that address. Check your connection and try again.</string>
     <plurals name="feed_preview">
         <item quantity="one">%d episode · image from the feed</item>
@@ -215,6 +219,8 @@
     <string name="now_following">Following %1$s</string>
     <string name="episodes">Episodes</string>
     <string name="no_episodes">No episodes yet.</string>
+    <string name="refresh_failed">Couldn’t check for new episodes. Showing the ones on your phone.</string>
+    <string name="refresh_failed_empty">Couldn’t load episodes. Check your connection and open the podcast again.</string>
     <string name="podcast_settings">Settings</string>
     <string name="skips_intro">skips %1$ds intro</string>
     <string name="skips_outro">%1$ds outro</string>

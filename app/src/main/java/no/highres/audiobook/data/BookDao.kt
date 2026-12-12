@@ -16,6 +16,22 @@ interface BookDao {
     @Query("SELECT * FROM books WHERE id = :id")
     fun observe(id: String): Flow<Book?>
 
+    /**
+     * Emits when anything that goes into library.json changes. Positions are left out, so listening does not
+     * rewrite the backup every few seconds; [BACKUP_POSITION_EVERY_MS] buckets of lastPlayedAt still let the
+     * place you are at reach Drive about every half hour while listening.
+     */
+    @Query(
+        "SELECT id, title, author, series, seriesIndex, coverPath, durationMs, speed, skipSilence, voiceBoost, " +
+            "status, storage, driveFolderId, (COALESCE(lastPlayedAt, 0) / $BACKUP_POSITION_EVERY_MS) AS playedBucket " +
+            "FROM books ORDER BY id"
+    )
+    fun observeBackupKey(): Flow<List<BookBackupKey>>
+
+    /** Emits when chapter names change (they go into library.json). */
+    @Query("SELECT bookId, `index`, title FROM chapters ORDER BY bookId, `index`")
+    fun observeChapterKey(): Flow<List<ChapterKey>>
+
     @Query("SELECT * FROM books WHERE id = :id")
     suspend fun get(id: String): Book?
 
@@ -58,14 +74,12 @@ interface BookDao {
     suspend fun renameChapter(bookId: String, index: Int, title: String)
 
     /**
-     * Saves where the listener is. A book that was not started becomes in progress, and so does a finished book
-     * the listener is playing again from well before the end.
+     * Saves where the listener is. A book that was not started becomes in progress. Finished stays finished: only
+     * the player decides when listening again makes it in progress, so a "Mark finished" is never undone here.
      */
     @Query(
         "UPDATE books SET positionMs = :positionMs, lastPlayedAt = :now, " +
-            "status = CASE WHEN status = 'NOT_STARTED' THEN 'IN_PROGRESS' " +
-            "WHEN status = 'FINISHED' AND durationMs > 0 AND :positionMs < durationMs - 60000 THEN 'IN_PROGRESS' " +
-            "ELSE status END WHERE id = :id"
+            "status = CASE WHEN status = 'NOT_STARTED' THEN 'IN_PROGRESS' ELSE status END WHERE id = :id"
     )
     suspend fun savePosition(id: String, positionMs: Long, now: Long)
 
@@ -122,3 +136,26 @@ interface BookDao {
     @Query("DELETE FROM books WHERE id = :id")
     suspend fun delete(id: String)
 }
+
+/** How often, while listening, the position alone is worth a new library.json. */
+const val BACKUP_POSITION_EVERY_MS = 1_800_000L
+
+/** The parts of a book that go into library.json, without the position that changes while listening. */
+data class BookBackupKey(
+    val id: String,
+    val title: String,
+    val author: String,
+    val series: String?,
+    val seriesIndex: Double?,
+    val coverPath: String?,
+    val durationMs: Long,
+    val speed: Float,
+    val skipSilence: Boolean,
+    val voiceBoost: Boolean,
+    val status: BookStatus,
+    val storage: StorageState,
+    val driveFolderId: String?,
+    val playedBucket: Long
+)
+
+data class ChapterKey(val bookId: String, val index: Int, val title: String)

@@ -27,6 +27,7 @@ class DownloadBookWorker(context: Context, params: WorkerParameters) : Coroutine
 
         val title = applicationContext.getString(R.string.downloading_book, book.title)
         runCatching { setForeground(TransferNotification.foregroundInfo(applicationContext, id.hashCode(), title, 0f)) }
+        val bar = TransferNotification.Progress(this, id.hashCode(), title)
 
         return try {
             val files = books.files(bookId)
@@ -48,7 +49,9 @@ class DownloadBookWorker(context: Context, params: WorkerParameters) : Coroutine
                     return Result.failure()
                 }
                 api.download(driveId, target) { have ->
-                    setProgressAsync(workDataOf(DriveSync.KEY_PROGRESS to (done + have).toFloat() / total))
+                    val fraction = (done + have).toFloat() / total
+                    setProgressAsync(workDataOf(DriveSync.KEY_PROGRESS to fraction))
+                    bar.report(fraction)
                 }
                 if (!Md5.matches(f.md5, Md5.of(target))) {
                     target.delete()

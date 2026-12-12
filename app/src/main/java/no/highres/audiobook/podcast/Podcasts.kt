@@ -169,7 +169,9 @@ class Podcasts(private val context: Context, private val dao: PodcastDao, privat
 
     /** Stops following and deletes downloaded episodes from the phone. Call [beforeDelete] to unload the player. */
     suspend fun unsubscribe(id: String, beforeDelete: suspend () -> Unit) = withContext(Dispatchers.IO) {
-        dao.withLocalFiles(id).forEach { WorkManager.getInstance(context).cancelUniqueWork(downloadName(it.id)) }
+        // Queued and running downloads too, not just finished ones, or they keep spending data.
+        val work = WorkManager.getInstance(context)
+        dao.episodeIds(id).forEach { work.cancelUniqueWork(downloadName(it)) }
         beforeDelete()
         dao.delete(id)
         podcastDir(context, id).deleteRecursively()
@@ -209,18 +211,26 @@ class Podcasts(private val context: Context, private val dao: PodcastDao, privat
             infos.firstOrNull { it.state == WorkInfo.State.RUNNING }?.progress?.getFloat(KEY_PROGRESS, 0f)
         }
 
-    /** Downloads that were interrupted (for example by a crash) and lost their work are queued again. */
-    suspend fun requeueDownloads() {
-        dao.pendingDownloads().forEach { download(it.id) }
+    /**
+     * Downloads that were interrupted (for example by a crash) and lost their work are queued again. Runs once per
+     * process; a download that still has work queued or running is left alone, so it is never restarted from zero.
+     */
+    suspend fun requeueDownloads() = withContext(Dispatchers.IO) {
+        val work = WorkManager.getInstance(context)
+        dao.pendingDownloads().forEach { e ->
+            val alive = runCatching { work.getWorkInfosForUniqueWork(downloadName(e.id)).get() }
+                .getOrDefault(emptyList())
+                .any { !it.state.isFinished }
+            if (!alive) download(e.id)
+        }
     }
 
-    fun schedulePeriodicRefresh() {
-        val request = PeriodicWorkRequestBuilder<FeedRefreshWorker>(6, TimeUnit.HOURS)
-            .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
-            .build()
-        WorkManager.getInstance(context)
-            .enqueueUniquePeriodicWork(REFRESH_WORK, ExistingPeriodicWorkPolicy.KEEP, request)
+    /** Keeps the 6-hourly refresh scheduled whenever any podcast is followed, also after a restore from Drive. */
+    suspend fun ensurePeriodicRefresh() {
+        if (dao.all().isNotEmpty()) schedulePeriodicRefresh()
     }
+
+    fun schedulePeriodicRefresh() = schedulePeriodicRefresh(context)
 
     private fun FeedItem.toEpisode(podcastId: String, isNew: Boolean) = Episode(
         id = PodcastIds.episodeId(podcastId, guid),
@@ -242,6 +252,15 @@ class Podcasts(private val context: Context, private val dao: PodcastDao, privat
         const val KEY_EPISODE_ID = "episodeId"
         const val KEY_PROGRESS = "progress"
         private const val REFRESH_WORK = "podcast-refresh"
+
+        /** Refreshes every followed podcast about every 6 hours in the background. */
+        fun schedulePeriodicRefresh(context: Context) {
+            val request = PeriodicWorkRequestBuilder<FeedRefreshWorker>(6, TimeUnit.HOURS)
+                .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+                .build()
+            WorkManager.getInstance(context)
+                .enqueueUniquePeriodicWork(REFRESH_WORK, ExistingPeriodicWorkPolicy.KEEP, request)
+        }
 
         fun downloadName(episodeId: String) = "episode-$episodeId"
 

@@ -52,7 +52,9 @@ data class NowPlaying(
     val sleepMode: SleepTimerMode,
     val sleepRemainingMs: Long?,
     /** True when the audio could not be played (missing, broken or unsupported file, or no network for a stream). */
-    val playbackError: Boolean = false
+    val playbackError: Boolean = false,
+    /** True when the error came from the network (a stream with no connection), so Play can try again. */
+    val playbackOffline: Boolean = false
 ) {
     val chapter: Chapter? get() = chapters.getOrNull(chapterIndex)
 }
@@ -174,6 +176,8 @@ class PlaybackEngine(
     private var lastTickAt = 0L
     private var pausedAtWallMs: Long? = null
     private var playbackError = false
+    private var playbackOffline = false
+    private var sleepAtEndWhenKnown = false
     private val shake = ShakeDetector(context) { onShake() }
 
     init {
@@ -200,6 +204,8 @@ class PlaybackEngine(
                 override fun onPlayerError(error: PlaybackException) {
                     Log.w(TAG, "Playback failed", error)
                     playbackError = true
+                    playbackOffline = error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED ||
+                        error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT
                     publish()
                 }
 
@@ -292,6 +298,7 @@ class PlaybackEngine(
     }
 
     fun setSleep(mode: SleepTimerMode) {
+        sleepAtEndWhenKnown = false
         sleepMode = mode
         player.volume = 1f
         if (mode != SleepTimerMode.Off && player.isPlaying) shake.start() else shake.stop()
@@ -304,11 +311,36 @@ class PlaybackEngine(
     fun setSleepEndOfChapter() {
         if (chapters.isEmpty()) {
             val total = knownDuration()
+            // A stream may not know its length yet: set the timer as soon as it does.
+            sleepAtEndWhenKnown = total <= 0
             if (total > 0) setSleep(SleepTimerMode.EndOfChapter(total))
             return
         }
         val chapter = chapters.getOrNull(chapterAt(chapterStarts, position())) ?: return
         setSleep(SleepTimerMode.EndOfChapter(chapter.endMs))
+    }
+
+    /**
+     * Marks the loaded item finished (a book) or played (an episode), or not, from a menu. Returns false when [id]
+     * is not the loaded item, so the caller saves it directly. Finishing pauses; "not finished" near the end goes
+     * back to the start, or Play would end it again at once.
+     */
+    suspend fun setFinished(id: String, finished: Boolean): Boolean {
+        val it = item?.takeIf { i -> i.id == id } ?: return false
+        // Change the flag before pausing, so the pause's own save already knows.
+        item = it.copy(finished = finished)
+        if (finished) {
+            if (player.isPlaying) player.pause()
+        } else {
+            val total = knownDuration()
+            if (total > 0 && position() >= total - NEAR_END_MS) {
+                seekTo(if (it.isEpisode) IntroOutro.startPositionMs(0, it.introSkipSec, total) else 0L)
+            }
+        }
+        saveNow()
+        store.setFinished(it, finished)
+        publish()
+        return true
     }
 
     /** Stops and forgets the current item, for example before it is deleted. */
@@ -418,6 +450,10 @@ class PlaybackEngine(
         if (real == C.TIME_UNSET || real <= 0 || real == timeline.totalMs) return
         timeline = BookTimeline(listOf(real))
         item = it.copy(durationMs = real)
+        if (sleepAtEndWhenKnown) {
+            sleepAtEndWhenKnown = false
+            setSleep(SleepTimerMode.EndOfChapter(real))
+        }
         scope.launch { store.setDuration(it, real) }
     }
 
@@ -440,6 +476,16 @@ class PlaybackEngine(
         scope.launch { store.setFinished(it, false) }
     }
 
+    /** Playing a finished item from well before its end makes it in progress (or unplayed) again. */
+    private fun unfinishIfListeningAgain() {
+        val it = item ?: return
+        if (!it.finished) return
+        val total = knownDuration()
+        if (total <= 0 || position() >= total - NEAR_END_MS) return
+        item = it.copy(finished = false)
+        scope.launch { store.setFinished(it, false) }
+    }
+
     private fun clearPause() {
         if (pausedAtWallMs == null) return
         pausedAtWallMs = null
@@ -447,6 +493,7 @@ class PlaybackEngine(
     }
 
     private fun onStartedPlaying() {
+        unfinishIfListeningAgain()
         val pausedAt = pausedAtWallMs
         if (pausedAt != null) {
             val floor = chapterStarts.getOrNull(chapterAt(chapterStarts, position())) ?: 0L
@@ -569,7 +616,8 @@ class PlaybackEngine(
             voiceBoost = it.voiceBoost,
             sleepMode = sleepMode,
             sleepRemainingMs = sleepRemaining(),
-            playbackError = playbackError
+            playbackError = playbackError,
+            playbackOffline = playbackOffline
         )
     }
 
@@ -578,6 +626,9 @@ class PlaybackEngine(
         private const val SAVE_EVERY_MS = 5_000L
         private const val VOICE_BOOST_GAIN_MB = 600
         private const val RESTART_WITHIN_MS = 5_000L
+
+        /** Within this of the end, an item counts as listened to the end. */
+        private const val NEAR_END_MS = 60_000L
         private const val TAG = "PlaybackEngine"
         private const val USER_AGENT = "Audiobook/1.0 (Android)"
 

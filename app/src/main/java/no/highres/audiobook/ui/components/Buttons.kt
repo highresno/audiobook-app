@@ -7,7 +7,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -43,7 +43,7 @@ fun PrimaryButton(
     val c = Theme.colors
     Row(
         modifier
-            .height(TouchTarget + Space.s1)
+            .heightIn(min = TouchTarget + Space.s1)
             .clip(RoundedCornerShape(Radius.md))
             .background(if (enabled) c.text else c.border)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
@@ -62,7 +62,7 @@ fun SecondaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modi
     val c = Theme.colors
     Box(
         modifier
-            .height(TouchTarget + Space.s1)
+            .heightIn(min = TouchTarget + Space.s1)
             .clip(RoundedCornerShape(Radius.md))
             .border(1.dp, c.borderControl, RoundedCornerShape(Radius.md))
             .clickable(role = Role.Button, onClick = onClick)
@@ -80,7 +80,7 @@ fun SmallButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier
     val shape = RoundedCornerShape(Radius.full)
     Box(
         modifier
-            .height(TouchTarget)
+            .heightIn(min = TouchTarget)
             .padding(vertical = Space.s1 + Space.s1 / 2)
             .clip(shape)
             .then(if (primary) Modifier.background(c.text) else Modifier.border(1.dp, c.borderControl, shape))
@@ -92,7 +92,7 @@ fun SmallButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier
     }
 }
 
-/** Icon-only button with a 44 dp target. [label] is read by TalkBack. */
+/** Icon-only button with a 48 dp target. [label] is read by TalkBack. */
 @Composable
 fun IconAction(
     @DrawableRes icon: Int,
@@ -156,5 +156,21 @@ fun PlayButton(playing: Boolean, label: String, onClick: () -> Unit, modifier: M
             tint = c.bg,
             modifier = Modifier.size(size * 0.38f)
         )
+    }
+}
+
+/** A short accent text action (Retry, See all, Search, Cancel) with a full 48 dp touch target. */
+@Composable
+fun TextAction(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
+    val c = Theme.colors
+    Box(
+        modifier
+            .heightIn(min = TouchTarget)
+            .clip(RoundedCornerShape(Radius.sm))
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .padding(horizontal = Space.s2),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(text, style = Theme.type.bodyStrong, color = if (enabled) c.accent else c.textMuted)
     }
 }

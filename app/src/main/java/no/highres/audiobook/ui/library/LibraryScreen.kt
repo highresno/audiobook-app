@@ -1,5 +1,6 @@
 package no.highres.audiobook.ui.library
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -10,6 +11,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -60,6 +62,7 @@ import no.highres.audiobook.ui.format.hoursMinutes
 import no.highres.audiobook.ui.theme.Radius
 import no.highres.audiobook.ui.theme.Space
 import no.highres.audiobook.ui.theme.Theme
+import no.highres.audiobook.ui.theme.TouchTarget
 
 enum class LibraryFilter(val label: Int) {
     ALL(R.string.filter_all),
@@ -80,6 +83,8 @@ fun LibraryScreen(onImport: () -> Unit, onOpenBook: (String) -> Unit, onPlay: (S
     var filter by rememberSaveable { mutableStateOf(LibraryFilter.ALL) }
     var showFilter by rememberSaveable { mutableStateOf(false) }
     var author by rememberSaveable { mutableStateOf<String?>(null) }
+    // Back from one author's books goes to the author list, not out of the app.
+    BackHandler(enabled = author != null) { author = null }
 
     val drive by container.settings.drive.collectAsState(initial = null)
     val all = books ?: return
@@ -288,9 +293,10 @@ private fun FilterRow(filter: LibraryFilter, author: String?, count: Int, onClic
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Row(
             Modifier
+                .heightIn(min = TouchTarget)
                 .clip(RoundedCornerShape(Radius.sm))
                 .clickable(role = Role.Button, onClick = onClick)
-                .padding(vertical = Space.s2, horizontal = Space.s1),
+                .padding(horizontal = Space.s1),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(Space.s1)
         ) {

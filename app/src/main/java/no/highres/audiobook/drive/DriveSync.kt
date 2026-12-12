@@ -15,6 +15,7 @@ import androidx.work.workDataOf
 import java.io.File
 import java.io.IOException
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -201,8 +202,18 @@ class DriveSync(
         work.cancelUniqueWork(downloadName(bookId))
     }
 
+    /** Set by every change that needs a backup; a backup that is running when it is set runs once more. */
+    private val backupDirty = AtomicBoolean(false)
+
+    /** Called by the backup as it starts: true if a change arrived since the last run started. */
+    fun takeBackupDirty(): Boolean = backupDirty.getAndSet(false)
+
+    /** True if a change arrived while the backup was running, so it must run again. */
+    fun backupDirtyAgain(): Boolean = backupDirty.get()
+
     /** Writes library.json a few minutes after the last burst of changes. */
     fun scheduleBackup(now: Boolean = false) {
+        backupDirty.set(true)
         val request = OneTimeWorkRequestBuilder<LibraryBackupWorker>()
             .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
             .setInitialDelay(if (now) 0 else BACKUP_DELAY_MIN, TimeUnit.MINUTES)
@@ -353,7 +364,9 @@ class DriveSync(
                 coverDriveId = s.coverDriveId
             )
             val files = s.files.map { f ->
-                val ext = f.name.substringAfterLast('.', "mp3").lowercase()
+                // library.json is outside data: never let a file name steer the path out of the book's folder.
+                val ext = f.name.substringAfterLast('.', "mp3").lowercase().takeIf { BookImporter.isAudio("x.$it") }
+                    ?: "mp3"
                 BookFile(
                     bookId = s.id,
                     index = f.index,
@@ -392,7 +405,9 @@ class DriveSync(
     private suspend fun restoreMissingPodcasts(snapshot: LibrarySnapshot) {
         val dao = db.podcasts()
         val known = dao.all().map { it.id }.toSet()
-        for (s in snapshot.podcasts.filter { it.id !in known }) {
+        val missing = snapshot.podcasts.filter { it.id !in known }
+        if (missing.isNotEmpty()) Podcasts.schedulePeriodicRefresh(context)
+        for (s in missing) {
             dao.insert(
                 Podcast(
                     id = s.id,

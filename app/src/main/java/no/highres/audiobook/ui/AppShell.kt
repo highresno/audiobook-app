@@ -33,6 +33,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import no.highres.audiobook.R
@@ -82,7 +83,6 @@ fun AppShell() {
         if (container.engine.state.value == null) {
             container.listening.lastPlayedId()?.let { container.engine.load(it, play = false) }
         }
-        container.podcasts.requeueDownloads()
     }
 
     val pickFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -128,6 +128,8 @@ fun AppShell() {
 
     Box(Modifier.fillMaxSize().background(c.bg)) {
         Scaffold(
+            // While the full player covers the screen, TalkBack must not reach what is underneath.
+            modifier = if (playerOpen && now != null) Modifier.clearAndSetSemantics {} else Modifier,
             containerColor = c.bg,
             bottomBar = {
                 Column {
@@ -174,8 +176,8 @@ fun AppShell() {
                         bookId = book,
                         onBack = { openBook = null },
                         onPlay = { id ->
-                            scope.launch { container.engine.load(id, play = true) }
-                            playerOpen = true
+                            // Open the player only on this book, never on whatever else is loaded.
+                            scope.launch { if (container.engine.load(id, play = true)) playerOpen = true }
                         },
                         onDeleted = { openBook = null }
                     )

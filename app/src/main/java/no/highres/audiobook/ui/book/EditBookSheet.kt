@@ -51,6 +51,7 @@ import no.highres.audiobook.ui.LocalContainer
 import no.highres.audiobook.ui.components.CoverImage
 import no.highres.audiobook.ui.components.PrimaryButton
 import no.highres.audiobook.ui.components.Sheet
+import no.highres.audiobook.ui.components.TextAction
 import no.highres.audiobook.ui.components.fieldColors
 import no.highres.audiobook.ui.library.formatIndex
 import no.highres.audiobook.ui.theme.Radius
@@ -211,14 +212,10 @@ private fun OnlineMatches(
             color = c.text,
             modifier = Modifier.weight(1f)
         )
-        Text(
+        TextAction(
             stringResource(if (searching) R.string.searching else R.string.search),
-            style = Theme.type.bodyStrong,
-            color = if (searching) c.textMuted else c.accent,
-            modifier = Modifier
-                .clip(RoundedCornerShape(Radius.sm))
-                .clickable(enabled = !searching, role = Role.Button, onClick = onSearch)
-                .padding(Space.s2)
+            onSearch,
+            enabled = !searching
         )
     }
     when {

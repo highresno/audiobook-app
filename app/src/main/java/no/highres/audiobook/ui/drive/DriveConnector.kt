@@ -8,6 +8,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import no.highres.audiobook.R
 import no.highres.audiobook.drive.ConnectFailure
@@ -44,7 +45,14 @@ fun rememberDriveConnector(): DriveConnector {
         if (state is ConnectState.Working) return@DriveConnector
         drive.connectStarted()
         scope.launch {
-            when (val access = drive.auth.authorize()) {
+            val access = try {
+                drive.auth.authorize()
+            } catch (e: CancellationException) {
+                // The screen closed before Google answered: don't leave every Connect button stuck on "Connecting".
+                drive.connectFailed(ConnectFailure.CANCELLED)
+                throw e
+            }
+            when (access) {
                 is DriveAccess.NeedsUser -> launcher.launch(
                     IntentSenderRequest.Builder(access.intent.intentSender).build()
                 )

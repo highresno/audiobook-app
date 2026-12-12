@@ -2,6 +2,43 @@
 
 Every change to the app, newest first. Each improvement round links its full audit report in `docs/audits/`.
 
+## Round 2 — 2026-12-12
+
+Audit: [docs/audits/round-02-2026-12-12.md](docs/audits/round-02-2026-12-12.md)
+
+### Fixed
+- An episode download that was running is no longer thrown away when the screen turns or the theme changes (audit B1). Interrupted downloads are picked up once when the app starts, and only if nothing is downloading them already.
+- "Mark finished" on the book you are listening to, and "Mark played" on the episode playing, now stick instead of flipping back a few seconds later (B2). Finishing pauses; "Not finished" near the end starts over. Playing a finished item from well before its end makes it in progress again, as before.
+- A change made while the library backup was being written is no longer left out of Drive: the backup runs once more (B3).
+- Listening no longer rewrites the Drive backup every few minutes, also over mobile data (B4). Your place still reaches Drive about every half hour while you listen, and at once with any other change. The backup file is also smaller.
+- Podcasts restored from Drive on a new phone now get new episodes in the background every 6 hours (B5).
+- An app update never installs in the middle of an import or while connecting to Drive (B6).
+- Unsubscribing now stops downloads that are still waiting or running (B7).
+- Leaving the screen while Google asks about Drive access no longer leaves every Connect button stuck on "Connecting" (B9).
+- A streamed episode with no connection says "No connection. Press Play to try again" instead of calling the file damaged (B11).
+- A crafted file name in the Drive backup can no longer place a file outside the book's folder on restore (B12).
+- "End of episode" on a stream that doesn't know its length yet now sets the timer as soon as the length is known (B13).
+- M4B chapter titles stored as UTF-16 read correctly instead of as garbled text (B14).
+- Podcast feeds in windows-1252 and other encodings Android's parser doesn't know now load on the phone (B15).
+- Play on a book page opens the player only when that book loaded, never on another item (B16).
+- The notification permission is asked once per launch, not again on every screen rotation (B17).
+- Upload and download notifications now show real progress instead of a bar that never moves (B18).
+
+### Improved
+- Text actions (Retry, See all, Search, Cancel, the library filter) have full-size touch targets, as one shared component.
+- Slider tracks in the player and speed sheet are easier to see.
+- TalkBack no longer reaches the screens behind the open player, the scrubber reads "12:03 of 40:00" instead of a percentage, and generated covers no longer repeat the title.
+- Buttons, segmented controls and the player's speed and sleep pills grow with large text instead of clipping it.
+- The podcast page has one way to Settings instead of two, says when new episodes couldn't be checked, and Follow says when it fails.
+- The episode sheet shows a pause icon next to "Pause".
+- Back from one author's books goes to the author list instead of leaving the app.
+- Builds installed from GitHub are no longer debuggable, so they run faster and nothing on a cable can read the app's data. Local builds are unchanged.
+
+### Not done yet (from the audit)
+- B8 (learning real file lengths from the player to fix drifting VBR MP3 positions) needs a device to test; next round.
+- Shrinking the app with R8 and a true release build: waits until it can be tested on a phone.
+- Room schema files and migration tests, chapter renaming, bookmarks on episodes, a Drive disconnect row, swipe to dismiss the mini player, and moving business flows out of screens.
+
 ## Round 1 — 2026-12-12
 
 Audit: [docs/audits/round-01-2026-12-12.md](docs/audits/round-01-2026-12-12.md)

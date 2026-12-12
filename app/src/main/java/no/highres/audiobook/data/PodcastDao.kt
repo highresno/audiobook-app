@@ -102,11 +102,8 @@ interface PodcastDao {
     @Query("SELECT * FROM episodes WHERE lastPlayedAt IS NOT NULL ORDER BY lastPlayedAt DESC LIMIT 1")
     suspend fun lastPlayed(): Episode?
 
-    @Query(
-        "UPDATE episodes SET positionMs = :positionMs, lastPlayedAt = :now, isNew = 0, " +
-            "played = CASE WHEN played = 1 AND durationMs > 0 AND :positionMs < durationMs - 60000 THEN 0 " +
-            "ELSE played END WHERE id = :id"
-    )
+    /** Played stays as it is: only the player decides when listening again makes an episode unplayed. */
+    @Query("UPDATE episodes SET positionMs = :positionMs, lastPlayedAt = :now, isNew = 0 WHERE id = :id")
     suspend fun savePosition(id: String, positionMs: Long, now: Long)
 
     @Query("UPDATE episodes SET pausedAt = :at WHERE id = :id")

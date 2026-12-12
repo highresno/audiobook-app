@@ -31,6 +31,7 @@ class EpisodeDownloadWorker(context: Context, params: WorkerParameters) : Corout
 
         val title = applicationContext.getString(R.string.downloading_episode, e.title)
         runCatching { setForeground(TransferNotification.foregroundInfo(applicationContext, id.hashCode(), title, 0f)) }
+        val bar = TransferNotification.Progress(this, id.hashCode(), title)
 
         val ext = extension(e.audioUrl, e.mimeType)
         val target = File(Podcasts.podcastDir(applicationContext, e.podcastId), "${e.id}.$ext")
@@ -63,6 +64,7 @@ class EpisodeDownloadWorker(context: Context, params: WorkerParameters) : Corout
                                 lastReport = done
                                 val f = done.toFloat() / total
                                 setProgressAsync(workDataOf(Podcasts.KEY_PROGRESS to f))
+                                bar.report(f)
                             }
                         }
                     }
@@ -71,8 +73,9 @@ class EpisodeDownloadWorker(context: Context, params: WorkerParameters) : Corout
             }
             target.delete()
             if (!part.renameTo(target)) throw IOException("Could not keep the episode")
-            // Removed while downloading: don't resurrect it.
-            if (dao.episode(id)?.download != DownloadState.DOWNLOADING) {
+            // Removed while downloading (Remove download sets NONE): don't resurrect it.
+            val now = dao.episode(id)?.download
+            if (now == null || now == DownloadState.NONE) {
                 target.delete()
                 return Result.success()
             }

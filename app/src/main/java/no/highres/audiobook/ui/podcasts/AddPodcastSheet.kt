@@ -85,6 +85,7 @@ private fun SearchPane() {
     var failed by remember { mutableStateOf(false) }
     var searching by remember { mutableStateOf(false) }
     var following by remember { mutableStateOf(setOf<String>()) }
+    var followFailed by remember { mutableStateOf(false) }
     val followed by remember { container.db.podcasts().observeBackupKey() }.collectAsState(initial = emptyList())
     val followedIds = followed.map { it.id }.toSet()
 
@@ -122,6 +123,7 @@ private fun SearchPane() {
     when {
         searching && hits == null -> Spinner()
         failed -> Note(stringResource(R.string.search_failed))
+        followFailed -> Note(stringResource(R.string.follow_failed))
         hits?.isEmpty() == true -> Note(stringResource(R.string.search_no_results))
     }
     LazyColumn(Modifier.heightIn(max = 460.dp)) {
@@ -139,8 +141,10 @@ private fun SearchPane() {
 
                     else -> SmallButton(stringResource(R.string.follow), onClick = {
                         following = following + hit.feedUrl
+                        followFailed = false
                         scope.launch {
                             runCatching { container.podcasts.followUrl(hit.feedUrl, hit.imageUrl) }
+                                .onFailure { e -> if (e is CancellationException) throw e else followFailed = true }
                             following = following - hit.feedUrl
                         }
                     })
@@ -213,7 +217,11 @@ private fun LinkPane(onFollowed: (String) -> Unit) {
                 padding = 0.dp
             ) {
                 SmallButton(stringResource(R.string.follow), primary = true, onClick = {
-                    scope.launch { runCatching { container.podcasts.follow(p) }.onSuccess(onFollowed) }
+                    scope.launch {
+                        runCatching { container.podcasts.follow(p) }
+                            .onSuccess(onFollowed)
+                            .onFailure { e -> if (e is CancellationException) throw e else error = R.string.follow_failed }
+                    }
                 })
             }
         }

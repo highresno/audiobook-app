@@ -165,7 +165,7 @@ object Mp4Chapters {
             val title = if (size >= 2) {
                 val b = src.readFully(sampleOffsets[i], size)
                 val len = ((b[0].toInt() and 0xFF) shl 8) or (b[1].toInt() and 0xFF)
-                String(b, 2, len.coerceAtMost(size - 2), Charsets.UTF_8)
+                textSample(b, 2, len.coerceAtMost(size - 2))
             } else {
                 ""
             }
@@ -180,4 +180,15 @@ object Mp4Chapters {
             ((b[p + 2].toLong() and 0xFF) shl 8) or (b[p + 3].toLong() and 0xFF)
 
     private fun u64(b: ByteArray, p: Int): Long = (u32(b, p) shl 32) or u32(b, p + 4)
+
+    /** QuickTime text samples are UTF-8, or UTF-16 when they start with a byte order mark. */
+    internal fun textSample(b: ByteArray, offset: Int, length: Int): String {
+        if (length >= 2) {
+            val b0 = b[offset].toInt() and 0xFF
+            val b1 = b[offset + 1].toInt() and 0xFF
+            if (b0 == 0xFE && b1 == 0xFF) return String(b, offset + 2, length - 2, Charsets.UTF_16BE)
+            if (b0 == 0xFF && b1 == 0xFE) return String(b, offset + 2, length - 2, Charsets.UTF_16LE)
+        }
+        return String(b, offset, length, Charsets.UTF_8)
+    }
 }

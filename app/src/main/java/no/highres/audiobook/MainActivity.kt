@@ -34,7 +34,8 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         val container = (application as AudiobookApp).container
-        askForNotifications()
+        // Once per launch, not again on every rotation or theme change.
+        if (savedInstanceState == null) askForNotifications()
         handleIntent(intent)
         setContent {
             CompositionLocalProvider(LocalContainer provides container) {

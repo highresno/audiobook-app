@@ -13,6 +13,10 @@ class AudiobookApp : Application() {
         container = AppContainer(this)
         container.startLibraryBackupWatcher()
         container.appScope.launch { container.drive.requeuePending() }
+        container.appScope.launch {
+            container.podcasts.requeueDownloads()
+            container.podcasts.ensurePeriodicRefresh()
+        }
         if (container.updater.enabled) {
             UpdateWorker.schedule(this)
             container.appScope.launch { container.updater.check(userAsked = false) }

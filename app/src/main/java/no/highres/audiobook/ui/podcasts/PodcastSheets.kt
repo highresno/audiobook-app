@@ -271,9 +271,10 @@ fun EpisodeSheet(e: Episode, onPlay: () -> Unit, onDismiss: () -> Unit) {
             color = Theme.colors.textMuted,
             modifier = Modifier.padding(horizontal = Space.s5)
         )
+        val playing = loaded && now?.isPlaying == true
         PrimaryButton(
-            stringResource(if (loaded && now?.isPlaying == true) R.string.pause else R.string.play),
-            icon = R.drawable.ic_player_play_filled,
+            stringResource(if (playing) R.string.pause else R.string.play),
+            icon = if (playing) R.drawable.ic_player_pause_filled else R.drawable.ic_player_play_filled,
             onClick = onPlay,
             modifier = Modifier.fillMaxWidth().padding(horizontal = Space.s5, vertical = Space.s3)
         )
@@ -312,7 +313,9 @@ fun EpisodeSheet(e: Episode, onPlay: () -> Unit, onDismiss: () -> Unit) {
             stringResource(if (played) R.string.mark_unplayed else R.string.mark_played),
             icon = R.drawable.ic_circle_check,
             onClick = {
-                scope.launch { container.podcasts.setPlayed(e.id, !played) }
+                scope.launch {
+                    if (!container.engine.setFinished(e.id, !played)) container.podcasts.setPlayed(e.id, !played)
+                }
                 onDismiss()
             }
         )

@@ -16,6 +16,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import no.highres.audiobook.ui.components.ProgressLine
+import no.highres.audiobook.ui.components.TextAction
 import no.highres.audiobook.ui.theme.Radius
 import no.highres.audiobook.ui.theme.Space
 import no.highres.audiobook.ui.theme.Theme
@@ -46,15 +47,7 @@ fun ImportBanner(text: String, progress: Float? = null, action: String? = null, 
                 modifier = Modifier.weight(1f)
             )
             if (action != null) {
-                Text(
-                    action,
-                    style = Theme.type.bodyStrong,
-                    color = c.accent,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(Radius.sm))
-                        .clickable(role = Role.Button, onClick = onAction)
-                        .padding(horizontal = Space.s2, vertical = Space.s1)
-                )
+                TextAction(action, onAction)
             }
         }
         if (progress != null) ProgressLine(progress, active = true)

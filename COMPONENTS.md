@@ -18,5 +18,6 @@ Reusable Compose building blocks. Check here before creating a new one. Add a ro
 | RoundAction | ui/components/RoundAction.kt | Round outlined icon with a label below, for the quiet action row on book and podcast pages. |
 | Segmented | ui/components/Segmented.kt | A row of equal segments with one chosen (Search / RSS link, skip intro seconds). |
 | SmallButton | ui/components/Buttons.kt | Compact pill button inside a row (Follow). `primary` fills it. |
+| TextAction | ui/components/Buttons.kt | Short accent text action (Retry, See all, Search, Cancel) with a 48 dp touch target. Use it instead of a clickable Text. |
 | fieldColors | ui/components/Fields.kt | Colours for every text field. |
 | AudioSettingsSheet | ui/player/PlayerSheets.kt | Speed, skip silence and voice boost, for the player and a podcast's settings. |

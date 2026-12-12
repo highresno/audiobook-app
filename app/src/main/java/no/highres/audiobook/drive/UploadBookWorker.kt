@@ -33,6 +33,7 @@ class UploadBookWorker(context: Context, params: WorkerParameters) : CoroutineWo
 
         val title = applicationContext.getString(R.string.uploading_book, book.title)
         runCatching { setForeground(TransferNotification.foregroundInfo(applicationContext, id.hashCode(), title, 0f)) }
+        val bar = TransferNotification.Progress(this, id.hashCode(), title)
 
         return try {
             books.setStorage(bookId, StorageState.UPLOADING)
@@ -63,6 +64,7 @@ class UploadBookWorker(context: Context, params: WorkerParameters) : CoroutineWo
                     uploaded = api.upload(session, local, mime) { sent ->
                         val fraction = (done + sent).toFloat() / total
                         setProgressAsync(workDataOf(DriveSync.KEY_PROGRESS to fraction))
+                        bar.report(fraction)
                     }
                     if (uploaded != null) break
                     books.setUploadSession(bookId, f.index, null)

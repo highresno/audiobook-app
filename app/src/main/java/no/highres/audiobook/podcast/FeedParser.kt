@@ -2,6 +2,7 @@ package no.highres.audiobook.podcast
 
 import java.io.ByteArrayInputStream
 import java.io.StringReader
+import java.nio.charset.Charset
 import java.text.ParsePosition
 import java.text.SimpleDateFormat
 import java.time.OffsetDateTime
@@ -43,6 +44,37 @@ object FeedParser {
 
     /** Parses raw bytes, so the encoding the feed declares (for example ISO-8859-1) is honoured. */
     fun parse(bytes: ByteArray): Feed? {
+        val first = parseOnce(bytes)
+        // Android's parser only knows UTF-8/16, ISO-8859-1 and ASCII. A feed in another declared encoding (often
+        // windows-1252) is decoded here and parsed again as UTF-8.
+        val (handler, ok) = if (!first.second && first.first.items.isEmpty()) {
+            reencoded(bytes)?.let(::parseOnce) ?: first
+        } else {
+            first
+        }
+        // A feed cut off near the end still has useful items; only a feed without a channel is useless.
+        if (!handler.sawChannel || (!ok && handler.items.isEmpty())) return null
+        return Feed(
+            title = handler.title.ifBlank { "Podcast" },
+            author = handler.author,
+            description = plainText(handler.description).take(MAX_DESCRIPTION),
+            imageUrl = handler.imageUrl,
+            items = handler.items.distinctBy { it.guid }
+        )
+    }
+
+    /** The feed's bytes as UTF-8 with a UTF-8 declaration, or null when it declares no other known encoding. */
+    internal fun reencoded(bytes: ByteArray): ByteArray? {
+        val head = String(bytes, 0, minOf(bytes.size, 200), Charsets.ISO_8859_1)
+        val declared = Regex("""<\?xml[^>]*encoding\s*=\s*["']([A-Za-z0-9._-]+)["']""").find(head)
+            ?.groupValues?.get(1) ?: return null
+        if (declared.equals("UTF-8", ignoreCase = true)) return null
+        val charset = runCatching { Charset.forName(declared) }.getOrNull() ?: return null
+        val text = String(bytes, charset).replaceFirst(Regex("""encoding\s*=\s*["'][^"']+["']"""), "encoding=\"UTF-8\"")
+        return text.toByteArray(Charsets.UTF_8)
+    }
+
+    private fun parseOnce(bytes: ByteArray): Pair<Handler, Boolean> {
         val handler = Handler()
         val ok = runCatching {
             val factory = SAXParserFactory.newInstance().apply { isNamespaceAware = true }
@@ -61,15 +93,7 @@ object FeedParser {
             if (start < 0) error("Empty feed")
             reader.parse(InputSource(ByteArrayInputStream(bytes, start, bytes.size - start)))
         }.isSuccess
-        // A feed cut off near the end still has useful items; only a feed without a channel is useless.
-        if (!handler.sawChannel || (!ok && handler.items.isEmpty())) return null
-        return Feed(
-            title = handler.title.ifBlank { "Podcast" },
-            author = handler.author,
-            description = plainText(handler.description).take(MAX_DESCRIPTION),
-            imageUrl = handler.imageUrl,
-            items = handler.items.distinctBy { it.guid }
-        )
+        return handler to ok
     }
 
     private class Handler : DefaultHandler() {

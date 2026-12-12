@@ -72,4 +72,14 @@ class Mp4ChaptersTest {
     fun emptyForGarbage() {
         assertEquals(emptyList<FileChapterMark>(), Mp4Chapters.read(ArrayByteSource(ByteArray(3))))
     }
+
+    @Test
+    fun quickTimeTitlesInUtf16WithByteOrderMark() {
+        val be = byteArrayOf(0xFE.toByte(), 0xFF.toByte()) + "Kapittel \u00f8".toByteArray(Charsets.UTF_16BE)
+        assertEquals("Kapittel \u00f8", Mp4Chapters.textSample(be, 0, be.size))
+        val le = byteArrayOf(0xFF.toByte(), 0xFE.toByte()) + "\u00c5pning".toByteArray(Charsets.UTF_16LE)
+        assertEquals("\u00c5pning", Mp4Chapters.textSample(le, 0, le.size))
+        val utf8 = "Del \u00e6".toByteArray()
+        assertEquals("Del \u00e6", Mp4Chapters.textSample(utf8, 0, utf8.size))
+    }
 }

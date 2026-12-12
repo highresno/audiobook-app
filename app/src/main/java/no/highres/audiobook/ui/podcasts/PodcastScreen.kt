@@ -73,7 +73,8 @@ fun PodcastScreen(podcastId: String, onBack: () -> Unit, onOpenPlayer: () -> Uni
     var openEpisode by rememberSaveable { mutableStateOf<String?>(null) }
     val c = Theme.colors
 
-    LaunchedEffect(podcastId) { container.podcasts.refresh(podcastId) }
+    var refreshFailed by remember(podcastId) { mutableStateOf(false) }
+    LaunchedEffect(podcastId) { refreshFailed = !container.podcasts.refresh(podcastId) }
     // Episodes stay marked new while the page is open, so the listener sees which ones arrived.
     DisposableEffect(podcastId) { onDispose { container.podcasts.markSeen(podcastId) } }
 
@@ -95,8 +96,6 @@ fun PodcastScreen(podcastId: String, onBack: () -> Unit, onOpenPlayer: () -> Uni
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 IconAction(R.drawable.ic_chevron_left, stringResource(R.string.back), onBack)
-                Spacer(Modifier.weight(1f))
-                IconAction(R.drawable.ic_dots, stringResource(R.string.more), { sheet = PodcastSheet.SETTINGS })
             }
         }
         item { Header(p, onSettings = { sheet = PodcastSheet.SETTINGS }, onEdit = { sheet = PodcastSheet.EDIT }) }
@@ -108,7 +107,17 @@ fun PodcastScreen(podcastId: String, onBack: () -> Unit, onOpenPlayer: () -> Uni
                 modifier = Modifier.padding(start = Space.s5, end = Space.s5, top = Space.s6, bottom = Space.s2)
             )
         }
-        if (episodes.isEmpty()) {
+        if (refreshFailed) {
+            item {
+                Text(
+                    stringResource(if (episodes.isEmpty()) R.string.refresh_failed_empty else R.string.refresh_failed),
+                    style = Theme.type.caption,
+                    color = c.textMuted,
+                    modifier = Modifier.padding(horizontal = Space.s5, vertical = Space.s1)
+                )
+            }
+        }
+        if (episodes.isEmpty() && !refreshFailed) {
             item {
                 Text(
                     stringResource(R.string.no_episodes),

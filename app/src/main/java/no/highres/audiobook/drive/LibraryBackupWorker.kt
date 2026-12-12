@@ -21,6 +21,7 @@ class LibraryBackupWorker(context: Context, params: WorkerParameters) : Coroutin
         if (!settings.connected || root == null) return Result.success()
         val api = container.drive.api
         val books = container.db.books()
+        container.drive.takeBackupDirty()
         return try {
             for (b in books.all()) {
                 val cover = b.coverPath ?: continue
@@ -56,7 +57,8 @@ class LibraryBackupWorker(context: Context, params: WorkerParameters) : Coroutin
             val text = LibrarySnapshotJson.encode(container.drive.snapshot())
             api.putSmallFile(existing?.id, DriveSync.LIBRARY_FILE, rootId, "application/json", text.toByteArray())
             container.settings.setLastBackupAt(System.currentTimeMillis())
-            Result.success()
+            // A change that arrived while this ran was not in the snapshot: run once more so it is not lost.
+            if (container.drive.backupDirtyAgain()) Result.retry() else Result.success()
         } catch (_: DriveAuthException) {
             container.settings.setNeedsReconnect(true)
             Result.failure()

@@ -96,7 +96,7 @@ fun AudioSettingsSheet(
             colors = SliderDefaults.colors(
                 thumbColor = c.accent,
                 activeTrackColor = c.accent,
-                inactiveTrackColor = c.border
+                inactiveTrackColor = c.borderControl
             ),
             modifier = Modifier.padding(horizontal = Space.s5)
         )
@@ -247,7 +247,7 @@ private fun EpisodeMoreSheet(now: NowPlaying, onDismiss: () -> Unit) {
             stringResource(if (now.item.finished) R.string.mark_unplayed else R.string.mark_played),
             icon = R.drawable.ic_circle_check,
             onClick = {
-                scope.launch { container.podcasts.setPlayed(now.item.id, !now.item.finished) }
+                scope.launch { container.engine.setFinished(now.item.id, !now.item.finished) }
                 onDismiss()
             }
         )

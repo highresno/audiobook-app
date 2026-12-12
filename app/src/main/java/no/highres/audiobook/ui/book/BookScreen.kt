@@ -52,6 +52,7 @@ import no.highres.audiobook.ui.components.ListRow
 import no.highres.audiobook.ui.components.PrimaryButton
 import no.highres.audiobook.ui.components.RoundAction
 import no.highres.audiobook.ui.components.Sheet
+import no.highres.audiobook.ui.components.TextAction
 import no.highres.audiobook.ui.format.clock
 import no.highres.audiobook.ui.format.fileSize
 import no.highres.audiobook.ui.format.hoursMinutes
@@ -206,7 +207,16 @@ fun BookScreen(bookId: String, onBack: () -> Unit, onPlay: (String) -> Unit, onD
                             if (b.status == BookStatus.FINISHED) R.string.mark_unfinished else R.string.mark_finished
                         )
                     ) {
-                        scope.launch { container.editor.setFinished(b.id, b.status != BookStatus.FINISHED) }
+                        scope.launch {
+                            val finished = b.status != BookStatus.FINISHED
+                            if (!container.engine.setFinished(
+                                    b.id,
+                                    finished
+                                )
+                            ) {
+                                container.editor.setFinished(b.id, finished)
+                            }
+                        }
                     }
                 }
             }
@@ -350,16 +360,7 @@ private fun StorageLine(
                 color = c.text,
                 modifier = Modifier.padding(start = Space.s2)
             )
-            Text(
-                stringResource(R.string.retry),
-                style = Theme.type.bodyStrong,
-                color = c.accent,
-                modifier = Modifier
-                    .padding(start = Space.s1)
-                    .clip(RoundedCornerShape(Radius.sm))
-                    .clickable(role = Role.Button, onClick = onRetry)
-                    .padding(Space.s2)
-            )
+            TextAction(stringResource(R.string.retry), onRetry, Modifier.padding(start = Space.s1))
         }
         return
     }
@@ -402,15 +403,7 @@ private fun SectionHead(title: String, action: String? = null, onAction: () -> U
     ) {
         Text(title, style = Theme.type.titleSm, color = Theme.colors.text, modifier = Modifier.weight(1f))
         if (action != null) {
-            Text(
-                action,
-                style = Theme.type.bodyStrong,
-                color = Theme.colors.accent,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(Radius.sm))
-                    .clickable(role = Role.Button, onClick = onAction)
-                    .padding(Space.s2)
-            )
+            TextAction(action, onAction)
         }
     }
 }
