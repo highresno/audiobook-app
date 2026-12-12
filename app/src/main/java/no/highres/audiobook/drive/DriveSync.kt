@@ -1,6 +1,7 @@
 package no.highres.audiobook.drive
 
 import android.content.Context
+import android.util.Log
 import androidx.work.BackoffPolicy
 import androidx.work.Constraints
 import androidx.work.ExistingWorkPolicy
@@ -12,7 +13,9 @@ import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import androidx.work.workDataOf
 import java.io.File
+import java.io.IOException
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -51,8 +54,11 @@ sealed interface ConnectState {
 
     data class Done(val restored: Int) : ConnectState
 
-    data class Failed(val message: String) : ConnectState
+    data class Failed(val reason: ConnectFailure) : ConnectState
 }
+
+/** library.json exists in Drive but this version of the app cannot read it. */
+class UnreadableLibraryException : IllegalStateException("library.json in Google Drive could not be read")
 
 enum class FreeUpResult { FREED, NOT_BACKED_UP, CHANGED_IN_DRIVE, NEEDS_RECONNECT, OFFLINE }
 
@@ -64,7 +70,7 @@ class DriveSync(
     val auth: DriveAuth,
     private val scope: CoroutineScope
 ) {
-    val api = DriveApi({ auth.token() })
+    val api = DriveApi(token = { auth.token() }, invalidate = { auth.invalidate(it) })
     private val work get() = WorkManager.getInstance(context)
     private val connectLock = Mutex()
     private val _connectState = MutableStateFlow<ConnectState>(ConnectState.Idle)
@@ -82,15 +88,25 @@ class DriveSync(
             connectLock.withLock {
                 _connectState.value = try {
                     ConnectState.Done(connectNow())
+                } catch (e: CancellationException) {
+                    throw e
                 } catch (e: Exception) {
-                    ConnectState.Failed(e.message ?: e.javaClass.simpleName)
+                    Log.w(TAG, "Connecting to Drive failed", e)
+                    ConnectState.Failed(
+                        when (e) {
+                            is UnreadableLibraryException -> ConnectFailure.UNREADABLE_LIBRARY
+                            is DriveAuthException -> ConnectFailure.SETUP
+                            is IOException -> ConnectFailure.NETWORK
+                            else -> ConnectFailure.OTHER
+                        }
+                    )
                 }
             }
         }
     }
 
-    fun connectFailed(message: String) {
-        _connectState.value = ConnectState.Failed(message)
+    fun connectFailed(reason: ConnectFailure) {
+        _connectState.value = ConnectState.Failed(reason)
     }
 
     fun connectStarted() {
@@ -112,7 +128,7 @@ class DriveSync(
         if (!drive.connected) return
         db.books().all().forEach { b ->
             when (b.storage) {
-                StorageState.LOCAL, StorageState.UPLOADING -> enqueueUpload(b.id)
+                StorageState.LOCAL, StorageState.UPLOADING, StorageState.UPLOAD_FAILED -> enqueueUpload(b.id)
 
                 StorageState.DOWNLOADING -> work.enqueueUniqueWork(
                     downloadName(b.id),
@@ -135,6 +151,18 @@ class DriveSync(
         )
     }
 
+    /** "Retry" after an upload gave up: starts over with a fresh attempt count. */
+    suspend fun retryUpload(bookId: String) {
+        val s = settings.driveNow()
+        if (!s.connected) return
+        db.books().setStorage(bookId, StorageState.LOCAL)
+        work.enqueueUniqueWork(
+            uploadName(bookId),
+            ExistingWorkPolicy.REPLACE,
+            transfer<UploadBookWorker>(bookId, s.wifiOnly)
+        )
+    }
+
     suspend fun enqueueDownload(bookId: String) {
         db.books().setStorage(bookId, StorageState.DOWNLOADING)
         work.enqueueUniqueWork(
@@ -149,7 +177,7 @@ class DriveSync(
         settings.setWifiOnly(value)
         db.books().all().forEach { b ->
             when (b.storage) {
-                StorageState.LOCAL, StorageState.UPLOADING -> work.enqueueUniqueWork(
+                StorageState.LOCAL, StorageState.UPLOADING, StorageState.UPLOAD_FAILED -> work.enqueueUniqueWork(
                     uploadName(b.id),
                     ExistingWorkPolicy.REPLACE,
                     transfer<UploadBookWorker>(b.id, value)
@@ -185,6 +213,12 @@ class DriveSync(
         )
     }
 
+    /** True while library.json is being written. */
+    fun backupRunning(): Flow<Boolean> =
+        work.getWorkInfosForUniqueWorkFlow(BACKUP_NAME).map { infos ->
+            infos.any { it.state == WorkInfo.State.RUNNING }
+        }
+
     fun transferState(bookId: String): Flow<TransferState> =
         work.getWorkInfosForUniqueWorkFlow(uploadName(bookId)).map { pick(it) }
 
@@ -210,7 +244,9 @@ class DriveSync(
             for (f in files) {
                 val id = f.driveFileId ?: return@withContext FreeUpResult.NOT_BACKED_UP
                 val remote = api.getFile(id)
-                if (remote == null || !Md5.matches(f.md5, remote.md5)) {
+                val remoteSize = remote?.size
+                val sameSize = remoteSize == null || remoteSize == f.sizeBytes
+                if (remote == null || !sameSize || !Md5.matches(f.md5, remote.md5)) {
                     db.books().setStorage(bookId, StorageState.LOCAL)
                     enqueueUpload(bookId)
                     return@withContext FreeUpResult.CHANGED_IN_DRIVE
@@ -219,6 +255,8 @@ class DriveSync(
         } catch (_: DriveAuthException) {
             settings.setNeedsReconnect(true)
             return@withContext FreeUpResult.NEEDS_RECONNECT
+        } catch (e: CancellationException) {
+            throw e
         } catch (_: Exception) {
             return@withContext FreeUpResult.OFFLINE
         }
@@ -269,22 +307,19 @@ class DriveSync(
     /** Brings back every book in library.json that this phone does not have, as "In Google Drive only". */
     private suspend fun restoreMissingBooks(rootId: String): Int {
         val file = api.findFile(LIBRARY_FILE, rootId) ?: return 0
-        val snapshot = LibrarySnapshotJson.decode(api.downloadText(file.id)) ?: return 0
+        // An unreadable library.json must never be replaced by this phone's (maybe empty) library: stop the connect.
+        val snapshot = LibrarySnapshotJson.decode(api.downloadText(file.id))
+            ?: throw UnreadableLibraryException()
         val known = db.books().allIds().toSet()
         var count = 0
         for (s in LibrarySnapshotJson.restorable(snapshot).filter { it.id !in known }) {
-            val dir = BookImporter.bookDir(context, s.id).apply { mkdirs() }
-            val cover = s.coverDriveId?.let { id ->
-                runCatching { File(dir, "cover-restored.jpg").apply { writeBytes(api.downloadBytes(id)) } }
-                    .getOrNull()?.absolutePath
-            }
+            val dir = BookImporter.bookDir(context, s.id)
             val book = Book(
                 id = s.id,
                 title = s.title,
                 author = s.author,
                 series = s.series,
                 seriesIndex = s.seriesIndex,
-                coverPath = cover,
                 durationMs = s.durationMs,
                 positionMs = s.positionMs,
                 speed = s.speed,
@@ -296,8 +331,7 @@ class DriveSync(
                 sourceKey = s.sourceKey,
                 addedAt = s.addedAt,
                 lastPlayedAt = s.lastPlayedAt,
-                coverDriveId = s.coverDriveId,
-                coverDrivePath = cover
+                coverDriveId = s.coverDriveId
             )
             val files = s.files.map { f ->
                 val ext = f.name.substringAfterLast('.', "mp3").lowercase()
@@ -319,11 +353,25 @@ class DriveSync(
                     Bookmark(bookId = s.id, positionMs = it.positionMs, note = it.note, createdAt = it.createdAt)
                 }
             )
+            // The cover comes after the row exists, so start-up cleanup never takes the folder for a broken import.
+            s.coverDriveId?.let { id ->
+                runCatching {
+                    dir.mkdirs()
+                    File(dir, "cover-restored.jpg").apply { writeBytes(api.downloadBytes(id)) }.absolutePath
+                }.getOrNull()?.let { path ->
+                    db.books().setCover(s.id, path)
+                    db.books().setCoverDrive(s.id, id, path)
+                }
+            }
             count++
         }
         return count
     }
 
+    /**
+     * Uploads only read the phone's files, so they must run even when storage is low: freeing space needs them.
+     * Downloads write, so they wait until there is room.
+     */
     private inline fun <reified W : ListenableWorker> transfer(
         bookId: String,
         wifiOnly: Boolean
@@ -332,7 +380,7 @@ class DriveSync(
         .setConstraints(
             Constraints.Builder()
                 .setRequiredNetworkType(if (wifiOnly) NetworkType.UNMETERED else NetworkType.CONNECTED)
-                .setRequiresStorageNotLow(true)
+                .setRequiresStorageNotLow(W::class == DownloadBookWorker::class)
                 .build()
         )
         .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
@@ -343,6 +391,7 @@ class DriveSync(
         const val LIBRARY_FILE = "library.json"
         const val KEY_BOOK_ID = "bookId"
         const val KEY_PROGRESS = "progress"
+        private const val TAG = "DriveSync"
         private const val BACKUP_NAME = "library-backup"
         private const val BACKUP_DELAY_MIN = 3L
 

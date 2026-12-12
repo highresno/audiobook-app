@@ -36,7 +36,9 @@ class LibraryBackupWorker(context: Context, params: WorkerParameters) : Coroutin
                 books.setCoverDrive(b.id, uploaded.id, cover)
             }
             val text = LibrarySnapshotJson.encode(container.drive.snapshot())
-            val rootId = api.getFile(root)?.id ?: return Result.success()
+            // If the Lydbøker folder was deleted or trashed, make it again instead of silently skipping the backup.
+            val rootId = api.getFile(root)?.id
+                ?: api.findOrCreateFolder(DriveSync.ROOT_FOLDER, null).id.also { container.settings.setConnected(it) }
             val existing = api.findFile(DriveSync.LIBRARY_FILE, rootId)
             api.putSmallFile(existing?.id, DriveSync.LIBRARY_FILE, rootId, "application/json", text.toByteArray())
             container.settings.setLastBackupAt(System.currentTimeMillis())

@@ -49,4 +49,12 @@ class DrivePureTest {
         assertEquals(listOf(good), LibrarySnapshotJson.restorable(back!!))
         assertNull(LibrarySnapshotJson.decode("not json"))
     }
+
+    @Test
+    fun snapshotFromNewerAppIsRejected() {
+        val text = """{"version":${LibrarySnapshotJson.VERSION + 1},"savedAt":1,"books":[]}"""
+        assertNull(LibrarySnapshotJson.decode(text))
+        assertNull(LibrarySnapshotJson.decode("{not json"))
+        assertEquals(0, LibrarySnapshotJson.decode("""{"version":1,"savedAt":1,"books":[]}""")?.books?.size)
+    }
 }

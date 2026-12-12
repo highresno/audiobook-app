@@ -6,7 +6,7 @@ import kotlinx.serialization.json.Json
 /** Everything needed to rebuild the library from Drive. Stored as `library.json` in the Lydbøker folder. */
 @Serializable
 data class LibrarySnapshot(
-    val version: Int = 1,
+    val version: Int = LibrarySnapshotJson.VERSION,
     val savedAt: Long,
     val books: List<SnapshotBook>
 )
@@ -59,8 +59,13 @@ object LibrarySnapshotJson {
 
     fun encode(snapshot: LibrarySnapshot): String = json.encodeToString(LibrarySnapshot.serializer(), snapshot)
 
+    /** Newest library.json layout this app understands. */
+    const val VERSION = 1
+
+    /** Null when the text is broken or was written by a newer app that this one cannot fully understand. */
     fun decode(text: String): LibrarySnapshot? =
         runCatching { json.decodeFromString(LibrarySnapshot.serializer(), text) }.getOrNull()
+            ?.takeIf { it.version <= VERSION }
 
     /** Only books whose audio is fully in Drive can be restored. */
     fun restorable(snapshot: LibrarySnapshot): List<SnapshotBook> =

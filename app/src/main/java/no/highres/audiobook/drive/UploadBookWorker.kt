@@ -87,14 +87,14 @@ class UploadBookWorker(context: Context, params: WorkerParameters) : CoroutineWo
             throw e
         } catch (_: IOException) {
             if (runAttemptCount >= MAX_ATTEMPTS) {
-                books.setStorage(bookId, StorageState.LOCAL)
+                books.setStorage(bookId, StorageState.UPLOAD_FAILED)
                 Result.failure()
             } else {
                 Result.retry()
             }
         } catch (_: Exception) {
-            // Unexpected answer from Drive. Leave the book on the phone; it is queued again on next start.
-            books.setStorage(bookId, StorageState.LOCAL)
+            // Unexpected answer from Drive. The book stays on the phone and shows "Upload failed – Retry".
+            books.setStorage(bookId, StorageState.UPLOAD_FAILED)
             Result.failure()
         }
     }

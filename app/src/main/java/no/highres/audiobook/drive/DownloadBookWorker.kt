@@ -42,7 +42,11 @@ class DownloadBookWorker(context: Context, params: WorkerParameters) : Coroutine
                     target.delete()
                 }
                 if (target.length() > f.sizeBytes) target.delete()
-                val driveId = f.driveFileId ?: throw IOException("No Drive copy of ${f.name}")
+                val driveId = f.driveFileId ?: run {
+                    // Retrying can't make a missing Drive copy appear.
+                    books.setStorage(bookId, StorageState.FREED)
+                    return Result.failure()
+                }
                 api.download(driveId, target) { have ->
                     setProgressAsync(workDataOf(DriveSync.KEY_PROGRESS to (done + have).toFloat() / total))
                 }

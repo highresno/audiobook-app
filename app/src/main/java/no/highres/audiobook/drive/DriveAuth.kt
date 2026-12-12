@@ -3,12 +3,19 @@ package no.highres.audiobook.drive
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.util.Log
+import com.google.android.gms.auth.GoogleAuthUtil
 import com.google.android.gms.auth.api.identity.AuthorizationRequest
 import com.google.android.gms.auth.api.identity.AuthorizationResult
 import com.google.android.gms.auth.api.identity.Identity
+import com.google.android.gms.common.api.ApiException
+import com.google.android.gms.common.api.CommonStatusCodes
 import com.google.android.gms.common.api.Scope
 import java.io.IOException
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.withContext
 
 /** Result of asking Google for Drive access. */
 sealed interface DriveAccess {
@@ -17,8 +24,11 @@ sealed interface DriveAccess {
     /** The user must confirm in a Google dialog. Launch [intent] and pass the result to [DriveAuth.fromIntent]. */
     data class NeedsUser(val intent: PendingIntent) : DriveAccess
 
-    data class Failed(val message: String) : DriveAccess
+    data class Failed(val message: String, val kind: ConnectFailure = ConnectFailure.OTHER) : DriveAccess
 }
+
+/** Why connecting to Drive failed, so the screen can give advice that fits. */
+enum class ConnectFailure { CANCELLED, NETWORK, SETUP, UNREADABLE_LIBRARY, OTHER }
 
 /** Gets OAuth access tokens for the drive.file scope through Google Play services. No password ever touches the app. */
 class DriveAuth(private val context: Context) {
@@ -30,14 +40,27 @@ class DriveAuth(private val context: Context) {
 
     suspend fun authorize(): DriveAccess = try {
         toAccess(client.authorize(request).await())
+    } catch (e: CancellationException) {
+        throw e
     } catch (e: Exception) {
-        DriveAccess.Failed(e.message ?: e.javaClass.simpleName)
+        failed(e)
     }
 
     fun fromIntent(data: Intent?): DriveAccess = try {
         toAccess(client.getAuthorizationResultFromIntent(data))
     } catch (e: Exception) {
-        DriveAccess.Failed(e.message ?: e.javaClass.simpleName)
+        failed(e)
+    }
+
+    private fun failed(e: Exception): DriveAccess.Failed {
+        Log.w(TAG, "Drive authorization failed", e)
+        val kind = when ((e as? ApiException)?.statusCode) {
+            CommonStatusCodes.CANCELED -> ConnectFailure.CANCELLED
+            CommonStatusCodes.NETWORK_ERROR -> ConnectFailure.NETWORK
+            CommonStatusCodes.DEVELOPER_ERROR -> ConnectFailure.SETUP
+            else -> if (e is IOException) ConnectFailure.NETWORK else ConnectFailure.OTHER
+        }
+        return DriveAccess.Failed(e.message ?: e.javaClass.simpleName, kind)
     }
 
     /**
@@ -48,6 +71,11 @@ class DriveAuth(private val context: Context) {
         is DriveAccess.Granted -> a.token
         is DriveAccess.NeedsUser -> throw DriveAuthException()
         is DriveAccess.Failed -> throw IOException("Google sign-in unavailable: ${a.message}")
+    }
+
+    /** Drops a token Google rejected, so the next [token] call gets a fresh one instead of the cached one. */
+    suspend fun invalidate(token: String) {
+        withContext(Dispatchers.IO) { runCatching { GoogleAuthUtil.clearToken(context, token) } }
     }
 
     private fun toAccess(result: AuthorizationResult): DriveAccess {
@@ -61,6 +89,7 @@ class DriveAuth(private val context: Context) {
     }
 
     companion object {
+        private const val TAG = "DriveAuth"
         const val DRIVE_FILE_SCOPE = "https://www.googleapis.com/auth/drive.file"
     }
 }
