@@ -23,4 +23,9 @@ class ResumeRulesTest {
         assertFalse(ResumeRules.shouldResume(true, false, true, first, first + 30_000L))
         assertTrue(ResumeRules.shouldResume(true, false, true, first, first + ResumeRules.DEBOUNCE_MS))
     }
+
+    @Test
+    fun neverStartsAFinishedItemOver() {
+        assertFalse(ResumeRules.shouldResume(true, false, true, null, 1_000L, lastItemFinished = true))
+    }
 }

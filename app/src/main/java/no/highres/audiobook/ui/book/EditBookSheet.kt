@@ -87,8 +87,11 @@ fun EditBookSheet(
     fun search() {
         searching = true
         scope.launch {
-            matches = container.metadata.search(name, author)
-            searching = false
+            try {
+                matches = container.metadata.search(name, author)
+            } finally {
+                searching = false
+            }
         }
     }
     LaunchedEffect(Unit) { if (searchOnOpen) search() }

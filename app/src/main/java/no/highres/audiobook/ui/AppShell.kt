@@ -118,11 +118,13 @@ fun AppShell() {
         }
     }
 
-    BackHandler(enabled = playerOpen || openBook != null || (tab == Tab.Podcasts && openPodcast != null)) {
+    // Back closes what is open, then goes to the Library tab, and only then leaves the app.
+    BackHandler(enabled = playerOpen || openBook != null || tab != Tab.Library) {
         when {
             playerOpen -> playerOpen = false
             openBook != null -> openBook = null
-            else -> openPodcast = null
+            tab == Tab.Podcasts && openPodcast != null -> openPodcast = null
+            else -> tab = Tab.Library
         }
     }
 

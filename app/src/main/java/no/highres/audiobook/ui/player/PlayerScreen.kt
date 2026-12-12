@@ -234,10 +234,22 @@ fun PlayerScreen(now: NowPlaying, onClose: () -> Unit) {
 
         PlayerSheet.SLEEP -> SleepSheet(now, onDismiss = { sheet = null })
 
-        PlayerSheet.CHAPTERS -> ChaptersSheet(now.chapters, now.chapterIndex, onPick = {
-            engine.seekToChapter(it)
-            sheet = null
-        }, onDismiss = { sheet = null })
+        PlayerSheet.CHAPTERS -> ChaptersSheet(
+            now.chapters,
+            now.chapterIndex,
+            onPick = {
+                engine.seekToChapter(it)
+                sheet = null
+            },
+            onDismiss = { sheet = null },
+            onRename = if (now.item.isEpisode) {
+                null
+            } else {
+                { index, title ->
+                    engine.renameChapter(now.item.id, index, title)
+                }
+            }
+        )
 
         PlayerSheet.MORE -> MoreSheet(
             now,

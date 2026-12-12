@@ -52,6 +52,24 @@ class FileDurationsTest {
         assertFalse(FileDurations.canPlace(listOf(0L, 0L), 100_000L))
         assertTrue(FileDurations.canPlace(listOf(400_000L, 0L), 100_000L))
         assertFalse(FileDurations.canPlace(listOf(400_000L, 0L), 500_000L))
+        assertTrue(FileDurations.canPlace(listOf(400_000L, 0L), 400_000L))
         assertTrue(FileDurations.canPlace(listOf(400_000L, 500_000L), 2_000_000L))
+    }
+
+    @Test
+    fun remapKeepsASpotInTheSameFile() {
+        val old = listOf(100_000L, 200_000L, 300_000L)
+        val longer = listOf(100_000L, 260_000L, 300_000L)
+        // Before the corrected file: unchanged.
+        assertEquals(50_000L, FileDurations.remap(old, longer, 50_000L))
+        // In the corrected file: same offset.
+        assertEquals(150_000L, FileDurations.remap(old, longer, 150_000L))
+        // In a later file: moves with it.
+        assertEquals(410_000L, FileDurations.remap(old, longer, 350_000L))
+        // A spot past the new end of a shorter file goes to its end.
+        val shorter = listOf(100_000L, 150_000L, 300_000L)
+        assertEquals(250_000L, FileDurations.remap(old, shorter, 290_000L))
+        // An unknown (0) length learned later: a bookmark at its start keeps its offset.
+        assertEquals(100_000L, FileDurations.remap(listOf(100_000L, 0L), listOf(100_000L, 50_000L), 100_000L))
     }
 }

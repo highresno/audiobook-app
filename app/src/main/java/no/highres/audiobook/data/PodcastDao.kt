@@ -83,10 +83,14 @@ interface PodcastDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertEpisodes(episodes: List<Episode>)
 
-    /** Keeps feed details fresh for episodes the phone already knows, without touching listening state. */
+    /**
+     * Keeps feed details fresh for episodes the phone already knows, without touching listening state. The feed's
+     * length only fills in an unknown one: a length the player measured is truer than the feed's rounded guess.
+     */
     @Query(
         "UPDATE episodes SET title = :title, audioUrl = :audioUrl, mimeType = :mimeType, publishedAt = :publishedAt, " +
-            "imageUrl = :imageUrl, durationMs = CASE WHEN :durationMs > 0 THEN :durationMs ELSE durationMs END " +
+            "imageUrl = :imageUrl, " +
+            "durationMs = CASE WHEN durationMs <= 0 AND :durationMs > 0 THEN :durationMs ELSE durationMs END " +
             "WHERE id = :id"
     )
     suspend fun updateEpisodeFromFeed(

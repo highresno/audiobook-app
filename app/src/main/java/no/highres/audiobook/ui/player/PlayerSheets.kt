@@ -2,16 +2,18 @@ package no.highres.audiobook.ui.player
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
@@ -45,7 +47,9 @@ import no.highres.audiobook.ui.components.IconAction
 import no.highres.audiobook.ui.components.ListRow
 import no.highres.audiobook.ui.components.PrimaryButton
 import no.highres.audiobook.ui.components.Sheet
+import no.highres.audiobook.ui.components.TextAction
 import no.highres.audiobook.ui.components.ToggleRow
+import no.highres.audiobook.ui.components.fieldColors
 import no.highres.audiobook.ui.format.clock
 import no.highres.audiobook.ui.format.speedLabel
 import no.highres.audiobook.ui.theme.Space
@@ -185,19 +189,86 @@ fun SleepSheet(now: NowPlaying, onDismiss: () -> Unit) {
     }
 }
 
+/**
+ * The chapter list. With [onRename], a Rename action in the header switches to renaming: then tapping a chapter
+ * edits its name instead of jumping to it.
+ */
 @Composable
-fun ChaptersSheet(chapters: List<Chapter>, current: Int, onPick: (Int) -> Unit, onDismiss: () -> Unit) {
+fun ChaptersSheet(
+    chapters: List<Chapter>,
+    current: Int,
+    onPick: (Int) -> Unit,
+    onDismiss: () -> Unit,
+    onRename: ((index: Int, title: String) -> Unit)? = null
+) {
     val c = Theme.colors
     val listState = rememberLazyListState(initialFirstVisibleItemIndex = (current - 2).coerceAtLeast(0))
-    Sheet(onDismiss, title = stringResource(R.string.chapters)) {
+    var renameMode by rememberSaveable { mutableStateOf(false) }
+    var editing by rememberSaveable { mutableStateOf<Int?>(null) }
+    var name by rememberSaveable { mutableStateOf("") }
+    Sheet(onDismiss) {
+        Row(
+            Modifier.fillMaxWidth().padding(start = Space.s5, end = Space.s3),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                stringResource(R.string.chapters),
+                style = Theme.type.titleSm,
+                color = c.text,
+                modifier = Modifier.weight(1f).padding(vertical = Space.s2)
+            )
+            if (onRename != null) {
+                TextAction(stringResource(if (renameMode) R.string.done else R.string.rename), {
+                    renameMode = !renameMode
+                    editing = null
+                })
+            }
+        }
+        val edited = editing
+        if (onRename != null && edited != null) {
+            Column(Modifier.imePadding()) {
+                OutlinedTextField(
+                    name,
+                    { name = it },
+                    label = { Text(stringResource(R.string.chapter_name)) },
+                    singleLine = true,
+                    colors = fieldColors(),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = Space.s5)
+                )
+                PrimaryButton(
+                    stringResource(R.string.save),
+                    onClick = {
+                        if (name.isNotBlank()) onRename(edited, name.trim())
+                        editing = null
+                    },
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = Space.s5, vertical = Space.s3)
+                )
+            }
+        }
         LazyColumn(state = listState, modifier = Modifier.heightIn(max = 520.dp)) {
             itemsIndexed(chapters, key = { _, ch -> ch.index }) { i, ch ->
                 ListRow(
                     title = ch.title,
-                    highlighted = i == current,
-                    onClick = { onPick(i) }
+                    highlighted = if (renameMode) ch.index == editing else i == current,
+                    onClick = {
+                        if (renameMode) {
+                            editing = ch.index
+                            name = ch.title
+                        } else {
+                            onPick(i)
+                        }
+                    }
                 ) {
-                    Text(clock(ch.endMs - ch.startMs), style = Theme.type.mono, color = c.textMuted)
+                    if (renameMode) {
+                        Icon(
+                            painterResource(R.drawable.ic_pencil),
+                            null,
+                            tint = c.textMuted,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    } else {
+                        Text(clock(ch.endMs - ch.startMs), style = Theme.type.mono, color = c.textMuted)
+                    }
                 }
             }
         }
@@ -354,14 +425,8 @@ fun BookmarksSheet(now: NowPlaying, onDismiss: () -> Unit) {
                 note,
                 { note = it },
                 label = { Text(stringResource(R.string.note)) },
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = c.accent,
-                    unfocusedBorderColor = c.borderControl,
-                    cursorColor = c.accent,
-                    focusedTextColor = c.text,
-                    unfocusedTextColor = c.text
-                ),
-                modifier = Modifier.fillMaxWidth().padding(horizontal = Space.s5)
+                colors = fieldColors(),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = Space.s5).imePadding()
             )
             PrimaryButton(
                 stringResource(R.string.save),

@@ -217,6 +217,25 @@ class DriveSync(
         }
     }
 
+    /**
+     * Stops using Google Drive on this phone. Nothing in Drive is deleted, and connecting again later never
+     * restores books deleted meanwhile (only an install's first connect restores). Transfers stop: an upload
+     * that was running starts over after the next connect, a download waits for it.
+     */
+    suspend fun disconnect() {
+        work.cancelUniqueWork(BACKUP_NAME)
+        db.books().all().forEach { b ->
+            cancelTransfers(b.id)
+            when (b.storage) {
+                StorageState.UPLOADING -> db.books().setStorage(b.id, StorageState.LOCAL)
+                StorageState.DOWNLOADING -> db.books().setStorage(b.id, StorageState.FREED)
+                else -> Unit
+            }
+        }
+        settings.disconnect()
+        _connectState.value = ConnectState.Idle
+    }
+
     fun cancelTransfers(bookId: String) {
         work.cancelUniqueWork(uploadName(bookId))
         work.cancelUniqueWork(downloadName(bookId))

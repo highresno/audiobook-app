@@ -59,3 +59,10 @@ fun Segmented(options: List<String>, selected: Int, onSelect: (Int) -> Unit, mod
         }
     }
 }
+
+/**
+ * Index of the choice closest to [value], so a value that isn't one of the segments (restored from a backup, say)
+ * still shows a sensible selection instead of the first one.
+ */
+fun nearestChoice(choices: List<Int>, value: Int): Int =
+    choices.indices.minByOrNull { kotlin.math.abs(choices[it] - value) } ?: 0

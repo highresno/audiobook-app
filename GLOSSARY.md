@@ -6,7 +6,7 @@ One row per concept. Code names are generic and stable. UI names can change.
 | --- | --- | --- | --- |
 | Book | `Book` | data/Book.kt | An imported audiobook (one M4B or one MP3 folder). Never "audiobook" in code. |
 | Book file | `BookFile` | data/BookFile.kt | One audio file inside a book. |
-| Chapter | `Chapter` | data/Chapter.kt | From M4B tags, or one per MP3 file, or split by silence. |
+| Chapter | `Chapter` | data/Chapter.kt | From M4B tags, or one per MP3 file, or split by silence. Renamed from the Chapters sheet (`PlaybackEngine.renameChapter`). |
 | Podcast | `Podcast` | data/Podcast.kt | A followed RSS feed. `shownTitle` and `artwork` apply the custom name and image. |
 | Episode | `Episode` | data/Episode.kt | One podcast item. Streamed unless downloaded. Never in Drive. Ids start with `ep_`. |
 | Follow / Unsubscribe | `Podcasts.follow` / `Podcasts.unsubscribe` | podcast/Podcasts.kt | Start or stop following a podcast. UI says Follow, Following, Unsubscribe; never "subscribe". |
@@ -46,6 +46,7 @@ One row per concept. Code names are generic and stable. UI names can change.
 | Carried books | `CarriedBooks` | drive/CarriedBooks.kt | Books in `library.json` that could not be restored (audio not fully in Drive). Written back into every backup so they are never lost. |
 | Learned duration | `FileDurations` | player/FileDurations.kt | A book file's real length as measured by the player, replacing the length read at import, with chapters moved to match. |
 | Library backup | `LibraryBackupWorker` / `LibrarySnapshot` | drive/LibraryBackupWorker.kt | `library.json` in the Drive folder. A file the app can't read stops the connect instead of being overwritten. |
+| Disconnect (Drive) | `DriveSync.disconnect` | drive/DriveSync.kt | Stop using Drive on this phone. Deletes nothing in Drive; stops transfers. A later connect is a reconnect, so it never restores. |
 | Connect failure | `ConnectFailure` | drive/DriveAuth.kt | Why connecting to Drive failed (cancelled, network, setup, unreadable library), so the message fits. |
 | Playback error | `NowPlaying.playbackError` | player/PlaybackEngine.kt | The file can't be played; shown in the player and mini player. |
 | Import banner | `ImportBanner` | ui/library/ImportBanner.kt | Non-blocking import progress above the mini player. |
@@ -57,4 +58,4 @@ One row per concept. Code names are generic and stable. UI names can change.
 | Updater | `Updater` | update/Updater.kt | Checks, downloads and installs new app builds. |
 | Playback prefs | `PlaybackPrefs`, `PlaybackSettings` | settings/AppSettings.kt, player/PlaybackSettings.kt | The You tab's skip intervals, smart rewind on/off and theme. `PlaybackSettings` is the engine's copy. Backed up in `library.json`. |
 | Theme mode | `ThemeMode` | settings/AppSettings.kt | System, Light or Dark. |
-| Resume when connected | `AutoResume`, `AutoResumeService`, `ResumeDevice` | resume/ | Chosen cars and earbuds (Android companion associations). When one connects, the last book or episode continues once audio goes to Bluetooth. Never called "autoplay". |
+| Resume when connected | `AutoResume`, `AutoResumeService`, `ResumeDevice` | resume/ | Chosen cars and earbuds (Android companion associations). When one connects, the last book or episode continues once audio goes to Bluetooth, unless it is finished. "Remove a device" forgets one (`AutoResume.remove`). Never called "autoplay". |

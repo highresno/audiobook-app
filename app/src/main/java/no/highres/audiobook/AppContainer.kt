@@ -2,6 +2,8 @@ package no.highres.audiobook
 
 import android.content.Context
 import android.os.Build
+import android.util.Log
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
@@ -32,8 +34,14 @@ import no.highres.audiobook.update.Updater
 
 /** Manual dependency container. One instance per process, created in [AudiobookApp]. */
 class AppContainer(val context: Context) {
-    /** Main-thread scope for app-lifetime work. Room switches to its own threads. */
-    val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    /**
+     * Main-thread scope for app-lifetime work. Room switches to its own threads. A failure in one task is logged
+     * and never takes the app (and playback) down with it.
+     */
+    val appScope = CoroutineScope(
+        SupervisorJob() + Dispatchers.Main +
+            CoroutineExceptionHandler { _, e -> Log.e(TAG, "Background task failed", e) }
+    )
     val db: AppDatabase by lazy { AppDatabase.create(context) }
     val settings: AppSettings by lazy { AppSettings(context) }
     val drive: DriveSync by lazy { DriveSync(context, db, settings, DriveAuth(context), appScope) }
@@ -95,5 +103,6 @@ class AppContainer(val context: Context) {
 
     private companion object {
         const val BACKUP_DEBOUNCE_MS = 2_000L
+        const val TAG = "Audiobook"
     }
 }

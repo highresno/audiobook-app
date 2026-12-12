@@ -2,6 +2,41 @@
 
 Every change to the app, newest first. Each improvement round links its full audit report in `docs/audits/`.
 
+## Round 5 — 2026-12-12
+
+Audit: [docs/audits/round-05-2026-12-12.md](docs/audits/round-05-2026-12-12.md)
+
+### Added
+- Rename chapters: the Chapters sheet (from the book page or the player) has a Rename action. Tap a chapter, type its new name, Save. The player shows the new name at once, and it is part of the Drive backup.
+- Remove a device from Resume when connected: "Remove a device" on the You tab lists your cars and earbuds; one tap forgets one, and Android's pairing with the app ends too.
+- Disconnect Google Drive, on the You tab, after a short confirm. Nothing in Drive is deleted. Uploads and downloads stop until you connect again, and connecting again never brings back books you deleted meanwhile.
+
+### Fixed
+- MP3 books with a file whose length is still unknown no longer start at their last file or skip a file (audit B1). A position now stays in the first file whose length isn't known yet, until the player has measured it.
+- Bookmarks and History entries keep pointing at the same moment when the player corrects a file's length (B2). Before, everything after that file was off by the difference.
+- Connecting the car or earbuds no longer starts a finished book or played episode over and marks it unfinished (B3). Nothing resumes then.
+- A broken answer from Google Books, Apple Books or Open Library can no longer crash the app while searching for a book's details, and the search no longer gets stuck on "Searching" (B4).
+- A broken answer from GitHub can no longer crash the app at start while checking for an update (B5). Any background task that fails is now logged instead of closing the app.
+- A podcast episode's length measured by the player is no longer replaced by the feed's rounded guess on the next refresh (B6).
+- When an item ends, Up next skips a book that is only in Google Drive but keeps it queued, instead of quietly dropping it (B7).
+- Pausing during the sleep timer's fade-out now ends the timer and brings the volume back, instead of playing quietly and stopping a few seconds later (B8).
+- A "Mark finished" or a measured length is no longer undone for a moment by an older database row while the item is loaded (B9).
+- Backing out of Google's sign-in screen now says it was cancelled, not that something went wrong (B10).
+- A cover file that was deleted, or podcast art that won't load, now shows the calm generated cover instead of an empty box (B11).
+- A skip interval or podcast skip that isn't one of the choices (for example from a backup) now shows the closest choice instead of the first (B13).
+- A podcast page no longer flashes "No episodes" while it opens (B14).
+- Large books on a slow connection no longer end up as "Upload failed" because Android paused the upload many times (B16). A run that moved bytes never counts as a failure; the same goes for downloads from Drive.
+- Small buttons (Follow, Go back in History, the play button in episode rows) now take taps across a full 48 dp (B17).
+- Back on the Podcasts or You tab now goes to the Library tab first, instead of closing the app (U14).
+- The bookmark note field uses the app's field style and stays above the keyboard (U9).
+
+### Deferred
+- B12: a picked cover preview is still lost if the phone turns while the edit sheet is open.
+- B15 and U6: the lock screen and notification still show progress per file for MP3 books and use track icons for skip. This needs a custom Media3 timeline and must be tried on a phone.
+- B18 (historical only), B19 ("Also delete from Google Drive" when deleting a book).
+- R8 release build, Android Auto, splitting a single MP3 by silence, episode bookmarks, web cover search, undo snackbars, the audio output picker, show notes, and the remaining hardcoded strings (U13).
+- Not changed on purpose: the chapter pill stays its size (Compose already gives small targets a 48 dp touch area, and a taller pill would crowd the player).
+
 ## Round 4 — 2026-12-12
 
 Audit: [docs/audits/round-04-2026-12-12.md](docs/audits/round-04-2026-12-12.md)

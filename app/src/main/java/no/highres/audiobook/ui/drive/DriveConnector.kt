@@ -1,5 +1,6 @@
 package no.highres.audiobook.ui.drive
 
+import android.app.Activity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -38,7 +39,12 @@ fun rememberDriveConnector(): DriveConnector {
     }
 
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
-        finish(drive.auth.fromIntent(result.data))
+        // Backing out of Google's screen is a cancel, not an error.
+        if (result.resultCode != Activity.RESULT_OK) {
+            drive.connectFailed(ConnectFailure.CANCELLED)
+        } else {
+            finish(drive.auth.fromIntent(result.data))
+        }
     }
 
     return DriveConnector(state) {

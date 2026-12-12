@@ -10,6 +10,7 @@ import java.io.File
 import java.io.IOException
 import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
@@ -87,7 +88,10 @@ class Updater(
                     else -> UpdateState.Available(update)
                 }
                 update
-            } catch (e: IOException) {
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // No network, or an answer that isn't the release list we expect: never crash the app over it.
                 _state.value = if (current is UpdateState.Ready) current else UpdateState.Failed(null)
                 null
             }

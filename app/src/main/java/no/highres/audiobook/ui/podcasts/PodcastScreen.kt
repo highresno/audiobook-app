@@ -70,8 +70,10 @@ fun PodcastScreen(podcastId: String, onBack: () -> Unit, onOpenPlayer: () -> Uni
     // Null while loading; PodcastLookup(null) once the podcast is gone (for example just unfollowed).
     val lookup by remember(podcastId) { container.db.podcasts().observe(podcastId).map { PodcastLookup(it) } }
         .collectAsState(initial = null)
-    val episodes by remember(podcastId) { container.db.podcasts().observeEpisodes(podcastId) }
-        .collectAsState(initial = emptyList())
+    // Null until the database answers, so "No episodes" never flashes while the page opens.
+    val loadedEpisodes by remember(podcastId) { container.db.podcasts().observeEpisodes(podcastId) }
+        .collectAsState(initial = null)
+    val episodes = loadedEpisodes.orEmpty()
     val now by container.engine.state.collectAsState()
     val queued by remember { container.upNext.ids }.collectAsState(initial = emptyList())
     var sheet by rememberSaveable { mutableStateOf<PodcastSheet?>(null) }
@@ -79,7 +81,11 @@ fun PodcastScreen(podcastId: String, onBack: () -> Unit, onOpenPlayer: () -> Uni
     val c = Theme.colors
 
     var refreshFailed by remember(podcastId) { mutableStateOf(false) }
-    LaunchedEffect(podcastId) { refreshFailed = !container.podcasts.refresh(podcastId) }
+    var refreshing by remember(podcastId) { mutableStateOf(true) }
+    LaunchedEffect(podcastId) {
+        refreshFailed = !container.podcasts.refresh(podcastId)
+        refreshing = false
+    }
     // Episodes stay marked new while the page is open, so the listener sees which ones arrived.
     // A screen turn rebuilds the page but is not leaving it, so the dots stay.
     val activity = LocalActivity.current
@@ -131,7 +137,8 @@ fun PodcastScreen(podcastId: String, onBack: () -> Unit, onOpenPlayer: () -> Uni
                 )
             }
         }
-        if (episodes.isEmpty() && !refreshFailed) {
+        // An empty list only says "No episodes" once the feed has been checked.
+        if (loadedEpisodes?.isEmpty() == true && !refreshing && !refreshFailed) {
             item {
                 Text(
                     stringResource(R.string.no_episodes),

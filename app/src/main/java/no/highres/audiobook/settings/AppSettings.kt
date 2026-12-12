@@ -120,6 +120,11 @@ class AppSettings(private val context: Context) {
         it[Keys.resumeDevices] = devicesJson.encodeToString(DEVICE_LIST, list)
     }
 
+    suspend fun removeResumeDevice(associationId: Int) = context.store.edit {
+        val list = decodeDevices(it[Keys.resumeDevices]).filter { d -> d.associationId != associationId }
+        it[Keys.resumeDevices] = devicesJson.encodeToString(DEVICE_LIST, list)
+    }
+
     private fun decodeDevices(text: String?): List<ResumeDevice> =
         text?.let { runCatching { devicesJson.decodeFromString(DEVICE_LIST, it) }.getOrNull() } ?: emptyList()
 
@@ -166,8 +171,10 @@ class AppSettings(private val context: Context) {
 
     suspend fun setLastBackupAt(at: Long) = context.store.edit { it[Keys.lastBackupAt] = at.toString() }
 
+    /** Keeps [Keys.libraryRestored], so connecting again never restores books deleted meanwhile. */
     suspend fun disconnect() = context.store.edit {
         it[Keys.connected] = false
+        it[Keys.needsReconnect] = false
         it.remove(Keys.rootFolderId)
     }
 }

@@ -36,7 +36,9 @@ import no.highres.audiobook.settings.ThemeMode
 import no.highres.audiobook.ui.LocalContainer
 import no.highres.audiobook.ui.components.ListRow
 import no.highres.audiobook.ui.components.Segmented
+import no.highres.audiobook.ui.components.Sheet
 import no.highres.audiobook.ui.components.ToggleRow
+import no.highres.audiobook.ui.components.nearestChoice
 import no.highres.audiobook.ui.theme.Space
 import no.highres.audiobook.ui.theme.Theme
 import no.highres.audiobook.ui.theme.TouchTarget
@@ -155,6 +157,32 @@ private fun ResumeDevices() {
             modifier = Modifier.padding(horizontal = Space.s5)
         )
     }
+    var removing by remember { mutableStateOf(false) }
+    if (devices.isNotEmpty()) {
+        ListRow(
+            title = stringResource(R.string.remove_device),
+            icon = R.drawable.ic_trash,
+            titleColor = Theme.colors.textMuted,
+            onClick = { removing = true }
+        )
+    }
+    if (removing) {
+        // Removing is one tap per device: the device itself is untouched, and adding it again takes a moment.
+        Sheet(onDismiss = { removing = false }, title = stringResource(R.string.remove_device)) {
+            devices.forEach { d ->
+                ListRow(
+                    title = d.name,
+                    icon = R.drawable.ic_bluetooth,
+                    onClick = {
+                        container.appScope.launch { autoResume.remove(d) }
+                        if (devices.size <= 1) removing = false
+                    }
+                ) {
+                    Text(stringResource(R.string.remove), style = Theme.type.bodyStrong, color = Theme.colors.danger)
+                }
+            }
+        }
+    }
 }
 
 /** A setting row with an icon, a label and a few choices on the right. */
@@ -176,7 +204,7 @@ private fun SegmentedRow(
         Text(label, style = Theme.type.body, color = c.text, modifier = Modifier.weight(1f))
         Segmented(
             choices.map { stringResource(R.string.seconds_short, it) },
-            choices.indexOf(value).coerceAtLeast(0),
+            nearestChoice(choices, value),
             { i -> onChoose(choices[i]) },
             Modifier.width(SEGMENTED_NARROW)
         )

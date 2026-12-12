@@ -8,12 +8,17 @@ class BookTimeline(val fileDurationsMs: List<Long>) {
     fun toBook(fileIndex: Int, filePositionMs: Long): Long =
         (starts.getOrElse(fileIndex) { 0L } + filePositionMs).coerceIn(0L, totalMs)
 
-    /** Returns file index and position inside it. */
+    /**
+     * Returns file index and position inside it. A file of unknown (0) length stops the search there: the
+     * position stays in that file until the player has measured it, instead of skipping it.
+     */
     fun toFile(bookMs: Long): Pair<Int, Long> {
         if (starts.isEmpty()) return 0 to 0L
         val ms = bookMs.coerceIn(0L, totalMs)
-        val index = starts.indexOfLast { it <= ms }.coerceAtLeast(0)
-        return index to (ms - starts[index])
+        val index = fileDurationsMs.indices
+            .firstOrNull { i -> fileDurationsMs[i] <= 0 || ms < starts[i] + fileDurationsMs[i] }
+            ?: fileDurationsMs.lastIndex
+        return index to (ms - starts[index]).coerceAtLeast(0L)
     }
 }
 

@@ -46,6 +46,7 @@ import no.highres.audiobook.ui.components.SecondaryButton
 import no.highres.audiobook.ui.components.Segmented
 import no.highres.audiobook.ui.components.Sheet
 import no.highres.audiobook.ui.components.fieldColors
+import no.highres.audiobook.ui.components.nearestChoice
 import no.highres.audiobook.ui.format.hoursMinutes
 import no.highres.audiobook.ui.format.speedLabel
 import no.highres.audiobook.ui.player.AudioSettingsSheet
@@ -95,7 +96,7 @@ private fun SkipChoice(title: String, hint: String, choices: List<Int>, value: I
         ListRow(title, subtitle = hint)
         Segmented(
             labels,
-            selected = choices.indexOf(value).coerceAtLeast(0),
+            selected = nearestChoice(choices, value),
             onSelect = { onPick(choices[it]) },
             modifier = Modifier.padding(horizontal = Space.s5)
         )

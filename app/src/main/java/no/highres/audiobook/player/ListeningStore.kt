@@ -119,6 +119,10 @@ class ListeningStore(private val books: BookDao, private val podcasts: PodcastDa
         if (item.isEpisode) podcasts.setDuration(item.id, durationMs)
     }
 
+    suspend fun renameChapter(bookId: String, index: Int, title: String) {
+        books.renameChapter(bookId, index, title)
+    }
+
     /** A book's file lengths and chapter times, corrected from what the player measured. */
     suspend fun saveLearnedDurations(bookId: String, fileDurationsMs: List<Long>, chapters: List<Chapter>) {
         books.saveLearnedDurations(bookId, fileDurationsMs, chapters)

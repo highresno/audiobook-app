@@ -292,10 +292,16 @@ fun BookScreen(bookId: String, onBack: () -> Unit, onPlay: (String) -> Unit, onD
     }
 
     if (showChapters) {
-        ChaptersSheet(chapters, current, onPick = {
-            showChapters = false
-            if (hasAudio) playAt(chapters[it].startMs)
-        }, onDismiss = { showChapters = false })
+        ChaptersSheet(
+            chapters,
+            current,
+            onPick = {
+                showChapters = false
+                if (hasAudio) playAt(chapters[it].startMs)
+            },
+            onDismiss = { showChapters = false },
+            onRename = { index, title -> container.engine.renameChapter(bookId, index, title) }
+        )
     }
     if (showEdit) {
         EditBookSheet(b, onDismiss = { showEdit = false })

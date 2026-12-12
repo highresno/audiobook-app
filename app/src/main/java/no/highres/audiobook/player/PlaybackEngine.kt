@@ -367,6 +367,14 @@ class PlaybackEngine(
         publish()
     }
 
+    /** Renames a chapter, and shows the new name at once when its book is the one loaded. */
+    fun renameChapter(bookId: String, index: Int, title: String) {
+        scope.launch { store.renameChapter(bookId, index, title) }
+        if (item?.id != bookId) return
+        chapters = chapters.map { if (it.index == index) it.copy(title = title) else it }
+        publish()
+    }
+
     fun seekToChapter(index: Int) {
         chapters.getOrNull(index)?.let { seekTo(it.startMs) }
     }
@@ -526,14 +534,23 @@ class PlaybackEngine(
         watchItem(p.item.id)
     }
 
-    /** Keeps title, artwork, status and settings fresh when the user edits the item while it is loaded. */
+    /**
+     * Keeps title, artwork and settings fresh when the user edits the item while it is loaded. Position, length
+     * and finished belong to the engine while the item is loaded: a database row written a moment earlier must
+     * not undo a "Mark finished" or a measured length.
+     */
     private fun watchItem(id: String) {
         itemWatcher?.cancel()
         itemWatcher = scope.launch {
             store.observe(id).collect { fresh ->
                 val current = item
                 if (fresh != null && current?.id == fresh.id) {
-                    item = fresh.copy(voiceBoost = current.voiceBoost)
+                    item = fresh.copy(
+                        voiceBoost = current.voiceBoost,
+                        finished = current.finished,
+                        positionMs = current.positionMs,
+                        durationMs = current.durationMs.takeIf { it > 0 } ?: fresh.durationMs
+                    )
                     publish()
                 }
             }
@@ -661,6 +678,9 @@ class PlaybackEngine(
         ticker?.cancel()
         ticker = null
         shake.stop()
+        // Paused by hand during the fade-out: the listener is awake, so the timer ends and the volume comes back.
+        val fading = sleepRemaining()?.let { it in 1 until SleepTimerLogic.FADE_MS } == true
+        if (fading && stopReason == null) setSleep(SleepTimerMode.Off)
         val ended = player.playbackState == Player.STATE_ENDED
         sessions.end(position(), if (ended) SessionEnd.FINISHED else stopReason ?: SessionEnd.PAUSED)
         stopReason = null

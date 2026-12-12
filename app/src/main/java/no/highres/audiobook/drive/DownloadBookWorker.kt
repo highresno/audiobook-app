@@ -28,6 +28,8 @@ class DownloadBookWorker(context: Context, params: WorkerParameters) : Coroutine
         val title = applicationContext.getString(R.string.downloading_book, book.title)
         runCatching { setForeground(TransferNotification.foregroundInfo(applicationContext, id.hashCode(), title, 0f)) }
         val bar = TransferNotification.Progress(this, id.hashCode(), title)
+        // A run that brought bytes down is not a failure, even if Android stopped it: every run counts as an attempt.
+        var progressed = false
 
         return try {
             val files = books.files(bookId)
@@ -48,7 +50,9 @@ class DownloadBookWorker(context: Context, params: WorkerParameters) : Coroutine
                     books.setStorage(bookId, StorageState.FREED)
                     return Result.failure()
                 }
+                val before = target.length()
                 api.download(driveId, target) { have ->
+                    if (have > before) progressed = true
                     val fraction = (done + have).toFloat() / total
                     setProgressAsync(workDataOf(DriveSync.KEY_PROGRESS to fraction))
                     bar.report(fraction)
@@ -68,7 +72,7 @@ class DownloadBookWorker(context: Context, params: WorkerParameters) : Coroutine
         } catch (e: CancellationException) {
             throw e
         } catch (_: IOException) {
-            if (runAttemptCount >= MAX_ATTEMPTS) {
+            if (runAttemptCount >= MAX_ATTEMPTS && !progressed) {
                 books.setStorage(bookId, StorageState.FREED)
                 Result.failure()
             } else {

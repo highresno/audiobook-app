@@ -39,14 +39,17 @@ class UpNext(private val dao: QueueDao) {
     }
 
     /**
-     * Takes the first item that [tryPlay] manages to start out of Up next, dropping any it can't play on the way
-     * (for example a book that is only in Drive). Returns false when nothing could be played.
+     * Takes the first item that [tryPlay] manages to start out of Up next. Items it can't play now (a book that is
+     * only in Google Drive) are skipped but stay queued, as Play now in the sheet does, so nothing the listener
+     * chose silently disappears. Returns false when nothing could be played.
      */
     suspend fun playNext(tryPlay: suspend (String) -> Boolean): Boolean {
         dao.removeGone()
         for (id in dao.ids()) {
-            dao.remove(id)
-            if (tryPlay(id)) return true
+            if (tryPlay(id)) {
+                dao.remove(id)
+                return true
+            }
         }
         return false
     }

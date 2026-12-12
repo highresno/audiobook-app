@@ -40,12 +40,17 @@ class AutoResumeService : CompanionDeviceService() {
             val device = container.settings.resumeDevicesNow().firstOrNull { it.associationId == associationId }
             val engine = container.engine
             val now = System.currentTimeMillis()
+            val lastId = engine.loadedId() ?: container.listening.lastPlayedId()
+            val lastFinished = engine.state.value?.item?.finished
+                ?: lastId?.let { container.listening.load(it)?.item?.finished }
+                ?: false
             val go = ResumeRules.shouldResume(
                 deviceEnabled = device?.enabled == true,
                 alreadyPlaying = engine.state.value?.isPlaying == true,
-                hasLastItem = engine.loadedId() != null || container.listening.lastPlayedId() != null,
+                hasLastItem = lastId != null,
                 lastResumeAtMs = lastResumeAt[associationId],
-                nowMs = now
+                nowMs = now,
+                lastItemFinished = lastFinished
             )
             if (!go) return@launch
             lastResumeAt[associationId] = now

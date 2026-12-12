@@ -34,6 +34,9 @@ class UploadBookWorker(context: Context, params: WorkerParameters) : CoroutineWo
         val title = applicationContext.getString(R.string.uploading_book, book.title)
         runCatching { setForeground(TransferNotification.foregroundInfo(applicationContext, id.hashCode(), title, 0f)) }
         val bar = TransferNotification.Progress(this, id.hashCode(), title)
+        // A run that moved bytes is not a failure, even if Android stopped it: big books on slow uplinks take
+        // several runs, and every run counts as an attempt.
+        var progressed = false
 
         return try {
             books.setStorage(bookId, StorageState.UPLOADING)
@@ -62,6 +65,7 @@ class UploadBookWorker(context: Context, params: WorkerParameters) : CoroutineWo
                         ?: api.startUpload(f.name, folder, mime, local.length())
                             .also { books.setUploadSession(bookId, f.index, it) }
                     uploaded = api.upload(session, local, mime) { sent ->
+                        if (sent > 0) progressed = true
                         val fraction = (done + sent).toFloat() / total
                         setProgressAsync(workDataOf(DriveSync.KEY_PROGRESS to fraction))
                         bar.report(fraction)
@@ -88,7 +92,7 @@ class UploadBookWorker(context: Context, params: WorkerParameters) : CoroutineWo
         } catch (e: CancellationException) {
             throw e
         } catch (_: IOException) {
-            if (runAttemptCount >= MAX_ATTEMPTS) {
+            if (runAttemptCount >= MAX_ATTEMPTS && !progressed) {
                 books.setStorage(bookId, StorageState.UPLOAD_FAILED)
                 Result.failure()
             } else {

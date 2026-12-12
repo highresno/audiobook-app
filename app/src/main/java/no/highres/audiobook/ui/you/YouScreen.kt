@@ -10,8 +10,11 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -24,6 +27,7 @@ import no.highres.audiobook.settings.DriveSettings
 import no.highres.audiobook.stats.Stats
 import no.highres.audiobook.ui.LocalContainer
 import no.highres.audiobook.ui.components.ListRow
+import no.highres.audiobook.ui.components.Sheet
 import no.highres.audiobook.ui.components.ToggleRow
 import no.highres.audiobook.ui.drive.connectFailedText
 import no.highres.audiobook.ui.drive.rememberDriveConnector
@@ -37,6 +41,7 @@ fun YouScreen(onOpenPlayer: () -> Unit) {
     val connector = rememberDriveConnector()
     val scope = rememberCoroutineScope()
     val c = Theme.colors
+    var confirmDisconnect by rememberSaveable { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         Text(
             stringResource(R.string.tab_you),
@@ -91,6 +96,32 @@ fun YouScreen(onOpenPlayer: () -> Unit) {
                     icon = R.drawable.ic_refresh,
                     onClick = if (backingUp) null else ({ container.drive.scheduleBackup(now = true) })
                 )
+                ListRow(
+                    title = stringResource(R.string.disconnect_drive),
+                    icon = R.drawable.ic_cloud_off,
+                    titleColor = c.textMuted,
+                    onClick = { confirmDisconnect = true }
+                )
+            }
+        }
+        if (confirmDisconnect) {
+            Sheet(onDismiss = { confirmDisconnect = false }, title = stringResource(R.string.disconnect_drive_title)) {
+                Text(
+                    stringResource(R.string.disconnect_drive_body),
+                    style = Theme.type.body,
+                    color = c.textMuted,
+                    modifier = Modifier.padding(horizontal = Space.s5, vertical = Space.s2)
+                )
+                ListRow(
+                    stringResource(R.string.disconnect),
+                    icon = R.drawable.ic_cloud_off,
+                    titleColor = c.danger,
+                    onClick = {
+                        confirmDisconnect = false
+                        container.appScope.launch { container.drive.disconnect() }
+                    }
+                )
+                ListRow(stringResource(R.string.cancel), onClick = { confirmDisconnect = false })
             }
         }
         (connector.state as? ConnectState.Done)?.takeIf { it.restored > 0 }?.let {

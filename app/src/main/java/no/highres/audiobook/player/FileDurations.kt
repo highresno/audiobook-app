@@ -49,10 +49,23 @@ object FileDurations {
         if (positionMs <= 0) return true
         var start = 0L
         for (d in durations) {
-            if (d <= 0) return false
+            // The very start of a file of unknown length is a known place; anything past it is not.
+            if (d <= 0) return positionMs == start
             if (positionMs < start + d) return true
             start += d
         }
         return true
+    }
+
+    /**
+     * Moves a position from the old file lengths to the corrected ones, so it keeps pointing at the same spot in
+     * the same file (a bookmark, a History entry). A spot past a file's new end goes to that end.
+     */
+    fun remap(oldDurations: List<Long>, newDurations: List<Long>, positionMs: Long): Long {
+        if (oldDurations.size != newDurations.size || oldDurations == newDurations) return positionMs
+        val (index, offset) = BookTimeline(oldDurations).toFile(positionMs)
+        val newLength = newDurations[index]
+        val inFile = if (newLength > 0) offset.coerceAtMost(newLength) else offset
+        return newDurations.take(index).sum() + inFile
     }
 }

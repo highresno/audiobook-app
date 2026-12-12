@@ -59,6 +59,13 @@ class AutoResume(private val context: Context, private val settings: AppSettings
         observe(device.associationId, device.address, enabled)
     }
 
+    /** Forgets a device: stops listening for it and ends Android's pairing with the app. */
+    suspend fun remove(device: ResumeDevice) {
+        observe(device.associationId, device.address, false)
+        runCatching { cdm.disassociate(device.associationId) }
+        settings.removeResumeDevice(device.associationId)
+    }
+
     /** Asks Android to wake [AutoResumeService] when the device connects (or to stop). */
     private fun observe(associationId: Int, address: String, on: Boolean) {
         runCatching {

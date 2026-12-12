@@ -4,6 +4,8 @@ import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.indication
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -14,7 +16,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -78,17 +83,27 @@ fun SecondaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modi
 fun SmallButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, primary: Boolean = false) {
     val c = Theme.colors
     val shape = RoundedCornerShape(Radius.full)
+    val interaction = remember { MutableInteractionSource() }
+    // The whole 48 dp height takes the tap; the pill inside stays compact and shows the ripple.
     Box(
         modifier
             .heightIn(min = TouchTarget)
-            .padding(vertical = Space.s1 + Space.s1 / 2)
-            .clip(shape)
-            .then(if (primary) Modifier.background(c.text) else Modifier.border(1.dp, c.borderControl, shape))
-            .clickable(role = Role.Button, onClick = onClick)
-            .padding(horizontal = Space.s4),
+            .clickable(interactionSource = interaction, indication = null, role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
-        Text(text, style = Theme.type.label, color = if (primary) c.bg else c.text)
+        val gap = Space.s1 + Space.s1 / 2
+        Box(
+            Modifier
+                .padding(vertical = gap)
+                .heightIn(min = TouchTarget - gap * 2)
+                .clip(shape)
+                .then(if (primary) Modifier.background(c.text) else Modifier.border(1.dp, c.borderControl, shape))
+                .indication(interaction, ripple())
+                .padding(horizontal = Space.s4),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(text, style = Theme.type.label, color = if (primary) c.bg else c.text)
+        }
     }
 }
 
@@ -137,6 +152,8 @@ fun PlayButton(playing: Boolean, label: String, onClick: () -> Unit, modifier: M
     val c = Theme.colors
     Box(
         modifier
+            // Smaller play buttons (episode rows) still keep a 48 dp place to tap.
+            .minimumInteractiveComponentSize()
             .size(size)
             .clip(CircleShape)
             .background(c.text)

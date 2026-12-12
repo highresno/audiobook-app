@@ -19,11 +19,9 @@ class MetadataSearch(private val http: OkHttpClient = defaultClient()) {
         val q = listOf(title, author).filter { it.isNotBlank() }.joinToString(" ")
         if (q.isBlank()) return@coroutineScope emptyList()
         val sources = listOf(
-            async { fetch(googleUrl(title, author))?.let(MetadataParsers::googleBooks).orEmpty().take(MAX_PER_SOURCE) },
-            async { fetch(itunesUrl(q))?.let(MetadataParsers::itunes).orEmpty().take(MAX_PER_SOURCE) },
-            async {
-                fetch(openLibraryUrl(title, author))?.let(MetadataParsers::openLibrary).orEmpty().take(MAX_PER_SOURCE)
-            }
+            async { lookUp(googleUrl(title, author), MetadataParsers::googleBooks) },
+            async { lookUp(itunesUrl(q), MetadataParsers::itunes) },
+            async { lookUp(openLibraryUrl(title, author), MetadataParsers::openLibrary) }
         ).awaitAll()
         sources.flatten().distinctBy { "${it.title.lowercase()}|${it.author.lowercase()}|${it.coverUrl}" }
     }
@@ -35,6 +33,12 @@ class MetadataSearch(private val http: OkHttpClient = defaultClient()) {
                 if (r.isSuccessful) r.body.bytes() else null
             }
         }.getOrNull()
+    }
+
+    /** One source: an error page or a body that isn't the JSON we expect gives no matches, never a crash. */
+    private suspend fun lookUp(url: String, parse: (String) -> List<MetadataMatch>): List<MetadataMatch> {
+        val body = fetch(url) ?: return emptyList()
+        return runCatching { parse(body) }.getOrDefault(emptyList()).take(MAX_PER_SOURCE)
     }
 
     private suspend fun fetch(url: String): String? = withContext(Dispatchers.IO) {

@@ -16,8 +16,8 @@ Reusable Compose building blocks. Check here before creating a new one. Add a ro
 | MiniPlayer | ui/player/PlayerScreen.kt | Bar above the tabs while something is loaded. |
 | ImportBanner | ui/library/ImportBanner.kt | Quiet, non-blocking bar above the mini player for import progress and short notes. |
 | RoundAction | ui/components/RoundAction.kt | Round outlined icon with a label below, for the quiet action row on book and podcast pages. |
-| Segmented | ui/components/Segmented.kt | A row of equal segments with one chosen (Search / RSS link, skip intro seconds). |
-| SmallButton | ui/components/Buttons.kt | Compact pill button inside a row (Follow). `primary` fills it. |
+| Segmented | ui/components/Segmented.kt | A row of equal segments with one chosen (Search / RSS link, skip intro seconds). `nearestChoice` picks the segment closest to a value that isn't one of them. |
+| SmallButton | ui/components/Buttons.kt | Compact pill button inside a row (Follow). `primary` fills it. The whole 48 dp height takes the tap. |
 | TextAction | ui/components/Buttons.kt | Short accent text action (Retry, See all, Search, Cancel) with a 48 dp touch target. Use it instead of a clickable Text. |
 | fieldColors | ui/components/Fields.kt | Colours for every text field. |
 | AudioSettingsSheet | ui/player/PlayerSheets.kt | Speed, skip silence and voice boost, for the player and a podcast's settings. |

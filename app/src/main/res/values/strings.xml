@@ -312,4 +312,14 @@
     <string name="theme_system">System</string>
     <string name="theme_light">Light</string>
     <string name="theme_dark">Dark</string>
+    <!-- Round 5: chapter names, removing a resume device, disconnecting Drive -->
+    <string name="rename">Rename</string>
+    <string name="done">Done</string>
+    <string name="chapter_name">Chapter name</string>
+    <string name="remove">Remove</string>
+    <string name="remove_device">Remove a device</string>
+    <string name="disconnect">Disconnect</string>
+    <string name="disconnect_drive">Disconnect Google Drive</string>
+    <string name="disconnect_drive_title">Disconnect Google Drive?</string>
+    <string name="disconnect_drive_body">Nothing in Google Drive is deleted. Books that are only in Drive can’t be downloaded, and backups stop, until you connect again.</string>
 </resources>

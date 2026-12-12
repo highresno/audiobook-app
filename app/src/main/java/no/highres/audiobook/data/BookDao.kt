@@ -7,6 +7,7 @@ import androidx.room.Query
 import androidx.room.Transaction
 import androidx.room.Update
 import kotlinx.coroutines.flow.Flow
+import no.highres.audiobook.player.FileDurations
 
 @Dao
 interface BookDao {
@@ -113,9 +114,37 @@ interface BookDao {
     @Query("UPDATE chapters SET startMs = :startMs, endMs = :endMs WHERE bookId = :bookId AND `index` = :index")
     suspend fun setChapterTimes(bookId: String, index: Int, startMs: Long, endMs: Long)
 
-    /** File lengths measured by the player replace the ones read at import, with the chapters moved to match. */
+    @Query("SELECT id, positionMs FROM bookmarks WHERE bookId = :bookId")
+    suspend fun bookmarkPositions(bookId: String): List<SavedSpot>
+
+    @Query("UPDATE bookmarks SET positionMs = :positionMs WHERE id = :id")
+    suspend fun setBookmarkPosition(id: Long, positionMs: Long)
+
+    @Query("SELECT id, fromMs, toMs FROM listen_sessions WHERE itemId = :bookId")
+    suspend fun sessionSpans(bookId: String): List<SavedSpan>
+
+    @Query("UPDATE listen_sessions SET fromMs = :fromMs, toMs = :toMs WHERE id = :id")
+    suspend fun setSessionSpan(id: Long, fromMs: Long, toMs: Long)
+
+    /**
+     * File lengths measured by the player replace the ones read at import. Chapters, bookmarks and History move
+     * with them, so each keeps pointing at the same spot in the audio.
+     */
     @Transaction
     suspend fun saveLearnedDurations(bookId: String, fileDurationsMs: List<Long>, chapters: List<Chapter>) {
+        val old = files(bookId).map { it.durationMs }
+        if (old.size == fileDurationsMs.size && old != fileDurationsMs) {
+            bookmarkPositions(bookId).forEach {
+                setBookmarkPosition(it.id, FileDurations.remap(old, fileDurationsMs, it.positionMs))
+            }
+            sessionSpans(bookId).forEach {
+                setSessionSpan(
+                    it.id,
+                    FileDurations.remap(old, fileDurationsMs, it.fromMs),
+                    FileDurations.remap(old, fileDurationsMs, it.toMs)
+                )
+            }
+        }
         fileDurationsMs.forEachIndexed { i, d -> setFileDuration(bookId, i, d) }
         setDuration(bookId, fileDurationsMs.sum())
         // Times only: a chapter renamed meanwhile keeps its new name.
@@ -177,3 +206,9 @@ data class BookBackupKey(
 )
 
 data class ChapterKey(val bookId: String, val index: Int, val title: String)
+
+/** A bookmark's place, for moving it when file lengths are corrected. */
+data class SavedSpot(val id: Long, val positionMs: Long)
+
+/** A History entry's span, for moving it when file lengths are corrected. */
+data class SavedSpan(val id: Long, val fromMs: Long, val toMs: Long)

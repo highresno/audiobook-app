@@ -9,6 +9,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -47,12 +51,15 @@ fun CoverImage(
             .border(1.dp, Theme.colors.border, shape)
             .alpha(if (dimmed) 0.45f else 1f)
     ) {
-        if (path != null) {
+        // A deleted file or an image that won't load falls back to the generated cover, never an empty box.
+        var failed by remember(path) { mutableStateOf(false) }
+        if (path != null && !failed) {
             AsyncImage(
                 // Books and custom images are files on the phone; podcast art comes from the web.
                 model = if (path.startsWith("http")) path else File(path),
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
+                onError = { failed = true },
                 modifier = Modifier.fillMaxSize()
             )
         } else {
