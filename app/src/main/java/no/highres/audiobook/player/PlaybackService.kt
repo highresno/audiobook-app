@@ -108,7 +108,7 @@ class PlaybackService : MediaLibraryService() {
             uid = browser.uid
         )
 
-        private fun <T> denied(): LibraryResult<T> = LibraryResult.ofError(SessionError.ERROR_PERMISSION_DENIED)
+        private fun <T> denied(): LibraryResult<T> = LibraryResult.ofError<T>(SessionError.ERROR_PERMISSION_DENIED)
 
         override fun onGetLibraryRoot(
             session: MediaLibrarySession,
