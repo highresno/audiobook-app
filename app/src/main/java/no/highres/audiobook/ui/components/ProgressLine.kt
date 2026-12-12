@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.progressSemantics
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -20,6 +21,8 @@ fun ProgressLine(fraction: Float, modifier: Modifier = Modifier, active: Boolean
     Box(
         modifier
             .fillMaxWidth()
+            // TalkBack hears how far along it is.
+            .progressSemantics(fraction.coerceIn(0f, 1f))
             .height(height)
             .clip(RoundedCornerShape(height))
             .background(c.border)

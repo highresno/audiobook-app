@@ -2,6 +2,8 @@ package no.highres.audiobook.importer
 
 import android.content.ContentResolver
 import android.content.Context
+import android.media.MediaExtractor
+import android.media.MediaFormat
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.provider.DocumentsContract
@@ -191,15 +193,35 @@ class BookImporter(private val context: Context, private val books: BookDao) {
         }
     }
 
+    /**
+     * The file's length. Some files give no length to the metadata reader; the media extractor is asked next. A 0
+     * that is left is measured by the player the first time the book plays (see FileDurations).
+     */
     private fun durationOf(file: File): Long {
         val r = MediaMetadataRetriever()
-        return try {
+        val fromRetriever = try {
             r.setDataSource(file.absolutePath)
             r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
         } catch (_: Exception) {
             0L
         } finally {
             r.release()
+        }
+        return if (fromRetriever > 0) fromRetriever else extractorDurationOf(file)
+    }
+
+    private fun extractorDurationOf(file: File): Long {
+        val x = MediaExtractor()
+        return try {
+            x.setDataSource(file.absolutePath)
+            (0 until x.trackCount)
+                .map { x.getTrackFormat(it) }
+                .filter { it.containsKey(MediaFormat.KEY_DURATION) }
+                .maxOfOrNull { it.getLong(MediaFormat.KEY_DURATION) / 1000 } ?: 0L
+        } catch (_: Exception) {
+            0L
+        } finally {
+            x.release()
         }
     }
 

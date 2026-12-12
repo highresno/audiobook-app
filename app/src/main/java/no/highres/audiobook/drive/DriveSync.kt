@@ -117,8 +117,14 @@ class DriveSync(
     }
 
     private suspend fun connectNow(): Int = withContext(Dispatchers.IO) {
+        val before = settings.driveNow()
         val root = api.findOrCreateFolder(ROOT_FOLDER, null)
-        val restored = restoreMissingBooks(root.id)
+        // An unreadable library.json must never be replaced by this phone's library: stop the connect.
+        val snapshot = readLibrary(root.id)
+        // Restore only the first time this install connects. A reconnect after the sign-in expired must not bring
+        // back books and podcasts deleted meanwhile: from then on this phone's library is the one that counts.
+        val firstConnect = !before.libraryRestored && before.rootFolderId == null
+        val restored = if (firstConnect && snapshot != null) restoreMissing(snapshot) else 0
         settings.setConnected(root.id)
         requeuePending()
         scheduleBackup()
@@ -172,6 +178,16 @@ class DriveSync(
             downloadName(bookId),
             ExistingWorkPolicy.KEEP,
             transfer<DownloadBookWorker>(bookId, settings.driveNow().wifiOnly)
+        )
+    }
+
+    /** "Use mobile data" on a book waiting for Wi-Fi: this one download may use any network. */
+    suspend fun downloadOnMobileData(bookId: String) {
+        if (db.books().get(bookId)?.storage != StorageState.DOWNLOADING) return
+        work.enqueueUniqueWork(
+            downloadName(bookId),
+            ExistingWorkPolicy.REPLACE,
+            transfer<DownloadBookWorker>(bookId, false)
         )
     }
 
@@ -288,12 +304,16 @@ class DriveSync(
         FreeUpResult.FREED
     }
 
+    /** Books from library.json that could not be restored (see [restoreMissing]). */
+    private val carriedBooks = CarriedBooks(File(context.filesDir, "drive/carried-books.json"))
+
     /** Builds what goes into library.json. */
     suspend fun snapshot(): LibrarySnapshot {
         val books = db.books().all()
+        val ids = books.map { it.id }.toSet()
         return LibrarySnapshot(
             savedAt = System.currentTimeMillis(),
-            books = books.map { b ->
+            books = carriedBooks.load().filter { it.id !in ids } + books.map { b ->
                 SnapshotBook(
                     id = b.id,
                     title = b.title,
@@ -342,15 +362,23 @@ class DriveSync(
         )
     }
 
-    /** Brings back every book in library.json that this phone does not have, as "In Google Drive only". */
-    private suspend fun restoreMissingBooks(rootId: String): Int {
-        val file = api.findFile(LIBRARY_FILE, rootId) ?: return 0
-        // An unreadable library.json must never be replaced by this phone's (maybe empty) library: stop the connect.
-        val snapshot = LibrarySnapshotJson.decode(api.downloadText(file.id))
-            ?: throw UnreadableLibraryException()
+    /** library.json from Drive, or null when there is none yet. Throws when it can't be read. */
+    private suspend fun readLibrary(rootId: String): LibrarySnapshot? {
+        val file = api.findFile(LIBRARY_FILE, rootId) ?: return null
+        return LibrarySnapshotJson.decode(api.downloadText(file.id)) ?: throw UnreadableLibraryException()
+    }
+
+    /**
+     * Brings back every book in library.json that this phone does not have, as "In Google Drive only", and the
+     * podcasts it follows. Books whose audio never fully reached Drive can't be restored; they are kept aside
+     * and written back into every backup, so their details are never lost.
+     */
+    private suspend fun restoreMissing(snapshot: LibrarySnapshot): Int {
         val known = db.books().allIds().toSet()
+        val restorable = LibrarySnapshotJson.restorable(snapshot).filter { it.id !in known }
+        carriedBooks.save(LibrarySnapshotJson.carried(snapshot, known))
         var count = 0
-        for (s in LibrarySnapshotJson.restorable(snapshot).filter { it.id !in known }) {
+        for (s in restorable) {
             val dir = BookImporter.bookDir(context, s.id)
             val book = Book(
                 id = s.id,

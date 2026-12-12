@@ -1,7 +1,7 @@
 package no.highres.audiobook.player
 
 /** Maps between a position in the whole book and a position inside one of its files. */
-class BookTimeline(fileDurationsMs: List<Long>) {
+class BookTimeline(val fileDurationsMs: List<Long>) {
     private val starts: List<Long> = fileDurationsMs.runningFold(0L) { acc, d -> acc + d }.dropLast(1)
     val totalMs: Long = fileDurationsMs.sum()
 

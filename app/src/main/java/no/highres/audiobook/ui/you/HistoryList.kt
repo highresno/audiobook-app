@@ -1,5 +1,6 @@
 package no.highres.audiobook.ui.you
 
+import android.text.format.DateFormat
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -7,11 +8,9 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import java.time.Instant
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-import java.util.Locale
+import java.util.Date
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import no.highres.audiobook.R
@@ -46,14 +45,16 @@ fun rememberHistory(itemId: String? = null, limit: Int = Int.MAX_VALUE): List<Hi
 @Composable
 fun HistoryRows(events: List<HistoryEvent>, showTitle: Boolean, onWentBack: () -> Unit) {
     val container = LocalContainer.current
-    val timeFormat = remember { DateTimeFormatter.ofPattern("HH:mm", Locale.ENGLISH) }
+    val context = LocalContext.current
+    // The phone's own 12- or 24-hour clock.
+    val timeFormat = remember { DateFormat.getTimeFormat(context) }
     for (e in events) {
         val what = when (e.kind) {
             HistoryEvent.Kind.JUMPED_AHEAD -> stringResource(R.string.history_ahead, hoursMinutes(e.toMs - e.goBackMs))
             HistoryEvent.Kind.JUMPED_BACK -> stringResource(R.string.history_back, hoursMinutes(e.goBackMs - e.toMs))
             HistoryEvent.Kind.SLEEP_TIMER -> stringResource(R.string.history_sleep)
         }
-        val time = timeFormat.format(Instant.ofEpochMilli(e.atMs).atZone(ZoneId.systemDefault()))
+        val time = timeFormat.format(Date(e.atMs))
         ListRow(
             title = what,
             subtitle = listOfNotNull(

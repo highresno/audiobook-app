@@ -36,3 +36,17 @@ data class Book(
 ) {
     val progress: Float get() = if (durationMs > 0) (positionMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
 }
+
+/** Within this of the end, a book counts as listened to the end. */
+const val BOOK_NEAR_END_MS = 60_000L
+
+/**
+ * The status of a book that is not (or no longer) finished: in progress once listened into, otherwise not
+ * started. One rule for every "Mark not finished", from the book page and from the player alike.
+ */
+fun statusWhenNotFinished(positionMs: Long, durationMs: Long): BookStatus =
+    if (positionMs > 0 && (durationMs <= 0 || positionMs < durationMs - BOOK_NEAR_END_MS)) {
+        BookStatus.IN_PROGRESS
+    } else {
+        BookStatus.NOT_STARTED
+    }

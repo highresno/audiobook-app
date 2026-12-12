@@ -2,6 +2,42 @@
 
 Every change to the app, newest first. Each improvement round links its full audit report in `docs/audits/`.
 
+## Round 4 — 2026-12-12
+
+Audit: [docs/audits/round-04-2026-12-12.md](docs/audits/round-04-2026-12-12.md)
+
+### Fixed
+- Books made of MP3 files no longer lose your place or drift out of their chapters (audit B1). The length of each file read at import can be wrong (VBR MP3s) or missing; the player now measures every file and corrects the book's timeline, chapter times and total length, and saves them. A file with no readable length at import is asked a second way, and a saved place that can't be placed yet waits for the player's measurement instead of falling back to the start.
+- Reconnecting Google Drive after the sign-in expired no longer brings back books you deleted or podcasts you unfollowed meanwhile (B2). Restoring from Drive now happens only the first time this phone connects.
+- Books that were still uploading on an old phone are no longer erased from the Drive backup when a new phone restores (B3). They are kept aside and written back into every backup.
+- "Play now" in Up next only takes an item out when it actually starts. A book that is in Google Drive only stays queued, with a note to download it first (B4).
+- Seeks from the lock screen, notification and Bluetooth now behave like seeks in the app: they cancel smart rewind and move an "End of chapter" timer with you (B5).
+- Skipping while an episode plays near its end no longer marks it played at once, and skips no longer cause extra saves: a seek's short wait for audio is no longer treated as a pause (B6). The play button also stops flickering during seeks.
+- The app no longer starts streaming the last episode every time it opens (B7). The mini player shows it; nothing is read until you press Play.
+- The Edit book sheet scrolls and makes room for the keyboard, so Save is always reachable (B8).
+- A book download waiting for Wi‑Fi now says "Waiting for Wi‑Fi" and offers "Use mobile data" for that one book (B9). An upload waiting for Wi‑Fi says "Backs up on Wi‑Fi".
+- "End of chapter" in a book's last chapter now counts the book as finished when it stops a moment before the very end (B11).
+- "Not finished" from the player and from the book page now give the same result: not started at the very start, in progress otherwise (B12).
+- Quick taps on Up next can no longer give two items the same place or move the wrong one (B13).
+- Picking something to play just as an item ends is no longer replaced by the next item in Up next (B14).
+- The number of authors in the library matches the author list, and authors sort without caring about capital letters (B17).
+- History shows times in the phone's own 12- or 24-hour clock (B20).
+
+### Improved
+- The book page is calmer: three round actions as in the design (Up next, Edit, Free up). Mark finished moved to the page's More menu, next to Delete (U4).
+- The big button on the book page says Pause while that book is playing (U3).
+- Speed presets are 1×, 1.25×, 1.5×, 1.75× and 2× (the slider still goes from 0.5× to 3×), and TalkBack reads the speed as "1.25×" (U8).
+- TalkBack hears progress bars as a percentage, and the sleep timer button is announced once instead of twice (U13, U14).
+
+### Safety net
+- New unit tests for learning file lengths (longer, shorter and unknown files, chapters moving with them, and when a saved place can be placed) and for books carried through a restore.
+
+### Not done (and why)
+- U2, fewer controls in episode rows: the frozen design prototype has download, Up next and play in each row.
+- B10, B15, B16, B18, B19 and the rest of B20: small or theoretical risks; left for a later round.
+- A Drive-only badge on tiles (they are already dimmed), undo for a deleted bookmark (it is deleted from its own edit sheet on purpose), filter chips and the notification's skip icons: left for a later round.
+- Tests for Free up, upload/download and the playback engine on a build machine (audit §7): still planned.
+
 ## Round 3 — 2026-12-12
 
 Audit: [docs/audits/round-03-2026-12-12.md](docs/audits/round-03-2026-12-12.md)

@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -95,8 +96,13 @@ fun EditBookSheet(
     val fieldColors = fieldColors()
 
     Sheet(onDismiss = onDismiss, title = title) {
+        // Scrolls and makes room for the keyboard, so Save is always reachable on small phones and with large text.
         Column(
-            Modifier.fillMaxWidth().padding(horizontal = Space.s5),
+            Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .imePadding()
+                .padding(horizontal = Space.s5),
             verticalArrangement = Arrangement.spacedBy(Space.s3)
         ) {
             Row(

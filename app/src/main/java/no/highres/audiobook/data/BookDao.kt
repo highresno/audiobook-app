@@ -104,6 +104,24 @@ interface BookDao {
     )
     suspend fun setDetails(id: String, title: String, author: String, series: String?, seriesIndex: Double?)
 
+    @Query("UPDATE book_files SET durationMs = :durationMs WHERE bookId = :bookId AND `index` = :index")
+    suspend fun setFileDuration(bookId: String, index: Int, durationMs: Long)
+
+    @Query("UPDATE books SET durationMs = :durationMs WHERE id = :id")
+    suspend fun setDuration(id: String, durationMs: Long)
+
+    @Query("UPDATE chapters SET startMs = :startMs, endMs = :endMs WHERE bookId = :bookId AND `index` = :index")
+    suspend fun setChapterTimes(bookId: String, index: Int, startMs: Long, endMs: Long)
+
+    /** File lengths measured by the player replace the ones read at import, with the chapters moved to match. */
+    @Transaction
+    suspend fun saveLearnedDurations(bookId: String, fileDurationsMs: List<Long>, chapters: List<Chapter>) {
+        fileDurationsMs.forEachIndexed { i, d -> setFileDuration(bookId, i, d) }
+        setDuration(bookId, fileDurationsMs.sum())
+        // Times only: a chapter renamed meanwhile keeps its new name.
+        chapters.forEach { setChapterTimes(bookId, it.index, it.startMs, it.endMs) }
+    }
+
     @Query("SELECT * FROM books")
     suspend fun all(): List<Book>
 

@@ -278,7 +278,8 @@ private fun BottomPill(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(Space.s2)
     ) {
-        if (icon != null) Icon(painterResource(icon), label, tint = color, modifier = Modifier.size(20.dp))
+        // The row's click label already names it: the icon stays silent so TalkBack says it once.
+        if (icon != null) Icon(painterResource(icon), null, tint = color, modifier = Modifier.size(20.dp))
         if (text != null) Text(text, style = Theme.type.bodyStrong, color = color)
     }
 }

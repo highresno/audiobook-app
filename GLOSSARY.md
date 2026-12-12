@@ -42,7 +42,9 @@ One row per concept. Code names are generic and stable. UI names can change.
 | Upload failed | `StorageState.UPLOAD_FAILED` | data/Book.kt | Upload gave up; the book page and tile offer Retry (`DriveSync.retryUpload`). |
 | Free up space | `freeUp` | drive/DriveSync.kt | Delete local files after Drive's copy matches (MD5, size, not trashed). State `FREED`. |
 | Download | `enqueueDownload` / `DownloadBookWorker` | drive/ | Fetch a freed book's audio back from Drive. Never called "restore". |
-| Restore library | `restoreMissingBooks` | drive/DriveSync.kt | When connecting, bring back books listed in `library.json` that the phone lacks, as Drive only. |
+| Restore library | `restoreMissing` | drive/DriveSync.kt | The first time an install connects, bring back books listed in `library.json` that the phone lacks, as Drive only, and the podcasts it follows. A reconnect never restores. |
+| Carried books | `CarriedBooks` | drive/CarriedBooks.kt | Books in `library.json` that could not be restored (audio not fully in Drive). Written back into every backup so they are never lost. |
+| Learned duration | `FileDurations` | player/FileDurations.kt | A book file's real length as measured by the player, replacing the length read at import, with chapters moved to match. |
 | Library backup | `LibraryBackupWorker` / `LibrarySnapshot` | drive/LibraryBackupWorker.kt | `library.json` in the Drive folder. A file the app can't read stops the connect instead of being overwritten. |
 | Connect failure | `ConnectFailure` | drive/DriveAuth.kt | Why connecting to Drive failed (cancelled, network, setup, unreadable library), so the message fits. |
 | Playback error | `NowPlaying.playbackError` | player/PlaybackEngine.kt | The file can't be played; shown in the player and mini player. |

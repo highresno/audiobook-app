@@ -14,6 +14,7 @@ import androidx.media3.common.MediaMetadata
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
+import androidx.media3.common.Timeline
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.DefaultHttpDataSource
@@ -136,6 +137,14 @@ class PlaybackEngine(
 
         override fun play() = playFromAnywhere()
 
+        // The notification seekbar and Bluetooth seeks move within the current file: route them through the
+        // engine, so they cancel smart rewind and move an "End of chapter" timer like any other seek.
+        override fun seekTo(positionMs: Long) =
+            this@PlaybackEngine.seekTo(timeline.toBook(player.currentMediaItemIndex, positionMs))
+
+        override fun seekTo(mediaItemIndex: Int, positionMs: Long) =
+            this@PlaybackEngine.seekTo(timeline.toBook(mediaItemIndex, positionMs))
+
         // The lock screen's Play after the end seeks to the default position of the current file first.
         // For a book that means the whole book from the start, not the start of its last file.
         override fun seekToDefaultPosition() {
@@ -173,7 +182,8 @@ class PlaybackEngine(
         val items: List<MediaItem>,
         val streams: Boolean,
         val startIndex: Int,
-        val startPositionMs: Long
+        val startPositionMs: Long,
+        val pendingStartMs: Long?
     )
 
     private val loadLock = Mutex()
@@ -192,6 +202,18 @@ class PlaybackEngine(
     private var playbackOffline = false
     private var sleepAtEndWhenKnown = false
 
+    /** True from Play until a real stop; a seek's buffering while playing is not a stop. */
+    private var listening = false
+
+    /** Counts loads, so an automatic Up next start never replaces something the listener just chose. */
+    private var loadGeneration = 0
+
+    /**
+     * A saved book position that can't be placed yet because some file lengths are unknown (0). It is placed once
+     * the player has measured them; until then the saved position is not overwritten.
+     */
+    private var pendingStartMs: Long? = null
+
     /** Why playing is about to stop, for the listening session; a plain pause when not set. */
     private var stopReason: SessionEnd? = null
     private val shake = ShakeDetector(context) { onShake() }
@@ -200,8 +222,29 @@ class PlaybackEngine(
         player.addListener(
             object : Player.Listener {
                 override fun onIsPlayingChanged(isPlaying: Boolean) {
-                    if (isPlaying) onStartedPlaying() else onStoppedPlaying()
+                    if (isPlaying) {
+                        if (!listening) {
+                            listening = true
+                            onStartedPlaying()
+                        }
+                    } else if (listening && !isBuffering()) {
+                        listening = false
+                        onStoppedPlaying()
+                    }
                     publish()
+                }
+
+                override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+                    // Paused while a seek was still buffering: that is a real stop.
+                    if (!playWhenReady && listening && !player.isPlaying) {
+                        listening = false
+                        onStoppedPlaying()
+                        publish()
+                    }
+                }
+
+                override fun onTimelineChanged(timeline: Timeline, reason: Int) {
+                    learnFileDurations()
                 }
 
                 override fun onAudioSessionIdChanged(audioSessionId: Int) {
@@ -216,6 +259,11 @@ class PlaybackEngine(
                     if (playbackState == Player.STATE_READY) {
                         playbackError = false
                         learnStreamDuration()
+                    }
+                    // Ended or failed while buffering: no isPlaying change will come, so stop here.
+                    if (listening && !player.isPlaying && !isBuffering()) {
+                        listening = false
+                        onStoppedPlaying()
                     }
                     publish()
                 }
@@ -236,7 +284,7 @@ class PlaybackEngine(
                     if (reason == Player.DISCONTINUITY_REASON_SEEK) {
                         sessions.seeked(timeline.toBook(oldPosition.mediaItemIndex, oldPosition.positionMs), position())
                         publish()
-                        if (!player.isPlaying) saveNow()
+                        if (!listening) saveNow()
                     }
                 }
             }
@@ -249,13 +297,14 @@ class PlaybackEngine(
      * or control whatever other item is loaded.
      */
     suspend fun load(id: String, play: Boolean): Boolean = loadLock.withLock {
+        loadGeneration++
         if (item?.id == id) {
             if (play) playFromAnywhere()
             return@withLock true
         }
         val prepared = prepare(id) ?: return@withLock false
         // Pause first, so the old item gets its own pause time and position saved.
-        if (player.isPlaying) {
+        if (listening || player.isPlaying) {
             stopReason = SessionEnd.SWITCHED
             player.pause()
         }
@@ -264,7 +313,8 @@ class PlaybackEngine(
         val factory = if (prepared.streams) streamSources else fileSources
         val sources: List<MediaSource> = prepared.items.map(factory::createMediaSource)
         player.setMediaSources(sources, prepared.startIndex, prepared.startPositionMs)
-        player.prepare()
+        // Shown in the mini player only: nothing is read (or streamed) until the first Play.
+        if (play) player.prepare()
         player.playWhenReady = play
         publish()
         true
@@ -293,8 +343,11 @@ class PlaybackEngine(
     fun loadedId(): String? = item?.id
 
     fun togglePlay() {
-        if (player.isPlaying) player.pause() else playFromAnywhere()
+        if (listening || player.isPlaying) player.pause() else playFromAnywhere()
     }
+
+    /** Waiting for audio after a seek (or a slow stream) while meant to play: not a pause. */
+    private fun isBuffering(): Boolean = player.playWhenReady && player.playbackState == Player.STATE_BUFFERING
 
     fun skipBack() = seekTo(position() - settings.skipBackMs)
 
@@ -303,6 +356,7 @@ class PlaybackEngine(
     /** A seek the listener chose. Cancels smart rewind, because they picked this exact spot. */
     fun seekTo(itemMs: Long) {
         clearPause()
+        pendingStartMs = null
         val (index, pos) = timeline.toFile(itemMs)
         player.seekTo(index, pos)
         // "End of chapter" follows the listener to the chapter they moved to.
@@ -334,7 +388,7 @@ class PlaybackEngine(
         sleepAtEndWhenKnown = false
         sleepMode = mode
         player.volume = 1f
-        if (mode != SleepTimerMode.Off && player.isPlaying) shake.start() else shake.stop()
+        if (mode != SleepTimerMode.Off && (listening || player.isPlaying)) shake.start() else shake.stop()
         publish()
     }
 
@@ -367,7 +421,7 @@ class PlaybackEngine(
         // Change the flag before pausing, so the pause's own save already knows.
         item = it.copy(finished = finished)
         if (finished) {
-            if (player.isPlaying) player.pause()
+            player.pause()
         } else {
             val total = knownDuration()
             if (total > 0 && position() >= total - NEAR_END_MS) {
@@ -375,13 +429,14 @@ class PlaybackEngine(
             }
         }
         saveNow()
-        store.setFinished(it, finished)
+        store.setFinished(item ?: it, finished)
         publish()
         return true
     }
 
     /** Stops and forgets the current item, for example before it is deleted. */
     fun unload() {
+        loadGeneration++
         if (player.isPlaying) player.pause()
         saveNow()
         player.stop()
@@ -390,6 +445,7 @@ class PlaybackEngine(
         itemWatcher?.cancel()
         setSleep(SleepTimerMode.Off)
         item = null
+        pendingStartMs = null
         chapters = emptyList()
         chapterStarts = emptyList()
         timeline = BookTimeline(emptyList())
@@ -447,8 +503,9 @@ class PlaybackEngine(
         } else {
             it.positionMs
         }
-        val (index, pos) = timeline.toFile(start)
-        return Prepared(it, loaded.chapters, timeline, items, streams, index, pos)
+        val placeable = it.isEpisode || FileDurations.canPlace(timeline.fileDurationsMs, start)
+        val (index, pos) = if (placeable) timeline.toFile(start) else 0 to 0L
+        return Prepared(it, loaded.chapters, timeline, items, streams, index, pos, if (placeable) null else start)
     }
 
     private fun apply(p: Prepared) {
@@ -457,6 +514,7 @@ class PlaybackEngine(
         chapterStarts = p.chapters.map { it.startMs }
         timeline = p.timeline
         pausedAtWallMs = p.item.pausedAt
+        pendingStartMs = p.pendingStartMs
         playbackError = false
         setSleep(SleepTimerMode.Off)
         player.playbackParameters = PlaybackParameters(p.item.speed)
@@ -495,6 +553,43 @@ class PlaybackEngine(
             setSleep(SleepTimerMode.EndOfChapter(EndOfItem.episodeEndMs(real, it.outroSkipSec)))
         }
         scope.launch { store.setDuration(it, real) }
+    }
+
+    /**
+     * Book file lengths read at import can be wrong (VBR MP3s) or 0. The player's own measurement wins: the
+     * timeline and chapters are corrected and saved, and a saved position that had to wait is placed now.
+     */
+    private fun learnFileDurations() {
+        val it = item ?: return
+        if (it.isEpisode) return
+        val known = player.currentTimeline
+        if (known.windowCount != timeline.fileDurationsMs.size) return
+        var durations = timeline.fileDurationsMs
+        var learned = chapters
+        var changed = false
+        val window = Timeline.Window()
+        for (i in 0 until known.windowCount) {
+            known.getWindow(i, window)
+            if (window.isPlaceholder || window.isDynamic || window.durationMs == C.TIME_UNSET) continue
+            val r = FileDurations.relearn(durations, i, window.durationMs, learned) ?: continue
+            durations = r.durations
+            learned = r.chapters
+            changed = true
+        }
+        if (changed) {
+            timeline = BookTimeline(durations)
+            chapters = learned
+            chapterStarts = learned.map { c -> c.startMs }
+            item = it.copy(durationMs = timeline.totalMs)
+            scope.launch { store.saveLearnedDurations(it.id, durations, learned) }
+        }
+        val pending = pendingStartMs
+        if (pending != null && FileDurations.canPlace(durations, pending)) {
+            pendingStartMs = null
+            val (index, pos) = timeline.toFile(pending)
+            player.seekTo(index, pos)
+        }
+        publish()
     }
 
     private fun playFromAnywhere() {
@@ -578,17 +673,21 @@ class PlaybackEngine(
         sleepMode = SleepTimerLogic.advance(sleepMode, now - lastTickAt)
         lastTickAt = now
         val remaining = sleepRemaining()
+        val it = item
         var stoppedBySleep = false
         if (remaining != null) {
             player.volume = SleepTimerLogic.volume(remaining)
             if (SleepTimerLogic.shouldStop(remaining)) {
-                stopReason = SessionEnd.SLEEP_TIMER
+                // "End of chapter" on a book's last chapter stops a moment before the very end: that is finishing.
+                val total = knownDuration()
+                val atBookEnd = it != null && !it.isEpisode && total > 0 && total - position() <= AT_END_MS
+                stopReason = if (atBookEnd) SessionEnd.FINISHED else SessionEnd.SLEEP_TIMER
                 player.pause()
                 setSleep(SleepTimerMode.Off)
                 stoppedBySleep = true
+                if (atBookEnd) markFinished()
             }
         }
-        val it = item
         if (it != null && it.isEpisode && !it.finished &&
             IntroOutro.reachedEnd(position(), knownDuration(), it.outroSkipSec)
         ) {
@@ -630,7 +729,7 @@ class PlaybackEngine(
 
     private fun saveNow() {
         val it = item ?: return
-        if (player.mediaItemCount == 0) return
+        if (player.mediaItemCount == 0 || pendingStartMs != null) return
         val pos = position()
         lastSavedAt = SystemClock.elapsedRealtime()
         item = it.copy(positionMs = pos)
@@ -662,7 +761,10 @@ class PlaybackEngine(
     /** Starts the first thing in Up next. A minutes sleep timer keeps counting. */
     private fun playNextInQueue() {
         val keep = sleepMode as? SleepTimerMode.Minutes
+        val generation = loadGeneration
         scope.launch {
+            // The listener picked something else in the meantime: leave it playing.
+            if (loadGeneration != generation) return@launch
             val started = upNext.playNext { id -> load(id, play = true) }
             if (started && keep != null) setSleep(keep)
         }
@@ -683,7 +785,8 @@ class PlaybackEngine(
             chapters = chapters,
             positionMs = pos,
             durationMs = knownDuration(),
-            isPlaying = player.isPlaying,
+            // Steady through a seek's short buffering, so the play button doesn't flicker.
+            isPlaying = listening || player.isPlaying,
             chapterIndex = chapterAt(chapterStarts, pos),
             speed = player.playbackParameters.speed,
             skipSilence = player.skipSilenceEnabled,
@@ -700,6 +803,9 @@ class PlaybackEngine(
         private const val SAVE_EVERY_MS = 5_000L
         private const val VOICE_BOOST_GAIN_MB = 600
         private const val RESTART_WITHIN_MS = 5_000L
+
+        /** A sleep stop this close to a book's end counts as finishing it. */
+        private const val AT_END_MS = 2_000L
 
         /** Within this of the end, an item counts as listened to the end. */
         private const val NEAR_END_MS = 60_000L

@@ -29,6 +29,8 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import no.highres.audiobook.R
@@ -50,7 +52,8 @@ import no.highres.audiobook.ui.theme.Space
 import no.highres.audiobook.ui.theme.Theme
 import no.highres.audiobook.ui.theme.TouchTarget
 
-private val SPEED_PRESETS = listOf(0.8f, 1f, 1.2f, 1.5f, 2f)
+// The slider still goes from 0.5× to 3×; these are the speeds people pick most.
+private val SPEED_PRESETS = listOf(1f, 1.25f, 1.5f, 1.75f, 2f)
 private val SLEEP_MINUTES = listOf(5, 10, 15, 30, 45, 60)
 
 @Composable
@@ -97,7 +100,8 @@ fun AudioSettingsSheet(
                 activeTrackColor = c.accent,
                 inactiveTrackColor = c.borderControl
             ),
-            modifier = Modifier.padding(horizontal = Space.s5)
+            // TalkBack reads "1.25×", not a raw number.
+            modifier = Modifier.padding(horizontal = Space.s5).semantics { stateDescription = speedLabel(shown) }
         )
         Row(
             Modifier.fillMaxWidth().padding(horizontal = Space.s3),

@@ -19,7 +19,9 @@ data class DriveSettings(
     val needsReconnect: Boolean = false,
     val wifiOnly: Boolean = true,
     val rootFolderId: String? = null,
-    val lastBackupAt: Long? = null
+    val lastBackupAt: Long? = null,
+    /** library.json was read into this install once. Later connects (a reconnect) never restore again. */
+    val libraryRestored: Boolean = false
 )
 
 /** How the app updates itself. A null channel means the channel the build came from. */
@@ -39,6 +41,7 @@ class AppSettings(private val context: Context) {
         val wifiOnly = booleanPreferencesKey("drive_wifi_only")
         val rootFolderId = stringPreferencesKey("drive_root_folder_id")
         val lastBackupAt = stringPreferencesKey("drive_last_backup_at")
+        val libraryRestored = booleanPreferencesKey("drive_library_restored")
         val updateChannel = stringPreferencesKey("update_channel")
         val updateCheckedAt = stringPreferencesKey("update_checked_at")
         val updateSkipVersion = stringPreferencesKey("update_skip_version")
@@ -70,11 +73,13 @@ class AppSettings(private val context: Context) {
         needsReconnect = this[Keys.needsReconnect] ?: false,
         wifiOnly = this[Keys.wifiOnly] ?: true,
         rootFolderId = this[Keys.rootFolderId],
-        lastBackupAt = this[Keys.lastBackupAt]?.toLongOrNull()
+        lastBackupAt = this[Keys.lastBackupAt]?.toLongOrNull(),
+        libraryRestored = this[Keys.libraryRestored] ?: false
     )
 
     suspend fun setConnected(rootFolderId: String) = context.store.edit {
         it[Keys.connected] = true
+        it[Keys.libraryRestored] = true
         it[Keys.needsReconnect] = false
         it[Keys.rootFolderId] = rootFolderId
     }

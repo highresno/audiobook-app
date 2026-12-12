@@ -1,6 +1,7 @@
 package no.highres.audiobook.drive
 
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
 
 /** Everything needed to rebuild the library from Drive. Stored as `library.json` in the Lydbøker folder. */
@@ -89,6 +90,21 @@ object LibrarySnapshotJson {
     fun restorable(snapshot: LibrarySnapshot): List<SnapshotBook> = snapshot.books.filter { b ->
         isSafeId(b.id) && b.files.isNotEmpty() && b.files.all { it.driveFileId != null && it.md5 != null }
     }
+
+    /**
+     * Books in library.json that can't be restored (audio not fully in Drive) and this phone doesn't have.
+     * They are carried into every later backup instead of being dropped.
+     */
+    fun carried(snapshot: LibrarySnapshot, knownIds: Set<String>): List<SnapshotBook> {
+        val restorable = restorable(snapshot).map { it.id }.toSet()
+        return snapshot.books.filter { isSafeId(it.id) && it.id !in restorable && it.id !in knownIds }
+    }
+
+    fun encodeBooks(books: List<SnapshotBook>): String =
+        json.encodeToString(ListSerializer(SnapshotBook.serializer()), books)
+
+    fun decodeBooks(text: String): List<SnapshotBook> =
+        runCatching { json.decodeFromString(ListSerializer(SnapshotBook.serializer()), text) }.getOrDefault(emptyList())
 
     /** Ids become folder names on restore, so only plain ones are trusted: never "..", slashes or anything else. */
     fun isSafeId(id: String): Boolean = id.isNotEmpty() && id.length <= MAX_ID_LENGTH && SAFE_ID.matches(id)

@@ -139,12 +139,14 @@ fun LibraryScreen(onImport: () -> Unit, onOpenBook: (String) -> Unit, onPlay: (S
                 })
             }
         }
+        // Keyed by the real (trimmed) author so a book with no author can be opened too; "de Waal" sorts with D.
+        val authors = all.groupBy { it.author.trim() }.toList().sortedBy { it.first.lowercase() }
         item(span = { GridItemSpan(maxLineSpan) }) {
             FilterRow(
                 filter,
                 author,
                 count = if (filter == LibraryFilter.AUTHORS && author == null) {
-                    all.map { it.author }.distinct().size
+                    authors.size
                 } else {
                     shown.size
                 },
@@ -152,8 +154,6 @@ fun LibraryScreen(onImport: () -> Unit, onOpenBook: (String) -> Unit, onPlay: (S
             )
         }
         if (filter == LibraryFilter.AUTHORS && author == null) {
-            // Keyed by the real (trimmed) author so a book with no author can be opened too.
-            val authors = all.groupBy { it.author.trim() }.toSortedMap()
             authors.forEach { (name, list) ->
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     ListRow(

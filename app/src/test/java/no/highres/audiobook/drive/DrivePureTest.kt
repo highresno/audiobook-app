@@ -51,6 +51,36 @@ class DrivePureTest {
     }
 
     @Test
+    fun booksThatCannotBeRestoredAreCarried() {
+        val good = SnapshotBook(
+            id = "a",
+            title = "Book",
+            author = "Author",
+            durationMs = 1000,
+            positionMs = 10,
+            speed = 1f,
+            skipSilence = false,
+            voiceBoost = false,
+            status = "IN_PROGRESS",
+            addedAt = 1,
+            files = listOf(SnapshotFile(0, "a.m4b", 10, 1000, "abc", "drive1")),
+            chapters = emptyList()
+        )
+        val halfUploaded = good.copy(id = "b", files = listOf(SnapshotFile(0, "b.mp3", 10, 1000, "abc", null)))
+        val alreadyHere = halfUploaded.copy(id = "c")
+        val unsafe = halfUploaded.copy(id = "../x")
+        val snap = LibrarySnapshot(savedAt = 3, books = listOf(good, halfUploaded, alreadyHere, unsafe))
+        val carried = LibrarySnapshotJson.carried(snap, knownIds = setOf("c"))
+        assertEquals(listOf(halfUploaded), carried)
+        val f = File.createTempFile("carried", ".json")
+        val store = CarriedBooks(f)
+        store.save(carried)
+        assertEquals(carried, store.load())
+        store.save(emptyList())
+        assertEquals(emptyList<SnapshotBook>(), store.load())
+    }
+
+    @Test
     fun snapshotFromNewerAppIsRejected() {
         val text = """{"version":${LibrarySnapshotJson.VERSION + 1},"savedAt":1,"books":[]}"""
         assertNull(LibrarySnapshotJson.decode(text))

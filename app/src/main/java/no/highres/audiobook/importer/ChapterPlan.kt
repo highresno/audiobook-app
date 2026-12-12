@@ -19,7 +19,8 @@ object ChapterPlan {
         var offset = 0L
         files.forEachIndexed { index, file ->
             val marks = file.marks
-                .filter { it.startMs in 0 until file.durationMs.coerceAtLeast(1) }
+                // An unknown length (0) keeps every mark: the player measures the file later.
+                .filter { it.startMs >= 0 && (file.durationMs <= 0 || it.startMs < file.durationMs) }
                 .sortedBy { it.startMs }
                 .distinctBy { it.startMs }
             if (marks.isEmpty()) {
@@ -31,7 +32,13 @@ object ChapterPlan {
                     marks
                 }
                 withStart.forEachIndexed { k, m ->
-                    val end = if (k + 1 < withStart.size) withStart[k + 1].startMs else file.durationMs
+                    val end = if (k + 1 <
+                        withStart.size
+                    ) {
+                        withStart[k + 1].startMs
+                    } else {
+                        maxOf(m.startMs, file.durationMs)
+                    }
                     out += PlannedChapter(
                         m.title.ifBlank { "Chapter ${out.size + 1}" },
                         offset + m.startMs,

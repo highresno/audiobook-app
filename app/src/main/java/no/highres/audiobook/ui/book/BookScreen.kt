@@ -97,6 +97,9 @@ fun BookScreen(bookId: String, onBack: () -> Unit, onPlay: (String) -> Unit, onD
     val position = if (loaded) now!!.positionMs else b.positionMs
     val current = chapterAt(chapters.map { it.startMs }, position)
     val started = b.status == BookStatus.IN_PROGRESS
+    val playingThis = loaded && now?.isPlaying == true
+    // Downloads follow the Wi-Fi rule; say so instead of a bare "Waiting".
+    val waitingForWifi = b.storage == StorageState.DOWNLOADING && download !is TransferState.Running && drive.wifiOnly
 
     val hasAudio = b.storage != StorageState.FREED && b.storage != StorageState.DOWNLOADING
 
@@ -159,10 +162,14 @@ fun BookScreen(bookId: String, onBack: () -> Unit, onPlay: (String) -> Unit, onD
                                 (t.fraction * 100).toInt()
                             )
 
-                            else -> stringResource(R.string.waiting_to_download)
+                            else -> stringResource(
+                                if (waitingForWifi) R.string.waiting_for_wifi else R.string.waiting_to_download
+                            )
                         }
 
                         freed -> stringResource(R.string.download_size, fileSize(sizeBytes))
+
+                        playingThis -> stringResource(R.string.pause)
 
                         b.status == BookStatus.FINISHED -> stringResource(R.string.listen_again)
 
@@ -170,7 +177,11 @@ fun BookScreen(bookId: String, onBack: () -> Unit, onPlay: (String) -> Unit, onD
 
                         else -> stringResource(R.string.play)
                     },
-                    icon = if (freed || downloading) R.drawable.ic_download else R.drawable.ic_player_play_filled,
+                    icon = when {
+                        freed || downloading -> R.drawable.ic_download
+                        playingThis -> R.drawable.ic_player_pause_filled
+                        else -> R.drawable.ic_player_play_filled
+                    },
                     enabled = !downloading,
                     onClick = {
                         when {
@@ -179,7 +190,7 @@ fun BookScreen(bookId: String, onBack: () -> Unit, onPlay: (String) -> Unit, onD
 
                             freed -> container.appScope.launch { container.drive.enqueueDownload(b.id) }
 
-                            b.status == BookStatus.FINISHED -> playAt(0)
+                            b.status == BookStatus.FINISHED && !playingThis -> playAt(0)
 
                             else -> onPlay(b.id)
                         }
@@ -201,25 +212,19 @@ fun BookScreen(bookId: String, onBack: () -> Unit, onPlay: (String) -> Unit, onD
                             stringResource(R.string.free_up_size, fileSize(sizeBytes))
                         ) { confirmFreeUp = true }
                     }
-                    RoundAction(
-                        R.drawable.ic_circle_check,
-                        stringResource(
-                            if (b.status == BookStatus.FINISHED) R.string.mark_unfinished else R.string.mark_finished
-                        )
-                    ) {
-                        container.appScope.launch {
-                            val finished = b.status != BookStatus.FINISHED
-                            val handled = container.engine.setFinished(b.id, finished)
-                            if (!handled) container.editor.setFinished(b.id, finished)
-                        }
-                    }
                 }
             }
         }
         item {
-            StorageLine(b.storage, upload, download, drive.connected, onRetry = {
-                container.appScope.launch { container.drive.retryUpload(b.id) }
-            })
+            StorageLine(
+                b.storage,
+                upload,
+                download,
+                drive.connected,
+                drive.wifiOnly,
+                onRetry = { container.appScope.launch { container.drive.retryUpload(b.id) } },
+                onUseMobileData = { container.appScope.launch { container.drive.downloadOnMobileData(b.id) } }
+            )
             if (b.storage == StorageState.FREED && downloadFailed && freeUpMessage == null) {
                 Text(
                     stringResource(R.string.download_failed),
@@ -297,6 +302,20 @@ fun BookScreen(bookId: String, onBack: () -> Unit, onPlay: (String) -> Unit, onD
     }
     if (showMore) {
         Sheet(onDismiss = { showMore = false }) {
+            ListRow(
+                stringResource(
+                    if (b.status == BookStatus.FINISHED) R.string.mark_unfinished else R.string.mark_finished
+                ),
+                icon = R.drawable.ic_circle_check,
+                onClick = {
+                    showMore = false
+                    container.appScope.launch {
+                        val finished = b.status != BookStatus.FINISHED
+                        val handled = container.engine.setFinished(b.id, finished)
+                        if (!handled) container.editor.setFinished(b.id, finished)
+                    }
+                }
+            )
             ListRow(stringResource(R.string.delete_book), icon = R.drawable.ic_trash, titleColor = c.danger, onClick = {
                 showMore = false
                 confirmDelete = true
@@ -361,9 +380,28 @@ private fun StorageLine(
     upload: TransferState,
     download: TransferState,
     driveConnected: Boolean,
-    onRetry: () -> Unit
+    wifiOnly: Boolean,
+    onRetry: () -> Unit,
+    onUseMobileData: () -> Unit
 ) {
     val c = Theme.colors
+    if (storage == StorageState.DOWNLOADING && download !is TransferState.Running && wifiOnly) {
+        Row(
+            Modifier.fillMaxWidth().padding(top = Space.s4),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(painterResource(R.drawable.ic_wifi), null, tint = c.textMuted, modifier = Modifier.size(16.dp))
+            Text(
+                stringResource(R.string.waiting_for_wifi),
+                style = Theme.type.caption,
+                color = c.textMuted,
+                modifier = Modifier.padding(start = Space.s2)
+            )
+            TextAction(stringResource(R.string.use_mobile_data), onUseMobileData, Modifier.padding(start = Space.s1))
+        }
+        return
+    }
     if (storage == StorageState.UPLOAD_FAILED && driveConnected) {
         Row(
             Modifier.fillMaxWidth().padding(top = Space.s4),
@@ -397,7 +435,9 @@ private fun StorageLine(
             upload is TransferState.Running ->
                 R.drawable.ic_cloud_upload to stringResource(R.string.uploading_pct, (upload.fraction * 100).toInt())
 
-            upload is TransferState.Waiting -> R.drawable.ic_cloud_upload to stringResource(R.string.waiting_to_upload)
+            upload is TransferState.Waiting -> R.drawable.ic_cloud_upload to stringResource(
+                if (wifiOnly) R.string.waiting_for_wifi_upload else R.string.waiting_to_upload
+            )
 
             else -> R.drawable.ic_device_mobile to stringResource(R.string.storage_phone_only)
         }

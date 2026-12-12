@@ -57,6 +57,7 @@ private val LIST_MAX = 460.dp
 fun UpNextSheet(onPlaying: () -> Unit, onDismiss: () -> Unit) {
     val container = LocalContainer.current
     val entries by remember { container.upNext.entries }.collectAsState(initial = null)
+    var cantPlay by remember { mutableStateOf(false) }
     Sheet(onDismiss, title = stringResource(R.string.up_next)) {
         val list = entries ?: return@Sheet
         if (list.isEmpty()) {
@@ -68,12 +69,26 @@ fun UpNextSheet(onPlaying: () -> Unit, onDismiss: () -> Unit) {
             )
             return@Sheet
         }
+        if (cantPlay) {
+            Text(
+                stringResource(R.string.up_next_cant_play),
+                style = Theme.type.caption,
+                color = Theme.colors.textMuted,
+                modifier = Modifier.padding(horizontal = Space.s5, vertical = Space.s2)
+            )
+        }
         QueueList(
             list,
             onPlay = { id ->
                 container.appScope.launch {
-                    container.upNext.remove(id)
-                    if (container.engine.load(id, play = true)) onPlaying()
+                    // Only a start that worked takes it out of Up next; a book in Drive only stays queued.
+                    if (container.engine.load(id, play = true)) {
+                        cantPlay = false
+                        container.upNext.remove(id)
+                        onPlaying()
+                    } else {
+                        cantPlay = true
+                    }
                 }
             },
             onRemove = { id -> container.appScope.launch { container.upNext.remove(id) } },

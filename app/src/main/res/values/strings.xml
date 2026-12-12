@@ -292,4 +292,8 @@
     <string name="history_sleep">Sleep timer stopped</string>
     <string name="history_when">%1$s at %2$s</string>
     <string name="go_back">Go back</string>
+    <string name="up_next_cant_play">That book is in Google Drive only. Download it from its page first.</string>
+    <string name="waiting_for_wifi">Waiting for Wi‑Fi</string>
+    <string name="waiting_for_wifi_upload">Backs up on Wi‑Fi</string>
+    <string name="use_mobile_data">Use mobile data</string>
 </resources>

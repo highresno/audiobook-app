@@ -16,6 +16,7 @@ import no.highres.audiobook.data.Episode
 import no.highres.audiobook.data.Podcast
 import no.highres.audiobook.data.PodcastDao
 import no.highres.audiobook.data.StorageState
+import no.highres.audiobook.data.statusWhenNotFinished
 import no.highres.audiobook.podcast.IntroOutro
 import no.highres.audiobook.podcast.PodcastIds
 
@@ -108,13 +109,19 @@ class ListeningStore(private val books: BookDao, private val podcasts: PodcastDa
         if (item.isEpisode) {
             podcasts.setPlayed(item.id, finished)
         } else {
-            books.setStatus(item.id, if (finished) BookStatus.FINISHED else BookStatus.IN_PROGRESS)
+            val status = if (finished) BookStatus.FINISHED else statusWhenNotFinished(item.positionMs, item.durationMs)
+            books.setStatus(item.id, status)
         }
     }
 
     /** Streams often only reveal their real length once playing. */
     suspend fun setDuration(item: PlayableItem, durationMs: Long) {
         if (item.isEpisode) podcasts.setDuration(item.id, durationMs)
+    }
+
+    /** A book's file lengths and chapter times, corrected from what the player measured. */
+    suspend fun saveLearnedDurations(bookId: String, fileDurationsMs: List<Long>, chapters: List<Chapter>) {
+        books.saveLearnedDurations(bookId, fileDurationsMs, chapters)
     }
 
     companion object {
