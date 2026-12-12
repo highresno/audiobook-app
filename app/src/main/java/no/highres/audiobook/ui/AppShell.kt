@@ -33,6 +33,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import no.highres.audiobook.R
 import no.highres.audiobook.importer.ImportSource
@@ -40,8 +41,8 @@ import no.highres.audiobook.importer.ImportState
 import no.highres.audiobook.ui.book.BookScreen
 import no.highres.audiobook.ui.book.EditBookSheet
 import no.highres.audiobook.ui.components.ListRow
-import no.highres.audiobook.ui.components.ProgressLine
 import no.highres.audiobook.ui.components.Sheet
+import no.highres.audiobook.ui.library.ImportBanner
 import no.highres.audiobook.ui.library.LibraryScreen
 import no.highres.audiobook.ui.player.MiniPlayer
 import no.highres.audiobook.ui.player.PlayerScreen
@@ -50,6 +51,8 @@ import no.highres.audiobook.ui.theme.Motion
 import no.highres.audiobook.ui.theme.Space
 import no.highres.audiobook.ui.theme.Theme
 import no.highres.audiobook.ui.you.YouScreen
+
+private const val NOTE_MS = 3_000L
 
 enum class Tab(@StringRes val label: Int, @DrawableRes val icon: Int) {
     Library(R.string.tab_library, R.drawable.ic_books),
@@ -68,6 +71,7 @@ fun AppShell() {
     var playerOpen by rememberSaveable { mutableStateOf(false) }
     var importChooser by rememberSaveable { mutableStateOf(false) }
     var confirmBook by rememberSaveable { mutableStateOf<String?>(null) }
+    var alreadyInLibrary by remember { mutableStateOf(false) }
     val c = Theme.colors
 
     LaunchedEffect(Unit) {
@@ -88,8 +92,20 @@ fun AppShell() {
     LaunchedEffect(importState) {
         val s = importState
         if (s is ImportState.Done) {
-            if (s.existing) openBook = s.bookId else confirmBook = s.bookId
+            if (s.existing) {
+                openBook = s.bookId
+                alreadyInLibrary = true
+            } else {
+                confirmBook = s.bookId
+            }
             container.imports.clear()
+        }
+    }
+
+    LaunchedEffect(alreadyInLibrary) {
+        if (alreadyInLibrary) {
+            delay(NOTE_MS)
+            alreadyInLibrary = false
         }
     }
 
@@ -108,6 +124,16 @@ fun AppShell() {
             containerColor = c.bg,
             bottomBar = {
                 Column {
+                    when (val s = importState) {
+                        is ImportState.Copying -> ImportBanner(
+                            stringResource(R.string.importing_pct, (s.progress * 100).toInt()),
+                            progress = s.progress,
+                            action = stringResource(R.string.cancel),
+                            onAction = { container.imports.cancel() }
+                        )
+
+                        else -> if (alreadyInLibrary) ImportBanner(stringResource(R.string.already_in_library))
+                    }
                     now?.let { MiniPlayer(it, onOpen = { playerOpen = true }) }
                     NavigationBar(containerColor = c.surface, tonalElevation = Theme.zero) {
                         Tab.entries.forEach { t ->
@@ -191,25 +217,6 @@ fun AppShell() {
     }
 
     when (val s = importState) {
-        is ImportState.Copying -> Sheet(
-            onDismiss = {},
-            dismissible = false,
-            title = stringResource(R.string.importing)
-        ) {
-            ProgressLine(
-                s.progress,
-                active = true,
-                modifier = Modifier.padding(horizontal = Space.s5, vertical = Space.s3)
-            )
-            Text(
-                stringResource(R.string.importing_hint),
-                style = Theme.type.caption,
-                color = c.textMuted,
-                modifier = Modifier.padding(horizontal = Space.s5)
-            )
-            ListRow(stringResource(R.string.cancel), onClick = { container.imports.cancel() })
-        }
-
         is ImportState.Failed -> Sheet(onDismiss = {
             container.imports.clear()
         }, title = stringResource(R.string.import_failed)) {

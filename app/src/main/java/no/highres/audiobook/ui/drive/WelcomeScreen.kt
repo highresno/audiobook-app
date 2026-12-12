@@ -58,7 +58,7 @@ fun WelcomeScreen() {
         )
         (connector.state as? ConnectState.Failed)?.let {
             Text(
-                stringResource(R.string.connect_failed),
+                stringResource(connectFailedText(it.reason)),
                 style = Theme.type.caption,
                 color = c.danger,
                 textAlign = TextAlign.Center,

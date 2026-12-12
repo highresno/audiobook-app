@@ -21,7 +21,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -71,8 +73,10 @@ enum class LibraryFilter(val label: Int) {
 @Composable
 fun LibraryScreen(onImport: () -> Unit, onOpenBook: (String) -> Unit, onPlay: (String) -> Unit) {
     val container = LocalContainer.current
-    val books by container.db.books().observeAll().collectAsState(initial = null)
-    val now by container.engine.state.collectAsState()
+    val books by remember { container.db.books().observeAll() }.collectAsState(initial = null)
+    // The position ticks twice a second while playing. Only the Continue card reads it, so the grid stays still.
+    val nowState = container.engine.state.collectAsState()
+    val nowId by remember { derivedStateOf { nowState.value?.book?.id } }
     var filter by rememberSaveable { mutableStateOf(LibraryFilter.ALL) }
     var showFilter by rememberSaveable { mutableStateOf(false) }
     var author by rememberSaveable { mutableStateOf<String?>(null) }
@@ -88,12 +92,11 @@ fun LibraryScreen(onImport: () -> Unit, onOpenBook: (String) -> Unit, onPlay: (S
         EmptyLibrary(onImport)
         return
     }
-    val continueBook = (now?.book?.takeIf { it.status != BookStatus.FINISHED })
-        ?.let { playing -> all.firstOrNull { it.id == playing.id } }
+    val continueBook = all.firstOrNull { it.id == nowId && it.status != BookStatus.FINISHED }
         ?: all.firstOrNull { it.status == BookStatus.IN_PROGRESS && it.storage.hasAudio() }
 
     val shown: List<Book> = when (filter) {
-        LibraryFilter.ALL -> all.filter { it.status != BookStatus.FINISHED }
+        LibraryFilter.ALL -> all
 
         LibraryFilter.IN_PROGRESS -> all.filter { it.status == BookStatus.IN_PROGRESS }
 
@@ -101,7 +104,7 @@ fun LibraryScreen(onImport: () -> Unit, onOpenBook: (String) -> Unit, onPlay: (S
 
         LibraryFilter.FINISHED -> all.filter { it.status == BookStatus.FINISHED }
 
-        LibraryFilter.AUTHORS -> author?.let { a -> all.filter { it.author == a } } ?: emptyList()
+        LibraryFilter.AUTHORS -> author?.let { a -> all.filter { it.author.trim() == a } } ?: emptyList()
 
         LibraryFilter.SERIES -> all.filter { it.series != null }
             .sortedWith(compareBy<Book> { it.series }.thenBy { it.seriesIndex ?: Double.MAX_VALUE })
@@ -126,7 +129,7 @@ fun LibraryScreen(onImport: () -> Unit, onOpenBook: (String) -> Unit, onPlay: (S
         }
         if (continueBook != null) {
             item(span = { GridItemSpan(maxLineSpan) }) {
-                ContinueCard(continueBook, now, onOpen = { onOpenBook(continueBook.id) }, onPlay = {
+                ContinueCard(continueBook, nowState, onOpen = { onOpenBook(continueBook.id) }, onPlay = {
                     onPlay(continueBook.id)
                 })
             }
@@ -144,11 +147,12 @@ fun LibraryScreen(onImport: () -> Unit, onOpenBook: (String) -> Unit, onPlay: (S
             )
         }
         if (filter == LibraryFilter.AUTHORS && author == null) {
-            val authors = all.groupBy { it.author.ifBlank { "—" } }.toSortedMap()
+            // Keyed by the real (trimmed) author so a book with no author can be opened too.
+            val authors = all.groupBy { it.author.trim() }.toSortedMap()
             authors.forEach { (name, list) ->
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     ListRow(
-                        title = name,
+                        title = name.ifEmpty { stringResource(R.string.unknown_author) },
                         subtitle = pluralStringResource(R.plurals.books_count, list.size, list.size),
                         horizontalPadding = 0.dp,
                         onClick = { author = name }
@@ -164,7 +168,7 @@ fun LibraryScreen(onImport: () -> Unit, onOpenBook: (String) -> Unit, onPlay: (S
             }
         } else {
             items(shown, key = { it.id }) { b ->
-                BookTile(b, active = now?.book?.id == b.id, onClick = { onOpenBook(b.id) })
+                BookTile(b, active = nowId == b.id, onClick = { onOpenBook(b.id) })
             }
             if (filter == LibraryFilter.ALL) {
                 item {
@@ -227,8 +231,9 @@ private fun Header(onImport: () -> Unit) {
 }
 
 @Composable
-private fun ContinueCard(book: Book, now: NowPlaying?, onOpen: () -> Unit, onPlay: () -> Unit) {
+private fun ContinueCard(book: Book, nowState: State<NowPlaying?>, onOpen: () -> Unit, onPlay: () -> Unit) {
     val c = Theme.colors
+    val now = nowState.value
     val isThis = now?.book?.id == book.id
     val position = if (isThis) now!!.positionMs else book.positionMs
     val chapterTitle = if (isThis) now!!.chapter?.title else null
@@ -289,7 +294,13 @@ private fun FilterRow(filter: LibraryFilter, author: String?, count: Int, onClic
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(Space.s1)
         ) {
-            Text(author ?: stringResource(filter.label), style = Theme.type.bodyStrong, color = c.text)
+            Text(
+                author?.ifEmpty {
+                    stringResource(R.string.unknown_author)
+                } ?: stringResource(filter.label),
+                style = Theme.type.bodyStrong,
+                color = c.text
+            )
             Icon(painterResource(R.drawable.ic_chevron_down), null, tint = c.textMuted, modifier = Modifier.size(16.dp))
         }
         Spacer(Modifier.weight(1f))
@@ -340,6 +351,20 @@ private fun BookTile(book: Book, active: Boolean, onClick: () -> Unit) {
 
             book.status == BookStatus.IN_PROGRESS ->
                 ProgressLine(book.progress, active = active, modifier = Modifier.padding(top = Space.s1))
+        }
+        if (book.storage == StorageState.UPLOAD_FAILED) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(Space.s1)
+            ) {
+                Icon(
+                    painterResource(R.drawable.ic_alert_triangle),
+                    null,
+                    tint = c.warning,
+                    modifier = Modifier.size(14.dp)
+                )
+                Text(stringResource(R.string.upload_failed), style = Theme.type.caption, color = c.textMuted)
+            }
         }
         Text(
             buildString {

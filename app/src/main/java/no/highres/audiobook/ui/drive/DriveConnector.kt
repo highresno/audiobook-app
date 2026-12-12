@@ -3,11 +3,14 @@ package no.highres.audiobook.ui.drive
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.launch
+import no.highres.audiobook.R
+import no.highres.audiobook.drive.ConnectFailure
 import no.highres.audiobook.drive.ConnectState
 import no.highres.audiobook.drive.DriveAccess
 import no.highres.audiobook.ui.LocalContainer
@@ -28,8 +31,8 @@ fun rememberDriveConnector(): DriveConnector {
     fun finish(access: DriveAccess) {
         when (access) {
             is DriveAccess.Granted -> drive.finishConnect()
-            is DriveAccess.Failed -> drive.connectFailed(access.message)
-            is DriveAccess.NeedsUser -> drive.connectFailed("Google did not finish")
+            is DriveAccess.Failed -> drive.connectFailed(access.kind)
+            is DriveAccess.NeedsUser -> drive.connectFailed(ConnectFailure.CANCELLED)
         }
     }
 
@@ -50,4 +53,14 @@ fun rememberDriveConnector(): DriveConnector {
             }
         }
     }
+}
+
+/** Advice that fits why connecting failed. */
+@StringRes
+fun connectFailedText(reason: ConnectFailure): Int = when (reason) {
+    ConnectFailure.CANCELLED -> R.string.connect_failed_cancelled
+    ConnectFailure.NETWORK -> R.string.connect_failed
+    ConnectFailure.SETUP -> R.string.connect_failed_setup
+    ConnectFailure.UNREADABLE_LIBRARY -> R.string.connect_failed_library
+    ConnectFailure.OTHER -> R.string.connect_failed_other
 }

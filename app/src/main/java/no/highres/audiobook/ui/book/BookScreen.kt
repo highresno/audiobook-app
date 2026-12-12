@@ -1,8 +1,10 @@
 package no.highres.audiobook.ui.book
 
 import androidx.annotation.DrawableRes
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -33,8 +35,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import no.highres.audiobook.R
+import no.highres.audiobook.data.Book
 import no.highres.audiobook.data.BookStatus
 import no.highres.audiobook.data.StorageState
 import no.highres.audiobook.drive.FreeUpResult
@@ -55,12 +59,14 @@ import no.highres.audiobook.ui.player.ChaptersSheet
 import no.highres.audiobook.ui.theme.Radius
 import no.highres.audiobook.ui.theme.Space
 import no.highres.audiobook.ui.theme.Theme
+import no.highres.audiobook.ui.theme.TouchTarget
 
 @Composable
 fun BookScreen(bookId: String, onBack: () -> Unit, onPlay: (String) -> Unit, onDeleted: () -> Unit) {
     val container = LocalContainer.current
     val dao = container.db.books()
-    val book by remember(bookId) { dao.observe(bookId) }.collectAsState(initial = null)
+    // Null while loading; BookLookup(null) when the book is gone.
+    val lookup by remember(bookId) { dao.observe(bookId).map { BookLookup(it) } }.collectAsState(initial = null)
     val chapters by remember(bookId) { dao.observeChapters(bookId) }.collectAsState(initial = emptyList())
     val bookmarks by remember(bookId) { container.db.bookmarks().observe(bookId) }.collectAsState(initial = emptyList())
     val now by container.engine.state.collectAsState()
@@ -78,21 +84,28 @@ fun BookScreen(bookId: String, onBack: () -> Unit, onPlay: (String) -> Unit, onD
     val download by remember(bookId) {
         container.drive.downloadState(bookId)
     }.collectAsState(initial = TransferState.None)
-    val sizeBytes by produceState(0L, bookId, book?.storage) {
+    val sizeBytes by produceState(0L, bookId, lookup?.book?.storage) {
         value = dao.files(bookId).sumOf { it.sizeBytes }
     }
 
-    val b = book ?: return
+    val found = lookup ?: return
+    val b = found.book
+    if (b == null) {
+        BookNotFound(onBack)
+        return
+    }
     val c = Theme.colors
     val loaded = now?.book?.id == b.id
     val position = if (loaded) now!!.positionMs else b.positionMs
     val current = chapterAt(chapters.map { it.startMs }, position)
     val started = b.status == BookStatus.IN_PROGRESS
 
+    val hasAudio = b.storage != StorageState.FREED && b.storage != StorageState.DOWNLOADING
+
+    /** Plays this book from [ms]. Never touches another loaded book when this one has no audio on the phone. */
     fun playAt(ms: Long) {
         scope.launch {
-            container.engine.load(b.id, play = true)
-            container.engine.seekTo(ms)
+            if (container.engine.load(b.id, play = true)) container.engine.seekTo(ms)
         }
     }
 
@@ -198,7 +211,9 @@ fun BookScreen(bookId: String, onBack: () -> Unit, onPlay: (String) -> Unit, onD
             }
         }
         item {
-            StorageLine(b.storage, upload, download, drive.connected)
+            StorageLine(b.storage, upload, download, drive.connected, onRetry = {
+                scope.launch { container.drive.retryUpload(b.id) }
+            })
             freeUpMessage?.let {
                 Text(
                     stringResource(it),
@@ -225,7 +240,7 @@ fun BookScreen(bookId: String, onBack: () -> Unit, onPlay: (String) -> Unit, onD
                     title = ch.title,
                     subtitle = if (isCurrent) stringResource(R.string.now_playing) else null,
                     highlighted = isCurrent,
-                    onClick = { playAt(ch.startMs) }
+                    onClick = if (hasAudio) ({ playAt(ch.startMs) }) else null
                 ) {
                     Text(clock(ch.endMs - ch.startMs), style = Theme.type.mono, color = c.textMuted)
                 }
@@ -240,7 +255,7 @@ fun BookScreen(bookId: String, onBack: () -> Unit, onPlay: (String) -> Unit, onD
                     titleColor = if (m.note.isBlank()) c.textMuted else c.text,
                     subtitle = listOfNotNull(ch?.title, clock(m.positionMs)).joinToString(" · "),
                     icon = R.drawable.ic_bookmark,
-                    onClick = { playAt(m.positionMs) }
+                    onClick = if (hasAudio) ({ playAt(m.positionMs) }) else null
                 )
             }
         }
@@ -250,7 +265,7 @@ fun BookScreen(bookId: String, onBack: () -> Unit, onPlay: (String) -> Unit, onD
     if (showChapters) {
         ChaptersSheet(chapters, current, onPick = {
             showChapters = false
-            playAt(chapters[it].startMs)
+            if (hasAudio) playAt(chapters[it].startMs)
         }, onDismiss = { showChapters = false })
     }
     if (showEdit) {
@@ -258,10 +273,6 @@ fun BookScreen(bookId: String, onBack: () -> Unit, onPlay: (String) -> Unit, onD
     }
     if (showMore) {
         Sheet(onDismiss = { showMore = false }) {
-            ListRow(stringResource(R.string.edit), icon = R.drawable.ic_pencil, onClick = {
-                showMore = false
-                showEdit = true
-            })
             ListRow(stringResource(R.string.delete_book), icon = R.drawable.ic_trash, titleColor = c.danger, onClick = {
                 showMore = false
                 confirmDelete = true
@@ -321,9 +332,36 @@ private fun StorageLine(
     storage: StorageState,
     upload: TransferState,
     download: TransferState,
-    driveConnected: Boolean
+    driveConnected: Boolean,
+    onRetry: () -> Unit
 ) {
     val c = Theme.colors
+    if (storage == StorageState.UPLOAD_FAILED && driveConnected) {
+        Row(
+            Modifier.fillMaxWidth().padding(top = Space.s4),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(painterResource(R.drawable.ic_alert_triangle), null, tint = c.warning, modifier = Modifier.size(16.dp))
+            Text(
+                stringResource(R.string.upload_failed),
+                style = Theme.type.caption,
+                color = c.text,
+                modifier = Modifier.padding(start = Space.s2)
+            )
+            Text(
+                stringResource(R.string.retry),
+                style = Theme.type.bodyStrong,
+                color = c.accent,
+                modifier = Modifier
+                    .padding(start = Space.s1)
+                    .clip(RoundedCornerShape(Radius.sm))
+                    .clickable(role = Role.Button, onClick = onRetry)
+                    .padding(Space.s2)
+            )
+        }
+        return
+    }
     val (icon, text) = when (storage) {
         StorageState.BACKED_UP -> R.drawable.ic_cloud_check to stringResource(R.string.storage_both)
 
@@ -334,7 +372,7 @@ private fun StorageLine(
             else -> stringResource(R.string.waiting_to_download)
         }
 
-        StorageState.UPLOADING, StorageState.LOCAL -> when {
+        StorageState.UPLOADING, StorageState.LOCAL, StorageState.UPLOAD_FAILED -> when {
             !driveConnected -> R.drawable.ic_device_mobile to stringResource(R.string.storage_phone_only)
 
             upload is TransferState.Running ->
@@ -387,16 +425,33 @@ private fun RoundAction(@DrawableRes icon: Int, label: String, onClick: () -> Un
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(Space.s1)
     ) {
-        Column(
+        Box(
             Modifier
-                .size(44.dp)
-                .clip(CircleShape)
-                .then(Modifier),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
+                .size(TouchTarget)
+                .border(1.dp, c.border, CircleShape),
+            contentAlignment = Alignment.Center
         ) {
-            Icon(painterResource(icon), null, tint = c.text, modifier = Modifier.size(22.dp))
+            Icon(painterResource(icon), null, tint = c.text, modifier = Modifier.size(20.dp))
         }
         Text(label, style = Theme.type.caption, color = c.textMuted)
+    }
+}
+
+/** Wraps the observed row so "still loading" (null) and "not found" (book == null) differ. */
+private class BookLookup(val book: Book?)
+
+@Composable
+private fun BookNotFound(onBack: () -> Unit) {
+    Column(Modifier.fillMaxSize()) {
+        Row(Modifier.padding(Space.s2)) {
+            IconAction(R.drawable.ic_chevron_left, stringResource(R.string.back), onBack)
+        }
+        Text(
+            stringResource(R.string.book_not_found),
+            style = Theme.type.body,
+            color = Theme.colors.textMuted,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth().padding(Space.s8)
+        )
     }
 }

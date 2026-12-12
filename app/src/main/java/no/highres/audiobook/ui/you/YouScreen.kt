@@ -10,8 +10,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import kotlinx.coroutines.launch
 import no.highres.audiobook.R
@@ -20,6 +22,7 @@ import no.highres.audiobook.settings.DriveSettings
 import no.highres.audiobook.ui.LocalContainer
 import no.highres.audiobook.ui.components.ListRow
 import no.highres.audiobook.ui.components.ToggleRow
+import no.highres.audiobook.ui.drive.connectFailedText
 import no.highres.audiobook.ui.drive.rememberDriveConnector
 import no.highres.audiobook.ui.theme.Space
 import no.highres.audiobook.ui.theme.Theme
@@ -72,24 +75,25 @@ fun YouScreen() {
                     } ?: stringResource(R.string.no_backup_yet),
                     icon = R.drawable.ic_cloud_check
                 )
+                val backingUp by remember { container.drive.backupRunning() }.collectAsState(initial = false)
                 ListRow(
-                    title = stringResource(R.string.back_up_now),
+                    title = stringResource(if (backingUp) R.string.backing_up else R.string.back_up_now),
                     icon = R.drawable.ic_refresh,
-                    onClick = { container.drive.scheduleBackup(now = true) }
+                    onClick = if (backingUp) null else ({ container.drive.scheduleBackup(now = true) })
                 )
             }
         }
         (connector.state as? ConnectState.Done)?.takeIf { it.restored > 0 }?.let {
             Text(
-                stringResource(R.string.restored_books, it.restored),
+                pluralStringResource(R.plurals.restored_books, it.restored, it.restored),
                 style = Theme.type.caption,
                 color = c.textMuted,
                 modifier = Modifier.padding(horizontal = Space.s5)
             )
         }
-        if (connector.state is ConnectState.Failed) {
+        (connector.state as? ConnectState.Failed)?.let {
             Text(
-                stringResource(R.string.connect_failed),
+                stringResource(connectFailedText(it.reason)),
                 style = Theme.type.caption,
                 color = c.danger,
                 modifier = Modifier.padding(horizontal = Space.s5)

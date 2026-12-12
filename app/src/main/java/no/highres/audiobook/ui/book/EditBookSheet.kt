@@ -1,5 +1,6 @@
 package no.highres.audiobook.ui.book
 
+import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -55,6 +56,9 @@ import no.highres.audiobook.ui.theme.Radius
 import no.highres.audiobook.ui.theme.Space
 import no.highres.audiobook.ui.theme.Theme
 
+/** Digits with at most one decimal point, like 3 or 2.5. */
+private val SERIES_NUMBER = Regex("""\d{0,4}(\.\d{0,2})?""")
+
 /** Edit title, author, series and cover. Also shown right after an import so the user can confirm. */
 @Composable
 fun EditBookSheet(
@@ -69,8 +73,10 @@ fun EditBookSheet(
     var author by rememberSaveable { mutableStateOf(book.author) }
     var series by rememberSaveable { mutableStateOf(book.series.orEmpty()) }
     var number by rememberSaveable { mutableStateOf(book.seriesIndex?.let { formatIndex(it) }.orEmpty()) }
+    // A new cover is only a preview until Save, so closing the sheet keeps everything as it was.
+    var pendingCover by remember { mutableStateOf<Any?>(null) }
     val pickCover = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-        if (uri != null) scope.launch { container.editor.setCoverFromUri(book.id, uri) }
+        if (uri != null) pendingCover = uri
     }
     var matches by remember { mutableStateOf<List<MetadataMatch>?>(null) }
     var searching by remember { mutableStateOf(false) }
@@ -109,7 +115,17 @@ fun EditBookSheet(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(Space.s4)
             ) {
-                CoverImage(book.coverPath, name, Modifier.size(72.dp))
+                val preview = pendingCover
+                if (preview == null) {
+                    CoverImage(book.coverPath, name, Modifier.size(72.dp))
+                } else {
+                    AsyncImage(
+                        model = preview,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.size(72.dp).clip(RoundedCornerShape(Radius.md))
+                    )
+                }
                 Column {
                     Text(stringResource(R.string.change_cover), style = Theme.type.bodyStrong, color = c.accent)
                     Text(stringResource(R.string.change_cover_hint), style = Theme.type.caption, color = c.textMuted)
@@ -127,7 +143,7 @@ fun EditBookSheet(
                     if (url != null) {
                         applying = m
                         scope.launch {
-                            container.metadata.download(url)?.let { container.editor.setCoverFromBytes(book.id, it) }
+                            container.metadata.download(url)?.let { pendingCover = it }
                             applying = null
                         }
                     }
@@ -160,7 +176,7 @@ fun EditBookSheet(
                 )
                 OutlinedTextField(
                     number,
-                    { number = it.filter { ch -> ch.isDigit() || ch == '.' } },
+                    { v -> if (v.matches(SERIES_NUMBER)) number = v },
                     label = { Text(stringResource(R.string.field_number)) },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
@@ -172,6 +188,10 @@ fun EditBookSheet(
                 stringResource(R.string.save),
                 onClick = {
                     scope.launch {
+                        when (val cover = pendingCover) {
+                            is Uri -> container.editor.setCoverFromUri(book.id, cover)
+                            is ByteArray -> container.editor.setCoverFromBytes(book.id, cover)
+                        }
                         container.editor.saveDetails(book.id, name, author, series, number.toDoubleOrNull())
                         onDismiss()
                     }
@@ -248,7 +268,7 @@ private fun OnlineMatches(
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        listOfNotNull(m.author.ifBlank { null }, m.source.label).joinToString(" · "),
+                        listOfNotNull(m.author.ifBlank { null }, m.year, m.source.label).joinToString(" · "),
                         style = Theme.type.caption,
                         color = c.textMuted,
                         maxLines = 1,

@@ -31,6 +31,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
@@ -111,9 +112,17 @@ fun PlayerScreen(now: NowPlaying, onClose: () -> Unit) {
         if (now.book.author.isNotBlank()) {
             Text(now.book.author, style = Theme.type.body, color = c.textMuted, maxLines = 1)
         }
-        if (chapter != null) {
+        if (now.playbackError) {
             Text(
-                "${chapter.title} · ${now.chapterIndex + 1}/${now.chapters.size}",
+                stringResource(R.string.playback_error),
+                style = Theme.type.small,
+                color = c.danger,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth().padding(top = Space.s2)
+            )
+        } else if (chapter != null) {
+            Text(
+                stringResource(R.string.chapter_pill, chapter.title, clock(inChapter), clock(length)),
                 style = Theme.type.small,
                 color = c.textMuted,
                 maxLines = 1,
@@ -122,7 +131,9 @@ fun PlayerScreen(now: NowPlaying, onClose: () -> Unit) {
                     .padding(top = Space.s2)
                     .clip(RoundedCornerShape(Radius.full))
                     .border(1.dp, c.border, RoundedCornerShape(Radius.full))
-                    .clickable(role = Role.Button) { sheet = PlayerSheet.CHAPTERS }
+                    .clickable(role = Role.Button, onClickLabel = stringResource(R.string.chapters)) {
+                        sheet = PlayerSheet.CHAPTERS
+                    }
                     .padding(horizontal = Space.s3, vertical = Space.s1)
             )
         }
@@ -158,13 +169,23 @@ fun PlayerScreen(now: NowPlaying, onClose: () -> Unit) {
             horizontalArrangement = Arrangement.SpaceEvenly,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            RoundTextButton("-15", stringResource(R.string.skip_back), engine::skipBack)
+            val back = (engine.settings.skipBackMs / 1000).toInt()
+            val forward = (engine.settings.skipForwardMs / 1000).toInt()
+            RoundTextButton(
+                stringResource(R.string.skip_back_label, back),
+                pluralStringResource(R.plurals.skip_back, back, back),
+                engine::skipBack
+            )
             PlayButton(
                 now.isPlaying,
                 stringResource(if (now.isPlaying) R.string.pause else R.string.play),
                 engine::togglePlay
             )
-            RoundTextButton("+30", stringResource(R.string.skip_forward), engine::skipForward)
+            RoundTextButton(
+                stringResource(R.string.skip_forward_label, forward),
+                pluralStringResource(R.plurals.skip_forward, forward, forward),
+                engine::skipForward
+            )
         }
         Row(
             Modifier.fillMaxWidth().padding(bottom = Space.s4),
@@ -261,18 +282,22 @@ fun MiniPlayer(now: NowPlaying, onOpen: () -> Unit) {
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    listOfNotNull(
-                        now.sleepRemainingMs?.let {
-                            if (now.sleepMode is SleepTimerMode.EndOfChapter) {
-                                stringResource(R.string.sleep_end_of_chapter)
-                            } else {
-                                clock(it)
-                            }
-                        },
-                        now.chapter?.title
-                    ).joinToString(" · "),
+                    if (now.playbackError) {
+                        stringResource(R.string.playback_error)
+                    } else {
+                        listOfNotNull(
+                            now.sleepRemainingMs?.let {
+                                if (now.sleepMode is SleepTimerMode.EndOfChapter) {
+                                    stringResource(R.string.sleep_end_of_chapter)
+                                } else {
+                                    clock(it)
+                                }
+                            },
+                            now.chapter?.title
+                        ).joinToString(" · ")
+                    },
                     style = Theme.type.caption,
-                    color = c.textMuted,
+                    color = if (now.playbackError) c.danger else c.textMuted,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )

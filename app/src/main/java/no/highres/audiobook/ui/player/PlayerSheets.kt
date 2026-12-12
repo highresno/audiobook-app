@@ -27,6 +27,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
@@ -47,6 +48,7 @@ import no.highres.audiobook.ui.format.clock
 import no.highres.audiobook.ui.format.speedLabel
 import no.highres.audiobook.ui.theme.Space
 import no.highres.audiobook.ui.theme.Theme
+import no.highres.audiobook.ui.theme.TouchTarget
 
 private val SPEED_PRESETS = listOf(0.8f, 1f, 1.2f, 1.5f, 2f)
 private val SLEEP_MINUTES = listOf(5, 10, 15, 30, 45, 60)
@@ -79,7 +81,7 @@ fun SpeedSheet(now: NowPlaying, onDismiss: () -> Unit) {
                     style = Theme.type.bodyStrong,
                     color = if (p == speed) c.accent else c.textMuted,
                     modifier = Modifier
-                        .heightIn(min = 44.dp)
+                        .heightIn(min = TouchTarget)
                         .clickable(role = Role.Button) {
                             speed = p
                             engine.setSpeed(p)
@@ -111,6 +113,7 @@ fun SleepSheet(now: NowPlaying, onDismiss: () -> Unit) {
         if (now.sleepMode != SleepTimerMode.Off) {
             ListRow(
                 stringResource(R.string.sleep_off),
+                subtitle = now.sleepRemainingMs?.let { stringResource(R.string.time_left, clock(it)) },
                 icon = R.drawable.ic_x,
                 onClick = {
                     engine.setSleep(SleepTimerMode.Off)
@@ -119,7 +122,7 @@ fun SleepSheet(now: NowPlaying, onDismiss: () -> Unit) {
             )
         }
         SLEEP_MINUTES.forEach { m ->
-            ListRow(stringResource(R.string.minutes, m), onClick = {
+            ListRow(pluralStringResource(R.plurals.minutes, m, m), onClick = {
                 engine.setSleepMinutes(m)
                 onDismiss()
             })

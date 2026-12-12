@@ -93,6 +93,6 @@ object Motion {
 }
 
 /** Minimum touch target on touch screens. */
-val TouchTarget = 44.dp
+val TouchTarget = 48.dp
 
 val LocalColors = staticCompositionLocalOf { DarkColors }

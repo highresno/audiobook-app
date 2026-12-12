@@ -31,6 +31,7 @@
     <string name="filter_authors">By author</string>
     <string name="filter_series">By series</string>
     <string name="status_finished">Finished</string>
+    <string name="unknown_author">Unknown author</string>
     <plurals name="books_count">
         <item quantity="one">%d book</item>
         <item quantity="other">%d books</item>
@@ -47,8 +48,8 @@
     <string name="import_m4b_hint">One M4B or MP3 file</string>
     <string name="import_folder">Choose a folder</string>
     <string name="import_folder_hint">A folder of MP3 files, one book</string>
-    <string name="importing">Importing</string>
-    <string name="importing_hint">Copying the audio into the app. You can keep using it meanwhile.</string>
+    <string name="importing_pct">Importing audiobook · %1$d%%</string>
+    <string name="already_in_library">This book is already in your library</string>
     <string name="import_failed">Import didn’t work</string>
     <string name="import_no_audio">No audio files found. Pick an M4B or MP3 file, or a folder that contains them.</string>
     <string name="import_error">The files couldn’t be copied. Check that there is free space on the phone and try again.</string>
@@ -72,7 +73,8 @@
     <string name="add_bookmark">Add bookmark</string>
     <string name="delete_book">Delete book</string>
     <string name="delete_title">Delete “%1$s”?</string>
-    <string name="delete_body">The audio, position and bookmarks are removed from this phone. The copy in Google Drive stays.</string>
+    <string name="delete_body">The book, its position and bookmarks are removed from the app. If it was backed up, its audio stays in your Lydbøker folder in Google Drive until you delete it there.</string>
+    <string name="book_not_found">This book is no longer in your library.</string>
     <string name="edit_book">Edit book</string>
     <string name="change_cover">Change cover</string>
     <string name="change_cover_hint">Pick an image from your phone</string>
@@ -90,8 +92,18 @@
     <string name="kind_audiobook">Audiobook</string>
     <string name="open_player">Open player</string>
     <string name="close_player">Close player</string>
-    <string name="skip_back">Skip back 15 seconds</string>
-    <string name="skip_forward">Skip forward 30 seconds</string>
+    <string name="skip_back_label">-%1$d</string>
+    <string name="skip_forward_label">+%1$d</string>
+    <plurals name="skip_back">
+        <item quantity="one">Skip back %1$d second</item>
+        <item quantity="other">Skip back %1$d seconds</item>
+    </plurals>
+    <plurals name="skip_forward">
+        <item quantity="one">Skip forward %1$d second</item>
+        <item quantity="other">Skip forward %1$d seconds</item>
+    </plurals>
+    <string name="chapter_pill">%1$s · %2$s / %3$s</string>
+    <string name="playback_error">This audio can’t be played. The file may be missing or damaged.</string>
     <string name="chapter_of">%1$d of %2$d</string>
     <string name="speed_title">Speed %1$s</string>
     <string name="skip_silence">Skip silence</string>
@@ -103,7 +115,10 @@
     <string name="sleep_off">Turn off</string>
     <string name="sleep_end_of_chapter">End of chapter</string>
     <string name="sleep_hint">Fades out at the end. Shake the phone for 10 more minutes.</string>
-    <string name="minutes">%1$d minutes</string>
+    <plurals name="minutes">
+        <item quantity="one">%1$d minute</item>
+        <item quantity="other">%1$d minutes</item>
+    </plurals>
 
     <!-- Google Drive -->
     <string name="google_drive">Google Drive</string>
@@ -114,6 +129,10 @@
     <string name="not_now">Not now</string>
     <string name="reconnect">Reconnect</string>
     <string name="connect_failed">Couldn’t connect to Google Drive. Check your internet connection and try again.</string>
+    <string name="connect_failed_cancelled">Google Drive wasn’t connected. Try again when you’re ready.</string>
+    <string name="connect_failed_setup">Google didn’t accept this app. The app’s Google Cloud setup needs a look.</string>
+    <string name="connect_failed_library">Your library backup in Google Drive couldn’t be read, so nothing was changed. Update the app and try again.</string>
+    <string name="connect_failed_other">Couldn’t connect to Google Drive. Try again.</string>
     <string name="drive_scope_hint">The app can only see files it creates.</string>
     <string name="drive_not_connected">Books stay on this phone only until you connect.</string>
     <string name="drive_needs_reconnect">Google Drive access has expired. Reconnect to keep backing up.</string>
@@ -121,12 +140,18 @@
     <string name="last_backup">Library backed up %1$s</string>
     <string name="no_backup_yet">Library not backed up yet</string>
     <string name="back_up_now">Back up now</string>
-    <string name="restored_books">Restored %1$d books from Google Drive.</string>
+    <string name="backing_up">Backing up…</string>
+    <plurals name="restored_books">
+        <item quantity="one">Restored %1$d book from Google Drive.</item>
+        <item quantity="other">Restored %1$d books from Google Drive.</item>
+    </plurals>
     <string name="wifi_only">Upload on Wi-Fi only</string>
     <string name="wifi_only_hint">Also applies to downloads from Drive</string>
     <string name="storage_both">On this phone and in Google Drive</string>
     <string name="storage_drive_only">In Google Drive only</string>
     <string name="storage_phone_only">On this phone only</string>
+    <string name="upload_failed">Upload failed</string>
+    <string name="retry">Retry</string>
     <string name="uploading_pct">Uploading to Drive %1$d%%</string>
     <string name="waiting_to_upload">Waiting to upload</string>
     <string name="downloading_pct">Downloading %1$d%%</string>
