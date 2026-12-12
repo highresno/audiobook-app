@@ -24,6 +24,14 @@ val GeistMono = FontFamily(
 /** Type scale from tokens.css. Largest is titleLg (22 sp). */
 @Immutable
 data class TypeTokens(
+    /** The one big number on a screen (listening this week). Mirrors the prototype's `.big`. */
+    val display: TextStyle = TextStyle(
+        fontFamily = Geist,
+        fontSize = 34.sp,
+        lineHeight = 40.sp,
+        fontWeight = FontWeight.SemiBold,
+        letterSpacing = (-0.025).em
+    ),
     val titleLg: TextStyle = TextStyle(
         fontFamily = Geist,
         fontSize = 22.sp,

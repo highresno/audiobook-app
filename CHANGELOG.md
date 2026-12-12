@@ -6,6 +6,12 @@ Every change to the app, newest first. Each improvement round links its full aud
 
 Audit: [docs/audits/round-03-2026-12-12.md](docs/audits/round-03-2026-12-12.md)
 
+### Added
+- Listening stats and History (build step 4, second part; spec in [docs/specs/step4-stats-history.md](docs/specs/step4-stats-history.md)):
+  - The You tab opens with the last 7 days: total time, seven quiet bars with today in accent, and four figures: books finished this year, listening streak, podcasts this week, and time saved by speed and skip silence.
+  - History lists big jumps (a minute or more, also made while paused) and sleep timer stops, with Go back to where you were. On the You tab it covers everything and opens the player; in the player's More sheet it covers what is playing now.
+  - Every stretch of listening is saved on the phone (not in Drive) and kept for two years.
+
 ### Fixed
 - "End of chapter" in a book's last chapter, and "End of episode", now really stop, also with something in Up next. Before, the next item could start at full volume while you slept (audit B1). "End of episode" now stops where a skipped outro begins.
 - Adding a bookmark, Mark played, Cancel download, Remove download and Up next from a sheet are no longer lost when the sheet closes at once (B2). A cancelled episode download no longer comes back as "Queued" and downloads again on the next start.
@@ -27,7 +33,7 @@ Audit: [docs/audits/round-03-2026-12-12.md](docs/audits/round-03-2026-12-12.md)
 
 ### Safety net
 - A new test upgrades a database made by the very first version through every migration, and Room checks the result against the app's tables column by column, exactly as it does on the phone. A migration mistake now fails the build instead of stopping the app from opening after an update (B9). Robolectric runs Room for this on the build machine.
-- New unit tests: what happens at the end of an item with each sleep timer, safe restore ids, and the M4B guards.
+- New unit tests: what happens at the end of an item with each sleep timer, safe restore ids, the M4B guards, stats, History and the session recorder. The migration test now also covers the new listening table (version 5).
 
 ### Not done (and why)
 - U7, a bigger chapter pill: Compose already widens small touch areas to 48 dp, and a taller pill would crowd the calm player.

@@ -56,8 +56,9 @@ import no.highres.audiobook.ui.theme.Space
 import no.highres.audiobook.ui.theme.Theme
 import no.highres.audiobook.ui.theme.TouchTarget
 import no.highres.audiobook.ui.upnext.UpNextSheet
+import no.highres.audiobook.ui.you.HistorySheet
 
-private enum class PlayerSheet { SPEED, SLEEP, CHAPTERS, MORE, BOOKMARKS, UP_NEXT }
+private enum class PlayerSheet { SPEED, SLEEP, CHAPTERS, MORE, BOOKMARKS, UP_NEXT, HISTORY }
 
 /** Full-screen player: big cover, chapter-relative scrubber, three round controls, speed and sleep. */
 @Composable
@@ -240,12 +241,15 @@ fun PlayerScreen(now: NowPlaying, onClose: () -> Unit) {
             onChapters = { sheet = PlayerSheet.CHAPTERS },
             onBookmarks = { sheet = PlayerSheet.BOOKMARKS },
             onUpNext = { sheet = PlayerSheet.UP_NEXT },
+            onHistory = { sheet = PlayerSheet.HISTORY },
             onDismiss = { sheet = null }
         )
 
         PlayerSheet.BOOKMARKS -> BookmarksSheet(now, onDismiss = { sheet = null })
 
         PlayerSheet.UP_NEXT -> UpNextSheet(onPlaying = { sheet = null }, onDismiss = { sheet = null })
+
+        PlayerSheet.HISTORY -> HistorySheet(now.item.id, onDismiss = { sheet = null })
 
         null -> Unit
     }

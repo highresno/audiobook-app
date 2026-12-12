@@ -272,4 +272,24 @@
     <string name="in_up_next">In Up next</string>
     <string name="move_up">Move up</string>
     <string name="move_down">Move down</string>
+
+    <!-- You: listening stats and History -->
+    <string name="last_seven_days">Last 7 days</string>
+    <string name="stats_empty">Your listening shows up here once you play something.</string>
+    <string name="week_bars_description">Minutes listened per day this week. Today: %1$s.</string>
+    <string name="kpi_books_finished">Books finished in %1$d</string>
+    <plurals name="streak_days">
+        <item quantity="one">%d day</item>
+        <item quantity="other">%d days</item>
+    </plurals>
+    <string name="kpi_streak">Listening streak</string>
+    <string name="kpi_podcasts">Podcasts this week</string>
+    <string name="kpi_saved">Saved by speed and silence</string>
+    <string name="history">History</string>
+    <string name="history_empty">Big jumps and sleep timer stops show up here, so you can always go back.</string>
+    <string name="history_ahead">Skipped ahead %1$s</string>
+    <string name="history_back">Went back %1$s</string>
+    <string name="history_sleep">Sleep timer stopped</string>
+    <string name="history_when">%1$s at %2$s</string>
+    <string name="go_back">Go back</string>
 </resources>

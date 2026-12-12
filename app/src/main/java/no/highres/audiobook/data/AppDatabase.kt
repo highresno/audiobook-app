@@ -15,9 +15,10 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         Bookmark::class,
         Podcast::class,
         Episode::class,
-        QueueItem::class
+        QueueItem::class,
+        ListenSession::class
     ],
-    version = 4,
+    version = 5,
     exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -29,6 +30,8 @@ abstract class AppDatabase : RoomDatabase() {
 
     abstract fun queue(): QueueDao
 
+    abstract fun sessions(): ListenSessionDao
+
     companion object {
         fun create(context: Context): AppDatabase =
             Room.databaseBuilder(context, AppDatabase::class.java, "audiobook.db")
@@ -36,7 +39,9 @@ abstract class AppDatabase : RoomDatabase() {
                 .build()
 
         /** Every migration, oldest first. MigrationTest upgrades a version 1 database with these. */
-        internal val ALL_MIGRATIONS: Array<Migration> by lazy { arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4) }
+        internal val ALL_MIGRATIONS: Array<Migration> by lazy {
+            arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+        }
 
         internal val MIGRATION_1_2 = object : Migration(1, 2) {
             override fun migrate(db: SupportSQLiteDatabase) {
@@ -80,6 +85,21 @@ abstract class AppDatabase : RoomDatabase() {
                         "`itemId` TEXT NOT NULL, `position` INTEGER NOT NULL)"
                 )
                 db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_queue_items_itemId` ON `queue_items` (`itemId`)")
+            }
+        }
+
+        /** Step 4: listening history and stats. Must match [ListenSession] exactly, or Room refuses to open. */
+        internal val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `listen_sessions` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "`itemId` TEXT NOT NULL, `startedAt` INTEGER NOT NULL, `endedAt` INTEGER NOT NULL, " +
+                        "`fromMs` INTEGER NOT NULL, `toMs` INTEGER NOT NULL, `endReason` TEXT NOT NULL)"
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_listen_sessions_itemId` ON `listen_sessions` (`itemId`)")
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_listen_sessions_startedAt` ON `listen_sessions` (`startedAt`)"
+                )
             }
         }
     }

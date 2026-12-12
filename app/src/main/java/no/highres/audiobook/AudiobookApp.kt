@@ -17,10 +17,16 @@ class AudiobookApp : Application() {
             container.podcasts.requeueDownloads()
             container.podcasts.ensurePeriodicRefresh()
             container.upNext.removeGone()
+            // Stats look back a year; keep two, then let old listening go.
+            container.db.sessions().deleteBefore(System.currentTimeMillis() - KEEP_SESSIONS_MS)
         }
         if (container.updater.enabled) {
             UpdateWorker.schedule(this)
             container.appScope.launch { container.updater.check(userAsked = false) }
         }
+    }
+
+    private companion object {
+        const val KEEP_SESSIONS_MS = 2 * 365 * 24 * 60 * 60 * 1000L
     }
 }

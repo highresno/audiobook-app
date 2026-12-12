@@ -23,3 +23,5 @@ Reusable Compose building blocks. Check here before creating a new one. Add a ro
 | AudioSettingsSheet | ui/player/PlayerSheets.kt | Speed, skip silence and voice boost, for the player and a podcast's settings. |
 | UpNextSheet | ui/upnext/UpNextSheet.kt | The Up next queue: Play now, Remove, long-press to drag (Move up/down for TalkBack). Opened from the Podcasts tab and the player's More. |
 | NotFound | ui/components/NotFound.kt | A page whose book or podcast is gone: one muted line and Back, never a blank screen. |
+| StatsSection | ui/you/StatsSection.kt | The You tab's last-7-days number, week bars and four figures. |
+| HistoryRows / HistorySheet | ui/you/HistoryList.kt | History lines with Go back: on the You tab (all items) and as the player's History sheet (the item playing). |

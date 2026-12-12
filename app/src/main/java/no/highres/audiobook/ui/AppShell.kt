@@ -199,7 +199,7 @@ fun AppShell() {
                         onOpenPlayer = { playerOpen = true }
                     )
 
-                    else -> YouScreen()
+                    else -> YouScreen(onOpenPlayer = { playerOpen = true })
                 }
             }
         }

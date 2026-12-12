@@ -206,10 +206,11 @@ fun MoreSheet(
     onChapters: () -> Unit,
     onBookmarks: () -> Unit,
     onUpNext: () -> Unit,
+    onHistory: () -> Unit,
     onDismiss: () -> Unit
 ) {
     if (now.item.isEpisode) {
-        EpisodeMoreSheet(now, onUpNext, onDismiss)
+        EpisodeMoreSheet(now, onUpNext, onHistory, onDismiss)
         return
     }
     val container = LocalContainer.current
@@ -236,6 +237,7 @@ fun MoreSheet(
         }
         ListRow(stringResource(R.string.bookmarks), icon = R.drawable.ic_bookmarks, onClick = onBookmarks)
         UpNextRow(onUpNext)
+        ListRow(stringResource(R.string.history), icon = R.drawable.ic_history, onClick = onHistory)
     }
 }
 
@@ -253,7 +255,7 @@ private fun UpNextRow(onClick: () -> Unit) {
 
 /** An episode has no chapters or bookmarks: offer played state and the download instead. */
 @Composable
-private fun EpisodeMoreSheet(now: NowPlaying, onUpNext: () -> Unit, onDismiss: () -> Unit) {
+private fun EpisodeMoreSheet(now: NowPlaying, onUpNext: () -> Unit, onHistory: () -> Unit, onDismiss: () -> Unit) {
     val container = LocalContainer.current
     val episode by remember(now.item.id) { container.db.podcasts().observeEpisode(now.item.id) }
         .collectAsState(initial = null)
@@ -296,6 +298,7 @@ private fun EpisodeMoreSheet(now: NowPlaying, onUpNext: () -> Unit, onDismiss: (
             }
         }
         UpNextRow(onUpNext)
+        ListRow(stringResource(R.string.history), icon = R.drawable.ic_history, onClick = onHistory)
     }
 }
 

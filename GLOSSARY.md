@@ -33,8 +33,10 @@ One row per concept. Code names are generic and stable. UI names can change.
 | Bookmark | `Bookmark` | data/Bookmark.kt | Position plus optional note. |
 | Up next | `UpNext` / `QueueItem` / `queue()` | player/UpNext.kt, data/QueueItem.kt | One queue mixing books and episodes. When an item plays to its end (or an episode reaches its outro skip), the first item in Up next is taken out and plays, unless the sleep timer meant to stop there (`EndOfItem`, player/EndOfItem.kt). |
 | Play now | `UpNextSheet` `onPlay` | ui/upnext/UpNextSheet.kt | Take an item out of Up next and play it at once. |
-| History | `ListenSession` | data/ListenSession.kt | Also used to undo a mis-seek. |
-| Stats | `stats` | ui/you/ | Computed from ListenSession. |
+| Listening session | `ListenSession` / `SessionRecorder` | data/ListenSession.kt, player/SessionRecorder.kt | One unbroken stretch of playing, from play or a seek to the next pause, seek or end. Stays on the phone. |
+| History | `History` / `HistoryEvent` / `HistorySheet` | stats/History.kt, ui/you/HistoryList.kt | Big moves (60 s or more) and sleep timer stops, found from listening sessions, each with Go back. |
+| Go back | `PlaybackEngine.goBack` | player/PlaybackEngine.kt | Return to where the listener was before a History event. |
+| Stats | `Stats` / `ListeningStats` / `StatsSection` | stats/ListeningStats.kt, ui/you/StatsSection.kt | Last 7 days, streak, books finished this year, podcasts this week, time saved by speed and silence. Computed from listening sessions. |
 | Google Drive | `drive` | drive/ | Folder "Lydbøker", drive.file scope. |
 | Backed up | `StorageState.BACKED_UP` | data/Book.kt | Drive copy verified by MD5. |
 | Upload failed | `StorageState.UPLOAD_FAILED` | data/Book.kt | Upload gave up; the book page and tile offer Retry (`DriveSync.retryUpload`). |

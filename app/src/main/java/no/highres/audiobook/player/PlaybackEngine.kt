@@ -35,6 +35,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import no.highres.audiobook.data.Chapter
+import no.highres.audiobook.data.SessionEnd
 import no.highres.audiobook.podcast.IntroOutro
 
 /** What the UI shows about the loaded item (a book or an episode). Positions are in the whole item. */
@@ -70,7 +71,8 @@ class PlaybackEngine(
     private val store: ListeningStore,
     private val scope: CoroutineScope,
     val settings: PlaybackSettings,
-    private val upNext: UpNext
+    private val upNext: UpNext,
+    private val sessions: SessionRecorder
 ) {
     // Podcast hosts often redirect from http to https through trackers; Media3 refuses that unless allowed.
     private val dataSources = DefaultDataSource.Factory(
@@ -189,6 +191,9 @@ class PlaybackEngine(
     private var playbackError = false
     private var playbackOffline = false
     private var sleepAtEndWhenKnown = false
+
+    /** Why playing is about to stop, for the listening session; a plain pause when not set. */
+    private var stopReason: SessionEnd? = null
     private val shake = ShakeDetector(context) { onShake() }
 
     init {
@@ -229,6 +234,7 @@ class PlaybackEngine(
                     reason: Int
                 ) {
                     if (reason == Player.DISCONTINUITY_REASON_SEEK) {
+                        sessions.seeked(timeline.toBook(oldPosition.mediaItemIndex, oldPosition.positionMs), position())
                         publish()
                         if (!player.isPlaying) saveNow()
                     }
@@ -249,7 +255,10 @@ class PlaybackEngine(
         }
         val prepared = prepare(id) ?: return@withLock false
         // Pause first, so the old item gets its own pause time and position saved.
-        if (player.isPlaying) player.pause()
+        if (player.isPlaying) {
+            stopReason = SessionEnd.SWITCHED
+            player.pause()
+        }
         saveNow()
         apply(prepared)
         val factory = if (prepared.streams) streamSources else fileSources
@@ -259,6 +268,16 @@ class PlaybackEngine(
         player.playWhenReady = play
         publish()
         true
+    }
+
+    /**
+     * History's Go back: [itemId] at [positionMs], loaded first if another item is playing. Returns false when the
+     * item has no audio on the phone, so nothing else moves.
+     */
+    suspend fun goBack(itemId: String, positionMs: Long): Boolean {
+        if (!load(itemId, play = false)) return false
+        seekTo(positionMs)
+        return true
     }
 
     /** For a headset or car asking to resume after the app was closed: loads the last item without playing. */
@@ -525,6 +544,7 @@ class PlaybackEngine(
             }
             clearPause()
         }
+        item?.let { sessions.start(it.id, position()) }
         if (sleepMode != SleepTimerMode.Off) shake.start()
         lastTickAt = SystemClock.elapsedRealtime()
         ticker?.cancel()
@@ -540,8 +560,11 @@ class PlaybackEngine(
         ticker?.cancel()
         ticker = null
         shake.stop()
+        val ended = player.playbackState == Player.STATE_ENDED
+        sessions.end(position(), if (ended) SessionEnd.FINISHED else stopReason ?: SessionEnd.PAUSED)
+        stopReason = null
         val it = item ?: return
-        if (player.playbackState == Player.STATE_ENDED) return
+        if (ended) return
         val now = System.currentTimeMillis()
         pausedAtWallMs = now
         scope.launch { store.setPausedAt(it, now) }
@@ -559,6 +582,7 @@ class PlaybackEngine(
         if (remaining != null) {
             player.volume = SleepTimerLogic.volume(remaining)
             if (SleepTimerLogic.shouldStop(remaining)) {
+                stopReason = SessionEnd.SLEEP_TIMER
                 player.pause()
                 setSleep(SleepTimerMode.Off)
                 stoppedBySleep = true
@@ -569,7 +593,10 @@ class PlaybackEngine(
             IntroOutro.reachedEnd(position(), knownDuration(), it.outroSkipSec)
         ) {
             // Skip outro: the episode is done here, and Up next moves on unless the sleep timer said stop.
-            if (!stoppedBySleep) player.pause()
+            if (!stoppedBySleep) {
+                stopReason = SessionEnd.FINISHED
+                player.pause()
+            }
             markFinished()
             endOfItem(stoppedBySleep)
         }

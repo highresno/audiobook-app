@@ -15,10 +15,13 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import java.time.ZoneId
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import no.highres.audiobook.R
 import no.highres.audiobook.drive.ConnectState
 import no.highres.audiobook.settings.DriveSettings
+import no.highres.audiobook.stats.Stats
 import no.highres.audiobook.ui.LocalContainer
 import no.highres.audiobook.ui.components.ListRow
 import no.highres.audiobook.ui.components.ToggleRow
@@ -28,7 +31,7 @@ import no.highres.audiobook.ui.theme.Space
 import no.highres.audiobook.ui.theme.Theme
 
 @Composable
-fun YouScreen() {
+fun YouScreen(onOpenPlayer: () -> Unit) {
     val container = LocalContainer.current
     val drive by container.settings.drive.collectAsState(initial = DriveSettings())
     val connector = rememberDriveConnector()
@@ -41,12 +44,19 @@ fun YouScreen() {
             color = c.text,
             modifier = Modifier.padding(horizontal = Space.s5, vertical = Space.s4)
         )
-        Text(
-            stringResource(R.string.google_drive),
-            style = Theme.type.titleSm,
-            color = c.text,
-            modifier = Modifier.padding(horizontal = Space.s5, vertical = Space.s2)
-        )
+        val since = remember { System.currentTimeMillis() - STATS_DAYS * DAY_MS }
+        val stats by remember {
+            container.db.sessions().observeSince(since).map {
+                Stats.compute(it, System.currentTimeMillis(), ZoneId.systemDefault())
+            }
+        }.collectAsState(initial = null)
+        stats?.let { StatsSection(it) }
+        val history = rememberHistory(limit = YOU_HISTORY_LIMIT)
+        if (!history.isNullOrEmpty()) {
+            SectionTitle(stringResource(R.string.history))
+            HistoryRows(history, showTitle = true, onWentBack = onOpenPlayer)
+        }
+        SectionTitle(stringResource(R.string.google_drive))
         when {
             !drive.connected || drive.needsReconnect -> ListRow(
                 title = stringResource(
@@ -114,3 +124,18 @@ fun YouScreen() {
         UpdatesSection()
     }
 }
+
+/** A section heading on the You tab, with room above it. */
+@Composable
+private fun SectionTitle(text: String) {
+    Text(
+        text,
+        style = Theme.type.titleSm,
+        color = Theme.colors.text,
+        modifier = Modifier.padding(start = Space.s5, end = Space.s5, top = Space.s6, bottom = Space.s2)
+    )
+}
+
+private const val STATS_DAYS = 400L
+private const val DAY_MS = 24 * 60 * 60 * 1000L
+private const val YOU_HISTORY_LIMIT = 4
