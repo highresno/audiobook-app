@@ -836,10 +836,11 @@ class PlaybackEngine(
     private fun playNextInQueue() {
         val keep = sleepMode as? SleepTimerMode.Minutes
         val generation = loadGeneration
+        val ended = item?.id
         scope.launch {
             // The listener picked something else in the meantime: leave it playing.
             if (loadGeneration != generation) return@launch
-            val started = upNext.playNext { id -> load(id, play = true) }
+            val started = upNext.playNext(ended) { id -> load(id, play = true) }
             if (started && keep != null) setSleep(keep)
         }
     }

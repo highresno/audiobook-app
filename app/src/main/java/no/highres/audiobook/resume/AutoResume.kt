@@ -9,6 +9,8 @@ import android.content.Context
 import android.content.IntentSender
 import android.os.Build
 import androidx.annotation.RequiresApi
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import no.highres.audiobook.settings.AppSettings
 import no.highres.audiobook.settings.ResumeDevice
 
@@ -46,12 +48,16 @@ class AutoResume(private val context: Context, private val settings: AppSettings
     }
 
     /** Saves a picked device, switched on, and starts listening for it. */
-    suspend fun added(info: AssociationInfo, fallbackName: String) {
-        val address = info.deviceMacAddress?.toString()?.uppercase() ?: return
+    suspend fun added(info: AssociationInfo, fallbackName: String) = addLock.withLock {
+        val address = info.deviceMacAddress?.toString()?.uppercase() ?: return@withLock
+        // Android reports a new pairing both to the picker's result and to its callback: handle it once.
+        if (settings.resumeDevicesNow().any { it.associationId == info.id && it.enabled }) return@withLock
         val name = info.displayName?.toString()?.takeIf { it.isNotBlank() } ?: fallbackName
         settings.addResumeDevice(ResumeDevice(info.id, address, name, enabled = true))
         observe(info.id, address, true)
     }
+
+    private val addLock = Mutex()
 
     /** The switch in "Resume when connected". */
     suspend fun setEnabled(device: ResumeDevice, enabled: Boolean) {

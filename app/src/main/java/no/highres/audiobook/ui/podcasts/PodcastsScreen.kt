@@ -32,6 +32,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
 import no.highres.audiobook.R
 import no.highres.audiobook.data.PodcastWithNew
 import no.highres.audiobook.ui.LocalContainer
@@ -56,7 +57,8 @@ fun PodcastsScreen(onOpenPodcast: (String) -> Unit, onOpenPlayer: () -> Unit) {
     var adding by rememberSaveable { mutableStateOf(false) }
     var upNextOpen by rememberSaveable { mutableStateOf(false) }
 
-    LaunchedEffect(Unit) { container.podcasts.refreshAll(REFRESH_EVERY_MS) }
+    // In the app's scope, so leaving the tab never cuts a refresh short.
+    LaunchedEffect(Unit) { container.appScope.launch { container.podcasts.refreshAll(REFRESH_EVERY_MS) } }
 
     val list = podcasts ?: return
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = Space.s8)) {

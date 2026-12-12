@@ -106,10 +106,27 @@ object LibrarySnapshotJson {
      * Books in library.json that can't be restored (audio not fully in Drive) and this phone doesn't have.
      * They are carried into every later backup instead of being dropped.
      */
-    fun carried(snapshot: LibrarySnapshot, knownIds: Set<String>): List<SnapshotBook> {
+    fun carried(
+        snapshot: LibrarySnapshot,
+        knownIds: Set<String>,
+        knownSourceKeys: Set<String> = emptySet()
+    ): List<SnapshotBook> {
         val restorable = restorable(snapshot).map { it.id }.toSet()
-        return snapshot.books.filter { isSafeId(it.id) && it.id !in restorable && it.id !in knownIds }
+        return snapshot.books.filter {
+            isSafeId(it.id) && it.id !in restorable && !isOnPhone(it, knownIds, knownSourceKeys)
+        }
     }
+
+    /**
+     * Books in library.json that this phone doesn't have yet and can be restored. A book counts as on the phone by
+     * id, or by its audio's source key: the same files imported again on a new install get a new id, and restoring
+     * the old copy too would show the book twice.
+     */
+    fun missing(snapshot: LibrarySnapshot, knownIds: Set<String>, knownSourceKeys: Set<String>): List<SnapshotBook> =
+        restorable(snapshot).filter { !isOnPhone(it, knownIds, knownSourceKeys) }
+
+    private fun isOnPhone(b: SnapshotBook, knownIds: Set<String>, knownSourceKeys: Set<String>): Boolean =
+        b.id in knownIds || (b.sourceKey.isNotEmpty() && b.sourceKey in knownSourceKeys)
 
     fun encodeBooks(books: List<SnapshotBook>): String =
         json.encodeToString(ListSerializer(SnapshotBook.serializer()), books)

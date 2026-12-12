@@ -8,6 +8,27 @@ Audit: [docs/audits/round-07-2026-12-12.md](docs/audits/round-07-2026-12-12.md)
 
 ### Fixed
 - Play from earbuds, the widget, the lock screen or the car after the app was closed resumes your book again (audit C1, critical). Since round 6 it started an empty player, marked the book or episode as finished and jumped to Up next. The engine now gives the player the files itself, only skips loading when the player really holds them, and never marks an item finished or starts Up next when nothing actually played to the end. Tests cover both rules.
+- Saving the Edit book sheet can no longer crash the app (M3). A picked image is copied into the app the moment you pick it, because Android's permission to read it ends when the app is closed; Save waits while a cover is still being copied or downloaded, and if saving fails the sheet says so instead of closing. The Edit podcast sheet works the same way, and leftover preview images are cleaned up.
+- Connecting Google Drive on a new phone no longer shows a book twice when you had already imported the same files again (M2). A book counts as on the phone by its id or by its audio's fingerprint, so the Drive copy isn't restored a second time.
+- "Play Dune on Audiobook" from Assistant on the phone plays the best match and opens the player (M1). With no title it continues what you last listened to. Before, the app just opened.
+- A book or episode that was in Up next while it played is taken out of Up next when it ends, instead of starting over from the beginning (M5).
+- A failed upload now waits for Retry on the book page instead of being tried again on every app start (M6), so the tile no longer flips between "Upload failed" and "Uploading".
+- The notification, lock screen and car show your own skip buttons (for example "15" back and "30" forward) instead of "previous/next track" icons, and they follow the lengths you pick on the You tab.
+- The Library shows a calm note when Google Drive can't be reached: "Can't reach Google Drive. New books upload when you're back online." as in the design.
+- A podcast page says "Checking for new episodes…" while its feed loads.
+- The Continue card says "Now playing" while that book plays.
+- Free up space tells a Drive error apart from having no internet (L5); in both cases nothing is deleted.
+- The You tab's listening stats move on to a new day at midnight even when nothing was played (L7).
+- Leaving the Podcasts tab while podcasts refresh no longer holds back the next refresh for 15 minutes (L3), and unfollowing a podcast during its refresh no longer logs a database error (L4).
+- Picking a device for Resume when connected sets it up once, not twice (L10).
+- On Android 15, a very long import stops its notification politely when Android's daily limit for background copying is reached, instead of the app being closed (L2).
+- A compiler warning in the tab bar is gone (L11).
+
+### Deferred
+- Progress across the whole book on the lock screen, notification and car for books made of many MP3 files (M4). Doing it means either a custom timeline in the session player or joining the files into one media source; both change how positions are mapped everywhere and need a phone to test. The app's own player already shows the whole book.
+- Engine-level tests with a real ExoPlayer under Robolectric (they need `media3-test-utils` and a fake store). The C1 decisions are now pure, tested functions instead.
+- Locking down which apps may control playback or read covers (L8) and the install entry point (L9): low impact, and a wrong allow-list could break Android Auto or System UI without a way to test here.
+- Silence splitting and ID3 chapters for single-file MP3 books, web cover search, series grouping, a one-tap Bookmark in the player (the prototype keeps it under More), an R8 build, committed Room schemas.
 
 ## Round 6 — 2026-12-12
 

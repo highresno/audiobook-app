@@ -65,7 +65,7 @@ sealed interface ConnectState {
 /** library.json exists in Drive but this version of the app cannot read it. */
 class UnreadableLibraryException : IllegalStateException("library.json in Google Drive could not be read")
 
-enum class FreeUpResult { FREED, NOT_BACKED_UP, CHANGED_IN_DRIVE, NEEDS_RECONNECT, OFFLINE }
+enum class FreeUpResult { FREED, NOT_BACKED_UP, CHANGED_IN_DRIVE, NEEDS_RECONNECT, OFFLINE, DRIVE_ERROR }
 
 /** Everything Drive: connecting, queuing uploads and downloads, freeing space, backup and restore of the library. */
 class DriveSync(
@@ -139,7 +139,9 @@ class DriveSync(
         if (!drive.connected) return
         db.books().all().forEach { b ->
             when (b.storage) {
-                StorageState.LOCAL, StorageState.UPLOADING, StorageState.UPLOAD_FAILED -> enqueueUpload(b.id)
+                // A failed upload waits for Retry on the book page; starting it again on every app start would
+                // flip the tile between "Upload failed" and "Uploading" and spend data on an error that stays.
+                StorageState.LOCAL, StorageState.UPLOADING -> enqueueUpload(b.id)
 
                 StorageState.DOWNLOADING -> work.enqueueUniqueWork(
                     downloadName(b.id),
@@ -315,6 +317,9 @@ class DriveSync(
             return@withContext FreeUpResult.NEEDS_RECONNECT
         } catch (e: CancellationException) {
             throw e
+        } catch (_: DriveApi.HttpException) {
+            // Drive answered, but with an error: not the same as having no connection.
+            return@withContext FreeUpResult.DRIVE_ERROR
         } catch (_: Exception) {
             return@withContext FreeUpResult.OFFLINE
         }
@@ -405,8 +410,9 @@ class DriveSync(
      */
     private suspend fun restoreMissing(snapshot: LibrarySnapshot): Int {
         val known = db.books().allIds().toSet()
-        val restorable = LibrarySnapshotJson.restorable(snapshot).filter { it.id !in known }
-        carriedBooks.save(LibrarySnapshotJson.carried(snapshot, known))
+        val knownKeys = db.books().allSourceKeys().toSet()
+        val restorable = LibrarySnapshotJson.missing(snapshot, known, knownKeys)
+        carriedBooks.save(LibrarySnapshotJson.carried(snapshot, known, knownKeys))
         var count = 0
         for (s in restorable) {
             val dir = BookImporter.bookDir(context, s.id)

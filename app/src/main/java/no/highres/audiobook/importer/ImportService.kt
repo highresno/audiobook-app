@@ -66,6 +66,15 @@ class ImportService : Service() {
         return START_NOT_STICKY
     }
 
+    /**
+     * Android 15 limits how long a data-sync service may run each day. When the limit is reached the service must
+     * stop at once or the app is closed; the copy itself goes on in the app as long as Android lets it.
+     */
+    override fun onTimeout(startId: Int, fgsType: Int) {
+        ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+        stopSelf()
+    }
+
     override fun onDestroy() {
         scope.cancel()
         super.onDestroy()

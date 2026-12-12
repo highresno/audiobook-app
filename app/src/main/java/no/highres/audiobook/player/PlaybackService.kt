@@ -4,7 +4,9 @@ import android.app.PendingIntent
 import android.content.Intent
 import androidx.annotation.OptIn
 import androidx.media3.common.MediaItem
+import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.session.CommandButton
 import androidx.media3.session.LibraryResult
 import androidx.media3.session.MediaLibraryService
 import androidx.media3.session.MediaLibraryService.LibraryParams
@@ -14,10 +16,13 @@ import androidx.media3.session.SessionError
 import com.google.common.collect.ImmutableList
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.guava.future
+import kotlinx.coroutines.launch
 import no.highres.audiobook.AppContainer
 import no.highres.audiobook.AudiobookApp
 import no.highres.audiobook.MainActivity
+import no.highres.audiobook.R
 import no.highres.audiobook.auto.BrowseIds
 import no.highres.audiobook.auto.CarLibrary
 
@@ -28,6 +33,7 @@ import no.highres.audiobook.auto.CarLibrary
 @OptIn(UnstableApi::class)
 class PlaybackService : MediaLibraryService() {
     private var session: MediaLibrarySession? = null
+    private var buttonsJob: Job? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -41,7 +47,43 @@ class PlaybackService : MediaLibraryService() {
         val library = CarLibrary(this, container.db, container.upNext)
         session = MediaLibrarySession.Builder(this, container.engine.sessionPlayer, Callback(container, library))
             .setSessionActivity(open)
+            .setMediaButtonPreferences(skipButtons(PlaybackSettings()))
             .build()
+        // The notification, lock screen and car show the listener's own skip lengths, not "previous/next track".
+        buttonsJob = container.appScope.launch {
+            container.settings.playback.collect { prefs ->
+                session?.setMediaButtonPreferences(skipButtons(PlaybackSettings.from(prefs)))
+            }
+        }
+    }
+
+    private fun skipButtons(s: PlaybackSettings): List<CommandButton> {
+        val backSec = s.skipBackMs / 1000
+        val forwardSec = s.skipForwardMs / 1000
+        val back = CommandButton.Builder(iconFor(SkipIcons.back(backSec)))
+            .setPlayerCommand(Player.COMMAND_SEEK_BACK)
+            .setDisplayName(resources.getQuantityString(R.plurals.skip_back, backSec.toInt(), backSec.toInt()))
+            .setSlots(CommandButton.SLOT_BACK)
+            .build()
+        val forward = CommandButton.Builder(iconFor(SkipIcons.forward(forwardSec)))
+            .setPlayerCommand(Player.COMMAND_SEEK_FORWARD)
+            .setDisplayName(resources.getQuantityString(R.plurals.skip_forward, forwardSec.toInt(), forwardSec.toInt()))
+            .setSlots(CommandButton.SLOT_FORWARD)
+            .build()
+        return listOf(back, forward)
+    }
+
+    private fun iconFor(icon: SkipIcon): Int = when (icon) {
+        SkipIcon.BACK_5 -> CommandButton.ICON_SKIP_BACK_5
+        SkipIcon.BACK_10 -> CommandButton.ICON_SKIP_BACK_10
+        SkipIcon.BACK_15 -> CommandButton.ICON_SKIP_BACK_15
+        SkipIcon.BACK_30 -> CommandButton.ICON_SKIP_BACK_30
+        SkipIcon.BACK -> CommandButton.ICON_SKIP_BACK
+        SkipIcon.FORWARD_5 -> CommandButton.ICON_SKIP_FORWARD_5
+        SkipIcon.FORWARD_10 -> CommandButton.ICON_SKIP_FORWARD_10
+        SkipIcon.FORWARD_15 -> CommandButton.ICON_SKIP_FORWARD_15
+        SkipIcon.FORWARD_30 -> CommandButton.ICON_SKIP_FORWARD_30
+        SkipIcon.FORWARD -> CommandButton.ICON_SKIP_FORWARD
     }
 
     @OptIn(UnstableApi::class)
@@ -145,6 +187,8 @@ class PlaybackService : MediaLibraryService() {
     }
 
     override fun onDestroy() {
+        buttonsJob?.cancel()
+        buttonsJob = null
         // The player belongs to the engine and lives as long as the process.
         session?.release()
         session = null

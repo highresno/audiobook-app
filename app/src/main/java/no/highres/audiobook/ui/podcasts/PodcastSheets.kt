@@ -20,22 +20,26 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
+import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import no.highres.audiobook.R
 import no.highres.audiobook.data.DownloadState
 import no.highres.audiobook.data.Episode
+import no.highres.audiobook.data.PendingImage
 import no.highres.audiobook.data.Podcast
 import no.highres.audiobook.podcast.IntroOutro
 import no.highres.audiobook.ui.LocalContainer
@@ -141,15 +145,32 @@ fun EditPodcastSheet(p: Podcast, onDismiss: () -> Unit) {
     val container = LocalContainer.current
     val c = Theme.colors
     var name by rememberSaveable { mutableStateOf(p.shownTitle) }
-    var picked by rememberSaveable { mutableStateOf<Uri?>(null) }
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    // A picked image is copied to the cache at once and kept as a path: the permission to read it ends with the
+    // app's process, so Save after Android closed the app would otherwise fail.
+    var picked by rememberSaveable { mutableStateOf<String?>(null) }
+    var copying by remember { mutableStateOf(false) }
     var useFeedImage by rememberSaveable { mutableStateOf(false) }
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) {
-            picked = uri
-            useFeedImage = false
+            copying = true
+            scope.launch {
+                PendingImage.copy(context, p.id, uri)?.let { path ->
+                    PendingImage.discard(picked)
+                    picked = path
+                    useFeedImage = false
+                }
+                copying = false
+            }
         }
     }
-    Sheet(onDismiss, title = stringResource(R.string.edit)) {
+    val dismiss: () -> Unit = {
+        val leftover = picked
+        container.appScope.launch { PendingImage.discard(leftover) }
+        onDismiss()
+    }
+    Sheet(dismiss, title = stringResource(R.string.edit)) {
         Column(
             Modifier.fillMaxWidth().padding(horizontal = Space.s5),
             verticalArrangement = Arrangement.spacedBy(Space.s3)
@@ -167,7 +188,7 @@ fun EditPodcastSheet(p: Podcast, onDismiss: () -> Unit) {
                 val preview = picked
                 if (preview != null) {
                     AsyncImage(
-                        model = preview,
+                        model = File(preview),
                         contentDescription = null,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.size(72.dp).clip(RoundedCornerShape(Radius.md))
@@ -186,6 +207,8 @@ fun EditPodcastSheet(p: Podcast, onDismiss: () -> Unit) {
                     icon = R.drawable.ic_rss,
                     horizontalPadding = 0.dp,
                     onClick = {
+                        val leftover = picked
+                        scope.launch { PendingImage.discard(leftover) }
                         picked = null
                         useFeedImage = true
                     }
@@ -201,9 +224,13 @@ fun EditPodcastSheet(p: Podcast, onDismiss: () -> Unit) {
             )
             PrimaryButton(
                 stringResource(R.string.save),
+                enabled = !copying,
                 onClick = {
                     container.appScope.launch {
-                        picked?.let { container.podcasts.setImage(p.id, it) }
+                        picked?.let { path ->
+                            runCatching { container.podcasts.setImage(p.id, Uri.fromFile(File(path))) }
+                            PendingImage.discard(path)
+                        }
                         if (useFeedImage) container.podcasts.resetImage(p.id)
                         container.podcasts.rename(p.id, name)
                         onDismiss()

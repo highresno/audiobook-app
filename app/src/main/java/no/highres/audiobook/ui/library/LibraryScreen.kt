@@ -34,10 +34,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -46,6 +50,7 @@ import no.highres.audiobook.data.Book
 import no.highres.audiobook.data.BookStatus
 import no.highres.audiobook.data.StorageState
 import no.highres.audiobook.drive.TransferState
+import no.highres.audiobook.net.online
 import no.highres.audiobook.player.NowPlaying
 import no.highres.audiobook.ui.LocalContainer
 import no.highres.audiobook.ui.components.CoverImage
@@ -96,6 +101,8 @@ fun LibraryScreen(onImport: () -> Unit, onOpenBook: (String) -> Unit, onPlay: (S
     }
 
     val drive by container.settings.drive.collectAsState(initial = null)
+    val context = LocalContext.current
+    val online by remember { context.online() }.collectAsState(initial = true)
     val all = books ?: return
     val driveState = drive ?: return
     if (all.isEmpty() && !driveState.connected && !driveState.skipped) {
@@ -149,6 +156,8 @@ fun LibraryScreen(onImport: () -> Unit, onOpenBook: (String) -> Unit, onPlay: (S
         }
         if (driveState.needsReconnect) {
             item(span = { GridItemSpan(maxLineSpan) }) { ReconnectNote() }
+        } else if (driveState.connected && !online) {
+            item(span = { GridItemSpan(maxLineSpan) }) { OfflineNote() }
         }
         if (continueBook != null && !searching) {
             item(span = { GridItemSpan(maxLineSpan) }) {
@@ -295,7 +304,12 @@ private fun ContinueCard(book: Book, nowState: State<NowPlaying?>, onOpen: () ->
     ) {
         CoverImage(book.coverPath, book.title, Modifier.size(84.dp))
         Column(Modifier.weight(1f)) {
-            Text(stringResource(R.string.library_continue), style = Theme.type.label, color = c.textMuted)
+            val playing = isThis && now!!.isPlaying
+            Text(
+                stringResource(if (playing) R.string.now_playing else R.string.library_continue),
+                style = Theme.type.label,
+                color = c.textMuted
+            )
             Text(
                 book.title,
                 style = Theme.type.titleSm,
@@ -468,6 +482,20 @@ private fun ReconnectNote() {
             modifier = Modifier.weight(1f)
         )
         Text(stringResource(R.string.reconnect), style = Theme.type.bodyStrong, color = c.accent)
+    }
+}
+
+/** Google Drive can't be reached: a calm note, as in the prototype. Uploads wait and start by themselves. */
+@Composable
+private fun OfflineNote() {
+    val c = Theme.colors
+    Row(
+        Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite },
+        verticalAlignment = Alignment.Top,
+        horizontalArrangement = Arrangement.spacedBy(Space.s2)
+    ) {
+        Icon(painterResource(R.drawable.ic_cloud_off), null, tint = c.warning, modifier = Modifier.size(16.dp))
+        Text(stringResource(R.string.drive_offline_note), style = Theme.type.small, color = c.textMuted)
     }
 }
 

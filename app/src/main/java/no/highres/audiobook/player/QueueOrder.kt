@@ -17,4 +17,11 @@ object QueueOrder {
         val steps = (offsetPx / rowPx).let { if (it >= 0) (it + 0.5f).toInt() else (it - 0.5f).toInt() }
         return (from + steps).coerceIn(0, count - 1)
     }
+
+    /**
+     * Which queued ids Up next may start after [endedId] finished: never the item that just ended (queued while it
+     * played), which would start it over at once. That one is done, so it leaves the queue.
+     */
+    fun afterEnd(ids: List<String>, endedId: String?): Pair<List<String>, List<String>> =
+        ids.partition { it != endedId }
 }

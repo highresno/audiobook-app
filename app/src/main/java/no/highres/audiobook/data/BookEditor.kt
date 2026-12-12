@@ -1,7 +1,6 @@
 package no.highres.audiobook.data
 
 import android.content.Context
-import android.net.Uri
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -20,18 +19,7 @@ class BookEditor(private val context: Context, private val books: BookDao) {
         )
     }
 
-    /** Copies a picked image into the book folder and uses it as the cover. */
-    suspend fun setCoverFromUri(id: String, uri: Uri) = withContext(Dispatchers.IO) {
-        val b = books.get(id) ?: return@withContext
-        val dir = BookImporter.bookDir(context, id).apply { mkdirs() }
-        val target = File(dir, "cover-${System.currentTimeMillis()}.jpg")
-        context.contentResolver.openInputStream(uri)?.use { input -> target.outputStream().use { input.copyTo(it) } }
-            ?: return@withContext
-        b.coverPath?.let { old -> if (old.startsWith(dir.absolutePath)) File(old).delete() }
-        books.setCover(id, target.absolutePath)
-    }
-
-    /** Saves downloaded image bytes as the cover. */
+    /** Saves image bytes (picked or downloaded) as the cover. */
     suspend fun setCoverFromBytes(id: String, bytes: ByteArray) = withContext(Dispatchers.IO) {
         val b = books.get(id) ?: return@withContext
         val dir = BookImporter.bookDir(context, id).apply { mkdirs() }

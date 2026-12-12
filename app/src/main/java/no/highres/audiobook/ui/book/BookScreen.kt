@@ -350,6 +350,7 @@ fun BookScreen(bookId: String, onBack: () -> Unit, onPlay: (String) -> Unit, onD
                         FreeUpResult.CHANGED_IN_DRIVE -> R.string.free_up_changed
                         FreeUpResult.NEEDS_RECONNECT -> R.string.drive_needs_reconnect
                         FreeUpResult.OFFLINE -> R.string.free_up_offline
+                        FreeUpResult.DRIVE_ERROR -> R.string.free_up_drive_error
                     }
                     checkingDrive = false
                 }

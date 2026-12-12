@@ -57,7 +57,7 @@ import no.highres.audiobook.ui.you.YouScreen
 
 private const val NOTE_MS = 3_000L
 
-enum class Tab(@StringRes val label: Int, @DrawableRes val icon: Int) {
+enum class Tab(@param:StringRes val label: Int, @param:DrawableRes val icon: Int) {
     Library(R.string.tab_library, R.drawable.ic_books),
     Podcasts(R.string.tab_podcasts, R.drawable.ic_microphone_2),
     You(R.string.tab_you, R.drawable.ic_user)

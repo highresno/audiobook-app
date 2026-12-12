@@ -18,8 +18,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import java.time.LocalDate
 import java.time.ZoneId
-import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
 import no.highres.audiobook.R
 import no.highres.audiobook.drive.ConnectState
@@ -50,9 +55,10 @@ fun YouScreen(onOpenPlayer: () -> Unit) {
             modifier = Modifier.padding(horizontal = Space.s5, vertical = Space.s4)
         )
         val since = remember { System.currentTimeMillis() - STATS_DAYS * DAY_MS }
+        // Recomputed when listening is saved and when the day changes, so "today" is never yesterday.
         val stats by remember {
-            container.db.sessions().observeSince(since).map {
-                Stats.compute(it, System.currentTimeMillis(), ZoneId.systemDefault())
+            combine(container.db.sessions().observeSince(since), dayChanges()) { sessions, _ ->
+                Stats.compute(sessions, System.currentTimeMillis(), ZoneId.systemDefault())
             }
         }.collectAsState(initial = null)
         stats?.let { StatsSection(it) }
@@ -173,3 +179,13 @@ internal fun SectionTitle(text: String) {
 private const val STATS_DAYS = 400L
 private const val DAY_MS = 24 * 60 * 60 * 1000L
 private const val YOU_HISTORY_LIMIT = 4
+
+/** Emits today's date, and again each time the day changes. */
+private fun dayChanges(): Flow<LocalDate> = flow {
+    while (true) {
+        emit(LocalDate.now())
+        delay(DAY_CHECK_MS)
+    }
+}.distinctUntilChanged()
+
+private const val DAY_CHECK_MS = 60_000L

@@ -123,16 +123,19 @@ class Podcasts(private val context: Context, private val dao: PodcastDao, privat
             )
         }
         // A podcast followed with an empty feed should not light up its whole back catalogue later.
-        dao.insertEpisodes(fresh.map { it.toEpisode(id, isNew = known.isNotEmpty()) })
+        // Unfollowed while the feed loaded: its episodes have nowhere to go, which is fine.
+        if (dao.get(id) == null) return false
+        runCatching { dao.insertEpisodes(fresh.map { it.toEpisode(id, isNew = known.isNotEmpty()) }) }
+            .onFailure { Log.i(TAG, "Episodes of an unfollowed podcast were dropped: ${it.message}") }
         return true
     }
 
     /** Refreshes every podcast, at most once per [minIntervalMs]. */
     suspend fun refreshAll(minIntervalMs: Long = 0) = refreshLock.withLock {
-        val now = System.currentTimeMillis()
-        if (now - lastRefreshAllAt < minIntervalMs) return@withLock
-        lastRefreshAllAt = now
+        if (System.currentTimeMillis() - lastRefreshAllAt < minIntervalMs) return@withLock
         dao.all().forEach { refresh(it.id) }
+        // Counted from when it finished, so a refresh cut short never holds back the next one.
+        lastRefreshAllAt = System.currentTimeMillis()
     }
 
     /** The listener has seen the episode list, so nothing there is new any more. */

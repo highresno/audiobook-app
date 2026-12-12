@@ -36,4 +36,16 @@ class QueueOrderTest {
         assertEquals(0, QueueOrder.dropIndex(2, -900f, 100f, 4))
         assertEquals(2, QueueOrder.dropIndex(2, 50f, 0f, 4))
     }
+
+    @Test
+    fun theItemThatJustEndedIsNeverStartedAgain() {
+        val (next, done) = QueueOrder.afterEnd(ids, endedId = "b")
+        assertEquals(listOf("a", "c", "d"), next)
+        assertEquals(listOf("b"), done)
+    }
+
+    @Test
+    fun withNothingEndedEveryQueuedItemMayStart() {
+        assertEquals(ids to emptyList<String>(), QueueOrder.afterEnd(ids, endedId = null))
+    }
 }

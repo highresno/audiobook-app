@@ -1,6 +1,5 @@
 package no.highres.audiobook.ui.book
 
-import android.content.Context
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -44,14 +43,12 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.core.net.toUri
 import coil3.compose.AsyncImage
 import java.io.File
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import no.highres.audiobook.R
 import no.highres.audiobook.data.Book
+import no.highres.audiobook.data.PendingImage
 import no.highres.audiobook.metadata.MetadataMatch
 import no.highres.audiobook.ui.LocalContainer
 import no.highres.audiobook.ui.components.CoverImage
@@ -82,11 +79,28 @@ fun EditBookSheet(
     var author by rememberSaveable { mutableStateOf(book.author) }
     var series by rememberSaveable { mutableStateOf(book.series.orEmpty()) }
     var number by rememberSaveable { mutableStateOf(book.seriesIndex?.let { formatIndex(it) }.orEmpty()) }
-    // A new cover is only a preview until Save, so closing the sheet keeps everything as it was. It is kept as
-    // text (a picked image's content:// link, or a downloaded cover's file), so turning the phone keeps it.
+    // A new cover is only a preview until Save, so closing the sheet keeps everything as it was. It is copied to
+    // the cache at once and kept as a file path, so turning the phone, or Android closing the app, keeps it.
     var pendingCover by rememberSaveable { mutableStateOf<String?>(null) }
+    var copying by remember { mutableStateOf(false) }
+    var saveFailed by remember { mutableStateOf(false) }
     val pickCover = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-        if (uri != null) pendingCover = uri.toString()
+        if (uri != null) {
+            copying = true
+            scope.launch {
+                PendingImage.copy(context, book.id, uri)?.let { path ->
+                    PendingImage.discard(pendingCover)
+                    pendingCover = path
+                }
+                copying = false
+            }
+        }
+    }
+    // Closing without Save drops the preview's file.
+    val dismiss: () -> Unit = {
+        val leftover = pendingCover
+        container.appScope.launch { PendingImage.discard(leftover) }
+        onDismiss()
     }
     var matches by remember { mutableStateOf<List<MetadataMatch>?>(null) }
     var searching by remember { mutableStateOf(false) }
@@ -105,7 +119,7 @@ fun EditBookSheet(
     val c = Theme.colors
     val fieldColors = fieldColors()
 
-    Sheet(onDismiss = onDismiss, title = title, scrollable = false) {
+    Sheet(onDismiss = dismiss, title = title, scrollable = false) {
         // Scrolls and makes room for the keyboard, so Save is always reachable on small phones and with large text.
         Column(
             Modifier
@@ -154,7 +168,10 @@ fun EditBookSheet(
                         applying = m
                         scope.launch {
                             container.metadata.download(url)?.let { bytes ->
-                                pendingCover = savePendingCover(context, book.id, bytes)
+                                PendingImage.save(context, book.id, bytes)?.let { path ->
+                                    PendingImage.discard(pendingCover)
+                                    pendingCover = path
+                                }
                             }
                             applying = null
                         }
@@ -196,22 +213,24 @@ fun EditBookSheet(
                     modifier = Modifier.width(96.dp)
                 )
             }
+            if (saveFailed) {
+                Text(stringResource(R.string.save_failed), style = Theme.type.caption, color = c.warning)
+            }
+            // Waits for a cover that is still being copied or downloaded, so Save never drops it.
             PrimaryButton(
                 stringResource(R.string.save),
+                enabled = !copying && applying == null,
                 onClick = {
-                    scope.launch {
-                        pendingCover?.let { cover ->
-                            if (cover.startsWith(CONTENT_SCHEME)) {
-                                container.editor.setCoverFromUri(book.id, cover.toUri())
-                            } else {
-                                val file = File(cover)
-                                val bytes = withContext(Dispatchers.IO) { file.takeIf { it.exists() }?.readBytes() }
-                                bytes?.let { container.editor.setCoverFromBytes(book.id, it) }
-                                file.delete()
+                    // Saved in the app's scope, so closing the sheet never cancels it half-way.
+                    container.appScope.launch {
+                        val saved = runCatching {
+                            pendingCover?.let { cover ->
+                                PendingImage.read(cover)?.let { container.editor.setCoverFromBytes(book.id, it) }
+                                PendingImage.discard(cover)
                             }
+                            container.editor.saveDetails(book.id, name, author, series, number.toDoubleOrNull())
                         }
-                        container.editor.saveDetails(book.id, name, author, series, number.toDoubleOrNull())
-                        onDismiss()
+                        if (saved.isSuccess) onDismiss() else saveFailed = true
                     }
                 },
                 modifier = Modifier.fillMaxWidth().padding(top = Space.s2)
@@ -220,18 +239,7 @@ fun EditBookSheet(
     }
 }
 
-private const val CONTENT_SCHEME = "content:"
-
-private fun pendingCoverModel(pending: String): Any =
-    if (pending.startsWith(CONTENT_SCHEME)) pending.toUri() else File(pending)
-
-/** Keeps a downloaded cover in the cache until Save, so it survives the phone turning. */
-private suspend fun savePendingCover(context: Context, bookId: String, bytes: ByteArray): String? =
-    withContext(Dispatchers.IO) {
-        runCatching {
-            File(context.cacheDir, "pending-cover-$bookId").apply { writeBytes(bytes) }.absolutePath
-        }.getOrNull()
-    }
+private fun pendingCoverModel(pending: String): Any = File(pending)
 
 @Composable
 private fun OnlineMatches(

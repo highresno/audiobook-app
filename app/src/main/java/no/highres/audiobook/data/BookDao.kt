@@ -180,6 +180,10 @@ interface BookDao {
     @Query("SELECT id FROM books")
     suspend fun allIds(): List<String>
 
+    /** What identifies each book's audio across installs (empty for books from before it was kept). */
+    @Query("SELECT sourceKey FROM books WHERE sourceKey != ''")
+    suspend fun allSourceKeys(): List<String>
+
     @Query("DELETE FROM books WHERE id = :id")
     suspend fun delete(id: String)
 }

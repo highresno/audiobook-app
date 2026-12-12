@@ -81,6 +81,33 @@ class DrivePureTest {
     }
 
     @Test
+    fun aBookImportedAgainOnANewPhoneIsNotRestoredTwice() {
+        val inDrive = SnapshotBook(
+            id = "old-id",
+            title = "Book",
+            author = "Author",
+            durationMs = 1000,
+            positionMs = 10,
+            speed = 1f,
+            skipSilence = false,
+            voiceBoost = false,
+            status = "IN_PROGRESS",
+            sourceKey = "same-files",
+            addedAt = 1,
+            files = listOf(SnapshotFile(0, "a.m4b", 10, 1000, "abc", "drive1")),
+            chapters = emptyList()
+        )
+        val other = inDrive.copy(id = "other", sourceKey = "other-files")
+        val noKey = inDrive.copy(id = "no-key", sourceKey = "")
+        val halfUploaded = inDrive.copy(id = "half", files = listOf(SnapshotFile(0, "b.mp3", 10, 1000, "abc", null)))
+        val snap = LibrarySnapshot(savedAt = 3, books = listOf(inDrive, other, noKey, halfUploaded))
+        // This phone imported the same files under a new id; an empty key never matches anything.
+        val keys = setOf("same-files", "")
+        assertEquals(listOf(other, noKey), LibrarySnapshotJson.missing(snap, knownIds = setOf("new-id"), keys))
+        assertEquals(emptyList<SnapshotBook>(), LibrarySnapshotJson.carried(snap, setOf("new-id"), keys))
+    }
+
+    @Test
     fun settingsTravelInLibraryJson() {
         val snap = LibrarySnapshot(
             savedAt = 1,

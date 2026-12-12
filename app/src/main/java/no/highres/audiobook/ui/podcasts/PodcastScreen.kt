@@ -127,6 +127,17 @@ fun PodcastScreen(podcastId: String, onBack: () -> Unit, onOpenPlayer: () -> Uni
                 modifier = Modifier.padding(start = Space.s5, end = Space.s5, top = Space.s6, bottom = Space.s2)
             )
         }
+        // A quiet note while the feed is checked, so the listener knows new episodes may still appear.
+        if (refreshing) {
+            item {
+                Text(
+                    stringResource(R.string.checking_episodes),
+                    style = Theme.type.caption,
+                    color = c.textMuted,
+                    modifier = Modifier.padding(horizontal = Space.s5, vertical = Space.s1)
+                )
+            }
+        }
         if (refreshFailed) {
             item {
                 Text(

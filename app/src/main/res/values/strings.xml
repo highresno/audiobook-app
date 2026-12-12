@@ -12,6 +12,7 @@
     <string name="play">Play</string>
     <string name="pause">Pause</string>
     <string name="save">Save</string>
+    <string name="save_failed">Couldn’t save. Try again.</string>
     <string name="cancel">Cancel</string>
     <string name="edit">Edit</string>
     <string name="try_again">Try again</string>
@@ -151,6 +152,7 @@
     <string name="drive_scope_hint">The app can only see files it creates.</string>
     <string name="drive_not_connected">Books stay on this phone only until you connect.</string>
     <string name="drive_needs_reconnect">Google Drive access has expired. Reconnect to keep backing up.</string>
+    <string name="drive_offline_note">Can’t reach Google Drive. New books upload when you’re back online.</string>
     <string name="drive_connected">Connected to the Lydbøker folder</string>
     <string name="last_backup">Library backed up %1$s</string>
     <string name="no_backup_yet">Library not backed up yet</string>
@@ -179,6 +181,7 @@
     <string name="free_up_not_backed_up">This book isn’t fully in Google Drive yet, so it stays on the phone.</string>
     <string name="free_up_changed">The copy in Google Drive doesn’t match this phone’s copy, so nothing was removed. It’s being uploaded again.</string>
     <string name="free_up_offline">Couldn’t check Google Drive. Connect to the internet and try again.</string>
+    <string name="free_up_drive_error">Google Drive couldn’t check the copy right now. Nothing was deleted. Try again later.</string>
     <string name="uploading_book">Uploading “%1$s”</string>
     <string name="downloading_book">Downloading “%1$s”</string>
     <string name="channel_drive">Google Drive transfers</string>
@@ -230,6 +233,7 @@
     </plurals>
     <string name="episodes">Episodes</string>
     <string name="no_episodes">No episodes yet.</string>
+    <string name="checking_episodes">Checking for new episodes…</string>
     <string name="refresh_failed">Couldn’t check for new episodes. Showing the ones on your phone.</string>
     <string name="refresh_failed_empty">Couldn’t load episodes. Check your connection and open the podcast again.</string>
     <string name="podcast_settings">Settings</string>

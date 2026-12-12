@@ -1,12 +1,14 @@
 package no.highres.audiobook
 
 import android.Manifest
+import android.app.SearchManager
 import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
+import android.provider.MediaStore
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
@@ -25,6 +27,7 @@ import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.google.common.util.concurrent.ListenableFuture
 import kotlinx.coroutines.launch
+import no.highres.audiobook.auto.CarLibrary
 import no.highres.audiobook.player.PlaybackService
 import no.highres.audiobook.settings.ThemeMode
 import no.highres.audiobook.ui.AppShell
@@ -85,13 +88,17 @@ class MainActivity : ComponentActivity() {
 
     /**
      * The widget opens the player (or its sleep timer). The "Update ready" notification opens the app and shows
-     * Android's install dialog.
+     * Android's install dialog. Voice search on the phone ("play Dune on Audiobook") plays the best match.
      */
     private fun handleIntent(intent: Intent?) {
         val container = (application as AudiobookApp).container
         when (intent?.action) {
             ACTION_OPEN_PLAYER -> container.playerRequest.value = PlayerRequest.PLAYER
+
             ACTION_OPEN_SLEEP -> container.playerRequest.value = PlayerRequest.SLEEP_TIMER
+
+            MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH ->
+                playFromSearch(intent.getStringExtra(SearchManager.QUERY))
         }
         if (intent?.action != UpdateNotification.ACTION_INSTALL) return
         val updater = (application as AudiobookApp).container.updater
@@ -100,6 +107,19 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch {
             if (updater.state.value !is UpdateState.Ready) updater.check(userAsked = true)
             updater.install()
+        }
+    }
+
+    /** Plays what voice search asked for, or continues the last item when it named nothing, then opens the player. */
+    private fun playFromSearch(query: String?) {
+        val container = (application as AudiobookApp).container
+        container.appScope.launch {
+            val library = CarLibrary(applicationContext, container.db, container.upNext)
+            val id = query?.takeIf { it.isNotBlank() }?.let { library.bestMatch(it) }
+                ?: container.engine.loadedId()
+                ?: container.listening.lastPlayedId()
+                ?: return@launch
+            if (container.engine.load(id, play = true)) container.playerRequest.value = PlayerRequest.PLAYER
         }
     }
 
