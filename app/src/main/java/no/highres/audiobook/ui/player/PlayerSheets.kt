@@ -18,6 +18,7 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -34,6 +35,8 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import no.highres.audiobook.R
 import no.highres.audiobook.data.Chapter
@@ -45,6 +48,7 @@ import no.highres.audiobook.ui.LocalContainer
 import no.highres.audiobook.ui.components.IconAction
 import no.highres.audiobook.ui.components.ListRow
 import no.highres.audiobook.ui.components.PrimaryButton
+import no.highres.audiobook.ui.components.SecondaryButton
 import no.highres.audiobook.ui.components.Sheet
 import no.highres.audiobook.ui.components.TextAction
 import no.highres.audiobook.ui.components.ToggleRow
@@ -280,16 +284,17 @@ fun MoreSheet(
     now: NowPlaying,
     onChapters: () -> Unit,
     onBookmarks: () -> Unit,
+    onAddBookmark: (Long) -> Unit,
     onUpNext: () -> Unit,
     onHistory: () -> Unit,
     onDismiss: () -> Unit
 ) {
     if (now.item.isEpisode) {
-        EpisodeMoreSheet(now, onBookmarks, onUpNext, onHistory, onDismiss)
+        EpisodeMoreSheet(now, onBookmarks, onAddBookmark, onUpNext, onHistory, onDismiss)
         return
     }
     Sheet(onDismiss) {
-        AddBookmarkRow(now, onBookmarks)
+        AddBookmarkRow(onAddBookmark)
         if (now.chapters.isNotEmpty()) {
             ListRow(
                 stringResource(R.string.chapters),
@@ -309,15 +314,70 @@ fun MoreSheet(
     }
 }
 
-/** Adds a bookmark where the book or episode is now, then shows the list so a note can be added. */
+/** Marks where the book or episode is now; the "Bookmark added" sheet then offers a note. */
 @Composable
-private fun AddBookmarkRow(now: NowPlaying, onBookmarks: () -> Unit) {
+private fun AddBookmarkRow(onAddBookmark: (Long) -> Unit) {
     val container = LocalContainer.current
     ListRow(stringResource(R.string.add_bookmark), icon = R.drawable.ic_bookmark, onClick = {
-        val at = container.engine.position()
-        container.appScope.launch { container.bookmarks.add(now.item.id, now.item.isEpisode, at) }
-        onBookmarks()
+        onAddBookmark(container.engine.position())
     })
+}
+
+/**
+ * "Bookmark added": the bookmark is saved at once at [atMs]; a note is optional. Skip keeps it without one.
+ * Saved in the app's scope, so closing the sheet never loses the bookmark.
+ */
+@Composable
+fun BookmarkAddedSheet(now: NowPlaying, atMs: Long, onDismiss: () -> Unit) {
+    val container = LocalContainer.current
+    val c = Theme.colors
+    var bookmarkId by rememberSaveable(atMs) { mutableStateOf<Long?>(null) }
+    var note by rememberSaveable(atMs) { mutableStateOf("") }
+    val pending = remember(atMs) { mutableStateOf<Deferred<Long>?>(null) }
+    LaunchedEffect(atMs) {
+        if (bookmarkId != null) return@LaunchedEffect
+        val adding = container.appScope.async { container.bookmarks.add(now.item.id, now.item.isEpisode, atMs) }
+        pending.value = adding
+        bookmarkId = adding.await()
+    }
+    val chapter = now.chapters.getOrNull(chapterAt(now.chapters.map { it.startMs }, atMs))
+    Sheet(onDismiss, title = stringResource(R.string.bookmark_added)) {
+        Text(
+            listOfNotNull(chapter?.title ?: now.item.title, clock(atMs)).joinToString(" · "),
+            style = Theme.type.caption,
+            color = c.textMuted,
+            modifier = Modifier.padding(horizontal = Space.s5)
+        )
+        OutlinedTextField(
+            note,
+            { note = it },
+            label = { Text(stringResource(R.string.note_optional)) },
+            placeholder = { Text(stringResource(R.string.note_placeholder)) },
+            minLines = 3,
+            colors = fieldColors(),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = Space.s5, vertical = Space.s3).imePadding()
+        )
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = Space.s5, vertical = Space.s2),
+            horizontalArrangement = Arrangement.spacedBy(Space.s3, Alignment.End)
+        ) {
+            SecondaryButton(stringResource(R.string.skip), onClick = onDismiss)
+            PrimaryButton(
+                stringResource(R.string.save_note),
+                enabled = note.isNotBlank(),
+                onClick = {
+                    val text = note.trim()
+                    val known = bookmarkId
+                    val adding = pending.value
+                    container.appScope.launch {
+                        val id = known ?: adding?.await() ?: return@launch
+                        container.bookmarks.setNote(id, now.item.isEpisode, text)
+                    }
+                    onDismiss()
+                }
+            )
+        }
+    }
 }
 
 /** Opens Up next, with how many items wait there. */
@@ -337,6 +397,7 @@ private fun UpNextRow(onClick: () -> Unit) {
 private fun EpisodeMoreSheet(
     now: NowPlaying,
     onBookmarks: () -> Unit,
+    onAddBookmark: (Long) -> Unit,
     onUpNext: () -> Unit,
     onHistory: () -> Unit,
     onDismiss: () -> Unit
@@ -346,7 +407,7 @@ private fun EpisodeMoreSheet(
         .collectAsState(initial = null)
     val e = episode
     Sheet(onDismiss) {
-        AddBookmarkRow(now, onBookmarks)
+        AddBookmarkRow(onAddBookmark)
         ListRow(
             stringResource(if (now.item.finished) R.string.mark_unplayed else R.string.mark_played),
             icon = R.drawable.ic_circle_check,

@@ -3,6 +3,9 @@ package no.highres.audiobook.drive
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 
 /** Everything needed to rebuild the library from Drive. Stored as `library.json` in the Lydbøker folder. */
 @Serializable
@@ -97,6 +100,11 @@ object LibrarySnapshotJson {
     fun decode(text: String): LibrarySnapshot? =
         runCatching { json.decodeFromString(LibrarySnapshot.serializer(), text) }.getOrNull()
             ?.takeIf { it.version <= VERSION }
+
+    /** True when [text] is a library.json written by a newer app than this one (its version is higher). */
+    fun isNewer(text: String): Boolean = runCatching {
+        json.parseToJsonElement(text).jsonObject["version"]?.jsonPrimitive?.intOrNull
+    }.getOrNull()?.let { it > VERSION } == true
 
     /** Only books whose audio is fully in Drive can be restored. */
     fun restorable(snapshot: LibrarySnapshot): List<SnapshotBook> = snapshot.books.filter { b ->

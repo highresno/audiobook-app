@@ -41,4 +41,27 @@ class SleepTimerLogicTest {
         )
         assertEquals(SleepTimerMode.Off, SleepTimerLogic.extend(SleepTimerMode.Off, 0, 1f))
     }
+
+    @Test
+    fun onlyAPauseByHandDuringTheFadeCancelsTheTimer() {
+        // The listener paused: play-when-ready is off and the engine gave no reason.
+        assertTrue(SleepTimerLogic.pausedByHandWhileFading(5_000, engineStopped = false, playWhenReady = false))
+        // A notification sound took the audio for a moment: play-when-ready stays on.
+        assertFalse(SleepTimerLogic.pausedByHandWhileFading(5_000, engineStopped = false, playWhenReady = true))
+        // The engine itself stopped (the timer ran out, or the item switched).
+        assertFalse(SleepTimerLogic.pausedByHandWhileFading(5_000, engineStopped = true, playWhenReady = false))
+        // Not fading yet, or no timer.
+        assertFalse(SleepTimerLogic.pausedByHandWhileFading(60_000, engineStopped = false, playWhenReady = false))
+        assertFalse(SleepTimerLogic.pausedByHandWhileFading(null, engineStopped = false, playWhenReady = false))
+    }
+
+    @Test
+    fun endOfEpisodeWaitingForTheLengthHasNoTimeLeftYet() {
+        val waiting = SleepTimerMode.EndOfChapter(SleepTimerLogic.END_NOT_KNOWN_MS)
+        assertTrue(SleepTimerLogic.waitsForLength(waiting))
+        assertEquals(null, SleepTimerLogic.remainingMs(waiting, 10_000, 1f))
+        assertFalse(SleepTimerLogic.shouldStop(SleepTimerLogic.remainingMs(waiting, 10_000, 1f)))
+        assertFalse(SleepTimerLogic.waitsForLength(SleepTimerMode.EndOfChapter(100_000)))
+        assertFalse(SleepTimerLogic.waitsForLength(SleepTimerMode.Off))
+    }
 }

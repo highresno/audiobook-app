@@ -31,6 +31,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -68,7 +69,7 @@ import no.highres.audiobook.ui.theme.TouchTarget
 import no.highres.audiobook.ui.upnext.UpNextSheet
 import no.highres.audiobook.ui.you.HistorySheet
 
-private enum class PlayerSheet { SPEED, SLEEP, CHAPTERS, MORE, BOOKMARKS, UP_NEXT, HISTORY }
+private enum class PlayerSheet { SPEED, SLEEP, CHAPTERS, MORE, BOOKMARKS, BOOKMARK_ADDED, UP_NEXT, HISTORY }
 
 /** Full-screen player: big cover, chapter-relative scrubber, three round controls, speed and sleep. */
 @Composable
@@ -77,6 +78,7 @@ fun PlayerScreen(now: NowPlaying, onClose: () -> Unit) {
     val prefs by LocalContainer.current.settings.playback.collectAsState(initial = PlaybackPrefs())
     val c = Theme.colors
     var sheet by rememberSaveable { mutableStateOf<PlayerSheet?>(null) }
+    var bookmarkAt by rememberSaveable { mutableLongStateOf(0L) }
     // The widget's sleep button opens the player with the sleep timer sheet.
     val request by LocalContainer.current.playerRequest.collectAsState()
     val requests = LocalContainer.current.playerRequest
@@ -287,12 +289,18 @@ fun PlayerScreen(now: NowPlaying, onClose: () -> Unit) {
             now,
             onChapters = { sheet = PlayerSheet.CHAPTERS },
             onBookmarks = { sheet = PlayerSheet.BOOKMARKS },
+            onAddBookmark = { at ->
+                bookmarkAt = at
+                sheet = PlayerSheet.BOOKMARK_ADDED
+            },
             onUpNext = { sheet = PlayerSheet.UP_NEXT },
             onHistory = { sheet = PlayerSheet.HISTORY },
             onDismiss = { sheet = null }
         )
 
         PlayerSheet.BOOKMARKS -> BookmarksSheet(now, onDismiss = { sheet = null })
+
+        PlayerSheet.BOOKMARK_ADDED -> BookmarkAddedSheet(now, bookmarkAt, onDismiss = { sheet = null })
 
         PlayerSheet.UP_NEXT -> UpNextSheet(onPlaying = { sheet = null }, onDismiss = { sheet = null })
 

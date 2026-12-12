@@ -76,7 +76,9 @@ class AppContainer(val context: Context) {
             appScope,
             PlaybackSettings(),
             upNext,
-            SessionRecorder(db.sessions(), appScope)
+            SessionRecorder(db.sessions(), appScope),
+            // A pause sends the place you stopped to the Drive backup a few minutes later.
+            onPaused = { appScope.launch { if (settings.driveNow().connected) drive.scheduleBackup() } }
         ).also { engine ->
             // Skip intervals and smart rewind follow the You tab at once.
             appScope.launch { settings.playback.collect { engine.settings = PlaybackSettings.from(it) } }

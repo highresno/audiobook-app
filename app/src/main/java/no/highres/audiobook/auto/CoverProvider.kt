@@ -4,6 +4,7 @@ import android.content.ContentProvider
 import android.content.ContentValues
 import android.database.Cursor
 import android.net.Uri
+import android.os.Binder
 import android.os.ParcelFileDescriptor
 import java.io.File
 import java.io.FileNotFoundException
@@ -19,6 +20,11 @@ class CoverProvider : ContentProvider() {
 
     override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor {
         if (mode != "r") throw SecurityException("Covers are read-only")
+        // Only Android Auto, the system and this app: another app can't look covers up by guessing ids.
+        val ownPackage = context?.packageName.orEmpty()
+        if (!TrustedCallers.allowed(callingPackage, ownPackage, trusted = false, uid = Binder.getCallingUid())) {
+            throw SecurityException("Covers are only for Android Auto and the system")
+        }
         val segments = uri.pathSegments
         if (segments.size != 2) throw FileNotFoundException(uri.toString())
         val (kind, id) = segments

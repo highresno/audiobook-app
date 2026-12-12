@@ -57,6 +57,9 @@ object FileDurations {
         return true
     }
 
+    /** Index of the first file of unknown (0) length, or 0 when every length is known. */
+    fun firstUnknown(durations: List<Long>): Int = durations.indexOfFirst { it <= 0 }.coerceAtLeast(0)
+
     /**
      * Moves a position from the old file lengths to the corrected ones, so it keeps pointing at the same spot in
      * the same file (a bookmark, a History entry). A spot past a file's new end goes to that end.

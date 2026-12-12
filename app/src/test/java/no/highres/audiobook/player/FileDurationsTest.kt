@@ -72,4 +72,11 @@ class FileDurationsTest {
         // An unknown (0) length learned later: a bookmark at its start keeps its offset.
         assertEquals(100_000L, FileDurations.remap(listOf(100_000L, 0L), listOf(100_000L, 50_000L), 100_000L))
     }
+
+    @Test
+    fun firstUnknownFileIsWhereMeasuringStarts() {
+        assertEquals(1, FileDurations.firstUnknown(listOf(60_000L, 0L, 0L)))
+        assertEquals(0, FileDurations.firstUnknown(listOf(0L, 60_000L)))
+        assertEquals(0, FileDurations.firstUnknown(listOf(60_000L, 60_000L)))
+    }
 }

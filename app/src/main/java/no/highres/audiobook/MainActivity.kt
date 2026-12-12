@@ -125,7 +125,10 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
-        (application as AudiobookApp).container.updater.foreground = true
+        (application as AudiobookApp).container.updater.apply {
+            foreground = true
+            onForeground()
+        }
         // Binding a controller keeps the playback service (and its notification) alive while we play.
         val token = SessionToken(this, ComponentName(this, PlaybackService::class.java))
         controller = MediaController.Builder(this, token).buildAsync()

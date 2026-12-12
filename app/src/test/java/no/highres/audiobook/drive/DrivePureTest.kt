@@ -126,4 +126,12 @@ class DrivePureTest {
         assertNull(LibrarySnapshotJson.decode("{not json"))
         assertEquals(0, LibrarySnapshotJson.decode("""{"version":1,"savedAt":1,"books":[]}""")?.books?.size)
     }
+
+    @Test
+    fun aLibraryFileFromANewerAppIsRecognised() {
+        assertTrue(LibrarySnapshotJson.isNewer("""{"version": 99, "books": []}"""))
+        assertFalse(LibrarySnapshotJson.isNewer("""{"version": ${LibrarySnapshotJson.VERSION}, "books": []}"""))
+        assertFalse(LibrarySnapshotJson.isNewer("not json"))
+        assertFalse(LibrarySnapshotJson.isNewer("""{"books": []}"""))
+    }
 }

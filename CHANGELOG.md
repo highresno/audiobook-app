@@ -2,6 +2,40 @@
 
 Every change to the app, newest first. Each improvement round links its full audit report in `docs/audits/`.
 
+## Round 8 — 2026-12-12
+
+Audit: [docs/audits/round-08-2026-12-12.md](docs/audits/round-08-2026-12-12.md)
+
+### Added
+- "Bookmark added" from the prototype: Add bookmark in the player's More sheet saves the bookmark at once and shows where it is (chapter and time), with an optional note. Skip keeps it without a note; Save note adds one.
+
+### Fixed
+- The lock screen, notification and car show progress through the whole book for books made of many MP3 files, and their scrubber moves through the whole book (B4, deferred twice before). Single-file books already showed the whole book. Chapter-by-chapter progress there was left out on purpose: Android only refreshes the shown length on a track change, so a per-chapter bar would be wrong until then.
+- A book whose earlier files have no known length no longer starts at its very beginning, stops saving your place and then jumps mid-listening (B2). It starts at the first file of unknown length, the player measures the files one by one and places you within a second or so, and if a file can't be measured at all your place is saved normally after 15 seconds of listening. These automatic moves don't show up in History.
+- A notification sound or the assistant during the sleep timer's last 10 seconds no longer cancels the timer, which let the book play all night (B3). Only pausing yourself ends it.
+- Pausing now sends your place to the Google Drive backup a few minutes later, instead of up to half an hour later (B6).
+- Closing the player can no longer get stuck after the playing book was deleted, freed or unfollowed: the next Play doesn't suddenly open the full player, and Back works again (B5).
+- Changing speed from Android Auto or another controller is remembered for the book or podcast, like a change in the app (B7).
+- Editing a book's title or cover updates the notification, lock screen, car and widget at once, without pausing (B8).
+- "End of chapter" follows the chapter's corrected end when the player measures a file's real length (B9).
+- "End of episode" on a stream that doesn't know its length yet now shows as set right away, and stops at the end once the length is known (B10). Before, the sheet closed and the timer looked off.
+- Marking a book finished from its menu now counts in "books finished this year" (B12).
+- A series number typed with a decimal comma ("2,5") is accepted (B13).
+- Covers and podcast images sent to Google Drive carry their real type (PNG, WebP or JPEG) instead of always JPEG (B14).
+- Episode bookmarks keep the time they were made (B15).
+- The background backup never overwrites a library.json written by a newer version of the app (B16), just as connecting already refused to read one.
+- Only Android Auto, the phone's system (lock screen, media controls, Bluetooth), the Google assistant and the app itself can browse your library or read covers (B17). Other installed apps can no longer list what you listen to. Playback controls are unchanged, so headsets and the lock screen work as before.
+- An update that is ready no longer installs the moment you switch to another app (B18). It installs once the app has been away for five minutes, or on the hourly check as before, so copying a link from another app never restarts it.
+- Cleaning up after an unfinished import only touches folders older than ten minutes, so an import that starts at the same moment can't lose its files (B19).
+
+### Rejected
+- B1, Up next losing the foreground service between two items: Media3 1.8 keeps the service in the foreground for ten minutes after playback stops (its "user engaged" timeout, checked in the library's source), so the few hundred milliseconds between one item ending and the next starting are safe. No change needed.
+
+### Deferred
+- B11: a listening stretch that is still open when Android kills the app is not saved. Low impact; it needs a provisional row written every few seconds.
+- Chapter-by-chapter progress on the lock screen (see B4 above).
+- An R8 build, committed Room schemas, engine tests with a real ExoPlayer, web cover search and series grouping.
+
 ## Round 7 — 2026-12-12
 
 Audit: [docs/audits/round-07-2026-12-12.md](docs/audits/round-07-2026-12-12.md)

@@ -25,6 +25,7 @@ import no.highres.audiobook.MainActivity
 import no.highres.audiobook.R
 import no.highres.audiobook.auto.BrowseIds
 import no.highres.audiobook.auto.CarLibrary
+import no.highres.audiobook.auto.TrustedCallers
 
 /**
  * Puts the engine's player on the lock screen, in the notification, on Bluetooth buttons and in Android Auto.
@@ -99,12 +100,27 @@ class PlaybackService : MediaLibraryService() {
             engine.prepareForResumption() ?: throw UnsupportedOperationException("Nothing to resume")
         }
 
+        /** Browsing the library is for Android Auto, the system and this app; any other app is refused. */
+        private fun mayBrowse(browser: MediaSession.ControllerInfo): Boolean = TrustedCallers.allowed(
+            browser.packageName,
+            container.context.packageName,
+            trusted = browser.isTrusted,
+            uid = browser.uid
+        )
+
+        private fun <T> denied(): LibraryResult<T> = LibraryResult.ofError(SessionError.ERROR_PERMISSION_DENIED)
+
         override fun onGetLibraryRoot(
             session: MediaLibrarySession,
             browser: MediaSession.ControllerInfo,
             params: LibraryParams?
-        ): ListenableFuture<LibraryResult<MediaItem>> =
-            Futures.immediateFuture(LibraryResult.ofItem(library.root(), params))
+        ): ListenableFuture<LibraryResult<MediaItem>> = Futures.immediateFuture(
+            if (mayBrowse(browser)) {
+                LibraryResult.ofItem(library.root(), params)
+            } else {
+                denied<MediaItem>()
+            }
+        )
 
         override fun onGetChildren(
             session: MediaLibrarySession,
@@ -114,6 +130,7 @@ class PlaybackService : MediaLibraryService() {
             pageSize: Int,
             params: LibraryParams?
         ): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> = container.appScope.future {
+            if (!mayBrowse(browser)) return@future denied<ImmutableList<MediaItem>>()
             val all = library.children(parentId)
             LibraryResult.ofItemList(all.page(page, pageSize), params)
         }
@@ -123,6 +140,7 @@ class PlaybackService : MediaLibraryService() {
             browser: MediaSession.ControllerInfo,
             mediaId: String
         ): ListenableFuture<LibraryResult<MediaItem>> = container.appScope.future {
+            if (!mayBrowse(browser)) return@future denied<MediaItem>()
             library.item(mediaId)?.let { LibraryResult.ofItem(it, null) }
                 ?: LibraryResult.ofError<MediaItem>(SessionError.ERROR_BAD_VALUE)
         }
@@ -133,6 +151,7 @@ class PlaybackService : MediaLibraryService() {
             query: String,
             params: LibraryParams?
         ): ListenableFuture<LibraryResult<Void>> = container.appScope.future {
+            if (!mayBrowse(browser)) return@future denied<Void>()
             session.notifySearchResultChanged(browser, query, library.search(query).size, params)
             LibraryResult.ofVoid(params)
         }
@@ -145,6 +164,7 @@ class PlaybackService : MediaLibraryService() {
             pageSize: Int,
             params: LibraryParams?
         ): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> = container.appScope.future {
+            if (!mayBrowse(browser)) return@future denied<ImmutableList<MediaItem>>()
             LibraryResult.ofItemList(library.search(query).page(page, pageSize), params)
         }
 

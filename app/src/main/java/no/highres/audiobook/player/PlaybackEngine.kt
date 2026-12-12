@@ -73,7 +73,9 @@ class PlaybackEngine(
     private val scope: CoroutineScope,
     initialSettings: PlaybackSettings,
     private val upNext: UpNext,
-    private val sessions: SessionRecorder
+    private val sessions: SessionRecorder,
+    /** Called when the listener pauses, so the place they stopped reaches the Drive backup soon. */
+    private val onPaused: () -> Unit = {}
 ) {
     // Podcast hosts often redirect from http to https through trackers; Media3 refuses that unless allowed.
     private val dataSources = DefaultDataSource.Factory(
@@ -137,10 +139,34 @@ class PlaybackEngine(
 
         override fun play() = playFromAnywhere()
 
-        // The notification seekbar and Bluetooth seeks move within the current file: route them through the
-        // engine, so they cancel smart rewind and move an "End of chapter" timer like any other seek.
-        override fun seekTo(positionMs: Long) =
-            this@PlaybackEngine.seekTo(timeline.toBook(player.currentMediaItemIndex, positionMs))
+        // The lock screen, notification and car show the whole book: for a book made of many files, positions
+        // and length are book-wide instead of the current file's (a single-file book already is the whole book).
+        override fun getCurrentPosition(): Long = if (bookWide()) position() else super.getCurrentPosition()
+
+        override fun getContentPosition(): Long = if (bookWide()) position() else super.getContentPosition()
+
+        override fun getDuration(): Long = if (bookWide()) timeline.totalMs else super.getDuration()
+
+        override fun getContentDuration(): Long = if (bookWide()) timeline.totalMs else super.getContentDuration()
+
+        override fun getBufferedPosition(): Long = if (bookWide()) {
+            timeline.toBook(player.currentMediaItemIndex, player.bufferedPosition)
+        } else {
+            super.getBufferedPosition()
+        }
+
+        override fun getContentBufferedPosition(): Long = bufferedPosition
+
+        // The notification seekbar and Bluetooth seeks: route them through the engine, so they cancel smart rewind
+        // and move an "End of chapter" timer like any other seek. Book-wide when the position shown is book-wide.
+        override fun seekTo(positionMs: Long) = this@PlaybackEngine.seekTo(
+            if (bookWide()) positionMs else timeline.toBook(player.currentMediaItemIndex, positionMs)
+        )
+
+        // Speed changed from the car or another controller is remembered like a change in the app.
+        override fun setPlaybackParameters(playbackParameters: PlaybackParameters) = setSpeed(playbackParameters.speed)
+
+        override fun setPlaybackSpeed(speed: Float) = setSpeed(speed)
 
         override fun seekTo(mediaItemIndex: Int, positionMs: Long) =
             this@PlaybackEngine.seekTo(timeline.toBook(mediaItemIndex, positionMs))
@@ -184,6 +210,13 @@ class PlaybackEngine(
         override fun setMediaItems(mediaItems: List<MediaItem>) {
             if (!isLoaded(mediaItems)) super.setMediaItems(mediaItems)
         }
+    }
+
+    /** A loaded book of several files whose lengths are all known: shown book-wide outside the app. */
+    private fun bookWide(): Boolean {
+        val it = item ?: return false
+        val files = timeline.fileDurationsMs
+        return !it.isEpisode && files.size > 1 && files.all { d -> d > 0 }
     }
 
     /**
@@ -234,7 +267,12 @@ class PlaybackEngine(
     private var pausedAtWallMs: Long? = null
     private var playbackError = false
     private var playbackOffline = false
-    private var sleepAtEndWhenKnown = false
+
+    /** Set while the engine itself seeks (placing a saved position), so History doesn't log it as a jump. */
+    private var placingSeek = false
+
+    /** When playing started while a saved position still waited for file lengths (elapsed realtime). */
+    private var pendingPlayingSince: Long? = null
 
     /** The player has been ready since the item was loaded: only then can an "ended" mean the real end. */
     private var readySinceLoad = false
@@ -323,7 +361,14 @@ class PlaybackEngine(
                     reason: Int
                 ) {
                     if (reason == Player.DISCONTINUITY_REASON_SEEK) {
-                        sessions.seeked(timeline.toBook(oldPosition.mediaItemIndex, oldPosition.positionMs), position())
+                        if (placingSeek) {
+                            placingSeek = false
+                        } else {
+                            sessions.seeked(
+                                timeline.toBook(oldPosition.mediaItemIndex, oldPosition.positionMs),
+                                position()
+                            )
+                        }
                         publish()
                         if (!listening) saveNow()
                     }
@@ -443,7 +488,6 @@ class PlaybackEngine(
     }
 
     fun setSleep(mode: SleepTimerMode) {
-        sleepAtEndWhenKnown = false
         sleepMode = mode
         player.volume = 1f
         if (mode != SleepTimerMode.Off && (listening || player.isPlaying)) shake.start() else shake.stop()
@@ -459,9 +503,9 @@ class PlaybackEngine(
             if (total > 0) {
                 setSleep(SleepTimerMode.EndOfChapter(EndOfItem.episodeEndMs(total, item?.outroSkipSec ?: 0)))
             } else {
-                // A stream may not know its length yet: set the timer as soon as it does.
-                setSleep(SleepTimerMode.Off)
-                sleepAtEndWhenKnown = true
+                // A stream may not know its length yet: the timer shows "End of episode" now and gets its stop
+                // point as soon as the length is known.
+                setSleep(SleepTimerMode.EndOfChapter(SleepTimerLogic.END_NOT_KNOWN_MS))
             }
             return
         }
@@ -488,9 +532,13 @@ class PlaybackEngine(
         }
         saveNow()
         store.setFinished(item ?: it, finished)
+        if (finished && !it.isEpisode) sessions.finishedByHand(it.id, position())
         publish()
         return true
     }
+
+    /** A book that is not loaded was marked finished from a menu: it counts in the stats like one listened to the end. */
+    fun recordFinishedByHand(bookId: String, positionMs: Long) = sessions.finishedByHand(bookId, positionMs)
 
     /** Stops and forgets the current item, for example before it is deleted. */
     fun unload() {
@@ -504,6 +552,7 @@ class PlaybackEngine(
         setSleep(SleepTimerMode.Off)
         item = null
         pendingStartMs = null
+        pendingPlayingSince = null
         chapters = emptyList()
         chapterStarts = emptyList()
         timeline = BookTimeline(emptyList())
@@ -530,26 +579,12 @@ class PlaybackEngine(
         } else {
             BookTimeline(loaded.sources.map { s -> s.durationMs })
         }
-        val artwork = it.artwork?.let { a -> if (a.startsWith("http")) Uri.parse(a) else Uri.fromFile(File(a)) }
+        val metadata = metadataFor(it)
         val items = loaded.sources.mapIndexed { index, s ->
             MediaItem.Builder()
                 .setMediaId("${it.id}/$index")
                 .setUri(s.uri)
-                .setMediaMetadata(
-                    MediaMetadata.Builder()
-                        .setTitle(it.title)
-                        .setArtist(it.subtitle)
-                        .setAlbumTitle(if (it.isEpisode) it.subtitle else it.title)
-                        .setArtworkUri(artwork)
-                        .setMediaType(
-                            if (it.isEpisode) {
-                                MediaMetadata.MEDIA_TYPE_PODCAST_EPISODE
-                            } else {
-                                MediaMetadata.MEDIA_TYPE_AUDIO_BOOK_CHAPTER
-                            }
-                        )
-                        .build()
-                )
+                .setMediaMetadata(metadata)
                 .build()
         }
         val start = if (it.isEpisode) {
@@ -562,8 +597,31 @@ class PlaybackEngine(
             it.positionMs
         }
         val placeable = it.isEpisode || FileDurations.canPlace(timeline.fileDurationsMs, start)
-        val (index, pos) = if (placeable) timeline.toFile(start) else 0 to 0L
+        // Not placeable yet: start at the first file of unknown length, so the player measures it first.
+        val (index, pos) = if (placeable) {
+            timeline.toFile(start)
+        } else {
+            FileDurations.firstUnknown(timeline.fileDurationsMs) to
+                0L
+        }
         return Prepared(it, loaded.chapters, timeline, items, streams, index, pos, if (placeable) null else start)
+    }
+
+    private fun metadataFor(it: PlayableItem): MediaMetadata {
+        val artwork = it.artwork?.let { a -> if (a.startsWith("http")) Uri.parse(a) else Uri.fromFile(File(a)) }
+        return MediaMetadata.Builder()
+            .setTitle(it.title)
+            .setArtist(it.subtitle)
+            .setAlbumTitle(if (it.isEpisode) it.subtitle else it.title)
+            .setArtworkUri(artwork)
+            .setMediaType(
+                if (it.isEpisode) {
+                    MediaMetadata.MEDIA_TYPE_PODCAST_EPISODE
+                } else {
+                    MediaMetadata.MEDIA_TYPE_AUDIO_BOOK_CHAPTER
+                }
+            )
+            .build()
     }
 
     private fun apply(p: Prepared) {
@@ -573,6 +631,7 @@ class PlaybackEngine(
         timeline = p.timeline
         pausedAtWallMs = p.item.pausedAt
         pendingStartMs = p.pendingStartMs
+        pendingPlayingSince = null
         playbackError = false
         readySinceLoad = false
         setSleep(SleepTimerMode.Off)
@@ -593,6 +652,11 @@ class PlaybackEngine(
             store.observe(id).collect { fresh ->
                 val current = item
                 if (fresh != null && current?.id == fresh.id) {
+                    if (fresh.title != current.title || fresh.subtitle != current.subtitle ||
+                        fresh.artwork != current.artwork
+                    ) {
+                        refreshSessionMetadata(fresh)
+                    }
                     item = fresh.copy(
                         voiceBoost = current.voiceBoost,
                         finished = current.finished,
@@ -602,6 +666,19 @@ class PlaybackEngine(
                     publish()
                 }
             }
+        }
+    }
+
+    /**
+     * An edited title or cover reaches the notification, lock screen, car and widget at once. Only the metadata
+     * changes; the player keeps playing the same files without a pause.
+     */
+    private fun refreshSessionMetadata(fresh: PlayableItem) {
+        for (i in 0 until player.mediaItemCount) {
+            val old = player.getMediaItemAt(i)
+            val updated = old.buildUpon().setMediaMetadata(metadataFor(fresh)).build()
+            runCatching { player.replaceMediaItem(i, updated) }
+                .onFailure { e -> Log.w(TAG, "Couldn't update what the lock screen shows", e) }
         }
     }
 
@@ -616,8 +693,7 @@ class PlaybackEngine(
         if (real == C.TIME_UNSET || real <= 0 || real == timeline.totalMs) return
         timeline = BookTimeline(listOf(real))
         item = it.copy(durationMs = real)
-        if (sleepAtEndWhenKnown) {
-            sleepAtEndWhenKnown = false
+        if (SleepTimerLogic.waitsForLength(sleepMode)) {
             setSleep(SleepTimerMode.EndOfChapter(EndOfItem.episodeEndMs(real, it.outroSkipSec)))
         }
         scope.launch { store.setDuration(it, real) }
@@ -650,14 +726,29 @@ class PlaybackEngine(
             chapterStarts = learned.map { c -> c.startMs }
             item = it.copy(durationMs = timeline.totalMs)
             scope.launch { store.saveLearnedDurations(it.id, durations, learned) }
+            // "End of chapter" follows the chapter's corrected end.
+            if (sleepMode is SleepTimerMode.EndOfChapter) setSleepEndOfChapter()
         }
         val pending = pendingStartMs
-        if (pending != null && FileDurations.canPlace(durations, pending)) {
-            pendingStartMs = null
-            val (index, pos) = timeline.toFile(pending)
-            player.seekTo(index, pos)
+        if (pending != null) {
+            if (FileDurations.canPlace(durations, pending)) {
+                pendingStartMs = null
+                pendingPlayingSince = null
+                val (index, pos) = timeline.toFile(pending)
+                placeTo(index, pos)
+            } else {
+                // Still a file of unknown length before the saved place: move on to it, so it gets measured next.
+                val next = FileDurations.firstUnknown(durations)
+                if (next != player.currentMediaItemIndex) placeTo(next, 0L)
+            }
         }
         publish()
+    }
+
+    /** A seek the engine makes on its own: not a jump for History. */
+    private fun placeTo(index: Int, positionMs: Long) {
+        placingSeek = true
+        player.seekTo(index, positionMs)
     }
 
     private fun playFromAnywhere() {
@@ -711,6 +802,7 @@ class PlaybackEngine(
             clearPause()
         }
         item?.let { sessions.start(it.id, position()) }
+        if (pendingStartMs != null && pendingPlayingSince == null) pendingPlayingSince = SystemClock.elapsedRealtime()
         if (sleepMode != SleepTimerMode.Off) shake.start()
         lastTickAt = SystemClock.elapsedRealtime()
         ticker?.cancel()
@@ -727,8 +819,10 @@ class PlaybackEngine(
         ticker = null
         shake.stop()
         // Paused by hand during the fade-out: the listener is awake, so the timer ends and the volume comes back.
-        val fading = sleepRemaining()?.let { it in 1 until SleepTimerLogic.FADE_MS } == true
-        if (fading && stopReason == null) setSleep(SleepTimerMode.Off)
+        // A notification sound or the assistant only borrows the audio for a moment: the timer keeps going.
+        if (SleepTimerLogic.pausedByHandWhileFading(sleepRemaining(), stopReason != null, player.playWhenReady)) {
+            setSleep(SleepTimerMode.Off)
+        }
         val ended = player.playbackState == Player.STATE_ENDED
         sessions.end(position(), if (ended) SessionEnd.FINISHED else stopReason ?: SessionEnd.PAUSED)
         stopReason = null
@@ -738,6 +832,7 @@ class PlaybackEngine(
         pausedAtWallMs = now
         scope.launch { store.setPausedAt(it, now) }
         saveNow()
+        if (!player.playWhenReady) onPaused()
         // An episode stopped in its last seconds counts as played.
         if (it.isEpisode && !it.finished && IntroOutro.isPlayed(position(), knownDuration())) markFinished()
     }
@@ -773,12 +868,19 @@ class PlaybackEngine(
             markFinished()
             endOfItem(stoppedBySleep)
         }
+        // A file the player can't measure must never stop saving for good: after a while of listening, the place
+        // the listener hears now counts.
+        val waitingSince = pendingPlayingSince
+        if (pendingStartMs != null && waitingSince != null && now - waitingSince >= PENDING_GIVE_UP_MS) {
+            pendingStartMs = null
+            pendingPlayingSince = null
+        }
         if (now - lastSavedAt >= SAVE_EVERY_MS) saveNow()
         publish()
     }
 
     private fun onShake() {
-        if (sleepMode == SleepTimerMode.Off) return
+        if (sleepMode == SleepTimerMode.Off || SleepTimerLogic.waitsForLength(sleepMode)) return
         sleepMode = SleepTimerLogic.extend(sleepMode, position(), player.playbackParameters.speed)
         player.volume = 1f
         publish()
@@ -878,6 +980,9 @@ class PlaybackEngine(
         private const val SAVE_EVERY_MS = 5_000L
         private const val VOICE_BOOST_GAIN_MB = 600
         private const val RESTART_WITHIN_MS = 5_000L
+
+        /** How long playing may go on before a saved place that still can't be placed is given up. */
+        private const val PENDING_GIVE_UP_MS = 15_000L
 
         /** A sleep stop this close to a book's end counts as finishing it. */
         private const val AT_END_MS = 2_000L

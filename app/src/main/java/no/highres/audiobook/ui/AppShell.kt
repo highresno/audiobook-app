@@ -129,6 +129,12 @@ fun AppShell() {
         }
     }
 
+    // The item went away (deleted, freed or unfollowed) while the player was open: the player is closed, so a
+    // later Play never pops it open by itself and Back isn't swallowed.
+    LaunchedEffect(now == null) {
+        if (now == null) playerOpen = false
+    }
+
     fun play(id: String) {
         scope.launch {
             if (now?.item?.id == id) container.engine.togglePlay() else container.engine.load(id, play = true)
@@ -136,9 +142,9 @@ fun AppShell() {
     }
 
     // Back closes what is open, then goes to the Library tab, and only then leaves the app.
-    BackHandler(enabled = playerOpen || openBook != null || tab != Tab.Library) {
+    BackHandler(enabled = (playerOpen && now != null) || openBook != null || tab != Tab.Library) {
         when {
-            playerOpen -> playerOpen = false
+            playerOpen && now != null -> playerOpen = false
             openBook != null -> openBook = null
             tab == Tab.Podcasts && openPodcast != null -> openPodcast = null
             else -> tab = Tab.Library

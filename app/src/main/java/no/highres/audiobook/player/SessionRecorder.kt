@@ -42,6 +42,24 @@ class SessionRecorder(
         scope.launch { dao.insert(session) }
     }
 
+    /** A book marked finished from a menu counts as finished in the stats, like one listened to the end. */
+    fun finishedByHand(item: String, positionMs: Long) {
+        val now = clock()
+        val pos = positionMs.coerceAtLeast(0)
+        scope.launch {
+            dao.insert(
+                ListenSession(
+                    itemId = item,
+                    startedAt = now,
+                    endedAt = now,
+                    fromMs = pos,
+                    toMs = pos,
+                    endReason = SessionEnd.FINISHED
+                )
+            )
+        }
+    }
+
     /** A seek while playing ends one stretch and starts the next one at the new place. */
     fun seeked(fromPositionMs: Long, toPositionMs: Long) {
         val id = itemId ?: return

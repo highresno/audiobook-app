@@ -318,7 +318,10 @@ fun BookScreen(bookId: String, onBack: () -> Unit, onPlay: (String) -> Unit, onD
                     container.appScope.launch {
                         val finished = b.status != BookStatus.FINISHED
                         val handled = container.engine.setFinished(b.id, finished)
-                        if (!handled) container.editor.setFinished(b.id, finished)
+                        if (!handled) {
+                            container.editor.setFinished(b.id, finished)
+                            if (finished) container.engine.recordFinishedByHand(b.id, b.positionMs)
+                        }
                     }
                 }
             )

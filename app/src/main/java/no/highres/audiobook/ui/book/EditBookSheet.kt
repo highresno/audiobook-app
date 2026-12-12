@@ -205,7 +205,11 @@ fun EditBookSheet(
                 )
                 OutlinedTextField(
                     number,
-                    { v -> if (v.matches(SERIES_NUMBER)) number = v },
+                    { v ->
+                        // A Norwegian keyboard types a decimal comma: "2,5" is book 2.5.
+                        val typed = v.replace(',', '.')
+                        if (typed.matches(SERIES_NUMBER)) number = typed
+                    },
                     label = { Text(stringResource(R.string.field_number)) },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),

@@ -10,18 +10,25 @@ import kotlinx.coroutines.flow.map
 class Bookmarks(private val db: AppDatabase) {
     fun observe(itemId: String, isEpisode: Boolean): Flow<List<Bookmark>> = if (isEpisode) {
         db.episodeBookmarks().observe(itemId).map { list ->
-            list.map { Bookmark(id = it.id, bookId = it.episodeId, positionMs = it.positionMs, note = it.note) }
+            list.map {
+                Bookmark(
+                    id = it.id,
+                    bookId = it.episodeId,
+                    positionMs = it.positionMs,
+                    note = it.note,
+                    createdAt = it.createdAt
+                )
+            }
         }
     } else {
         db.bookmarks().observe(itemId)
     }
 
-    suspend fun add(itemId: String, isEpisode: Boolean, positionMs: Long) {
-        if (isEpisode) {
-            db.episodeBookmarks().insert(EpisodeBookmark(episodeId = itemId, positionMs = positionMs))
-        } else {
-            db.bookmarks().insert(Bookmark(bookId = itemId, positionMs = positionMs))
-        }
+    /** Returns the new bookmark's id, so a note can be added to it right away. */
+    suspend fun add(itemId: String, isEpisode: Boolean, positionMs: Long): Long = if (isEpisode) {
+        db.episodeBookmarks().insert(EpisodeBookmark(episodeId = itemId, positionMs = positionMs))
+    } else {
+        db.bookmarks().insert(Bookmark(bookId = itemId, positionMs = positionMs))
     }
 
     suspend fun setNote(id: Long, isEpisode: Boolean, note: String) {

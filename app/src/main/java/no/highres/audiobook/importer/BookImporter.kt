@@ -116,7 +116,10 @@ class BookImporter(private val context: Context, private val books: BookDao) {
     suspend fun removeUnfinishedImports(importRunning: Boolean) = withContext(Dispatchers.IO) {
         if (importRunning) return@withContext
         val known = books.allIds().toSet()
-        File(context.filesDir, "books").listFiles()?.filter { it.isDirectory && it.name !in known }
+        // Only folders left for a while: an import that starts right now can never lose its fresh folder.
+        val before = System.currentTimeMillis() - LEFTOVER_AGE_MS
+        File(context.filesDir, "books").listFiles()
+            ?.filter { it.isDirectory && it.name !in known && it.lastModified() < before }
             ?.forEach { it.deleteRecursively() }
     }
 
@@ -233,6 +236,9 @@ class BookImporter(private val context: Context, private val books: BookDao) {
 
     companion object {
         private val MP4_EXTENSIONS = setOf("m4b", "m4a", "mp4")
+
+        /** A book folder with no book row older than this is a leftover from an import that never finished. */
+        private const val LEFTOVER_AGE_MS = 10 * 60_000L
         private val AUDIO_EXTENSIONS = MP4_EXTENSIONS + setOf("aac", "mp3", "ogg", "opus", "flac", "wav")
 
         fun isAudio(name: String) = name.substringAfterLast('.', "").lowercase() in AUDIO_EXTENSIONS

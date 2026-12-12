@@ -1,6 +1,7 @@
 package no.highres.audiobook.drive
 
 import android.content.Context
+import android.util.Log
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import java.io.File
@@ -39,13 +40,9 @@ class LibraryBackupWorker(context: Context, params: WorkerParameters) : Coroutin
                 imagesLeft = !tryImage {
                     // The book's folder may be gone from Drive; its next upload makes it again.
                     if (api.getFile(folder) == null) return@tryImage
-                    val uploaded = api.putSmallFile(
-                        b.coverDriveId,
-                        "cover.jpg",
-                        folder,
-                        "image/jpeg",
-                        File(cover).readBytes()
-                    )
+                    val bytes = File(cover).readBytes()
+                    // The name stays cover.jpg, which restore looks for; the type says what it really is.
+                    val uploaded = api.putSmallFile(b.coverDriveId, "cover.jpg", folder, ImageType.mimeOf(bytes), bytes)
                     books.setCoverDrive(b.id, uploaded.id, cover)
                 } || imagesLeft
             }
@@ -56,17 +53,17 @@ class LibraryBackupWorker(context: Context, params: WorkerParameters) : Coroutin
                 if (image == p.customImageDrivePath || !File(image).exists()) continue
                 imagesLeft = !tryImage {
                     val name = "podcast-${p.id}.jpg"
-                    val uploaded = api.putSmallFile(
-                        p.customImageDriveId,
-                        name,
-                        rootId,
-                        "image/jpeg",
-                        File(image).readBytes()
-                    )
+                    val bytes = File(image).readBytes()
+                    val uploaded = api.putSmallFile(p.customImageDriveId, name, rootId, ImageType.mimeOf(bytes), bytes)
                     podcasts.setCustomImageDrive(p.id, uploaded.id, image)
                 } || imagesLeft
             }
             val existing = api.findFile(DriveSync.LIBRARY_FILE, rootId)
+            // A library.json from a newer version of the app is never overwritten by this older one.
+            if (existing != null && LibrarySnapshotJson.isNewer(api.downloadText(existing.id))) {
+                Log.w(TAG, "library.json was written by a newer app version; not overwriting it")
+                return Result.success()
+            }
             val text = LibrarySnapshotJson.encode(container.drive.snapshot())
             api.putSmallFile(existing?.id, DriveSync.LIBRARY_FILE, rootId, "application/json", text.toByteArray())
             container.settings.setLastBackupAt(System.currentTimeMillis())
@@ -104,6 +101,7 @@ class LibraryBackupWorker(context: Context, params: WorkerParameters) : Coroutin
     }
 
     private companion object {
+        const val TAG = "LibraryBackup"
         const val MAX_ATTEMPTS = 8
     }
 }

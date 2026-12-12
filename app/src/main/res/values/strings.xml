@@ -74,6 +74,11 @@
     <string name="bookmarks_empty">No bookmarks yet. Add one from the player.</string>
     <string name="no_note">No note</string>
     <string name="note">Note</string>
+    <string name="bookmark_added">Bookmark added</string>
+    <string name="note_optional">Note (optional)</string>
+    <string name="note_placeholder">What do you want to remember?</string>
+    <string name="skip">Skip</string>
+    <string name="save_note">Save note</string>
     <string name="edit_note">Edit note</string>
     <string name="delete_bookmark">Delete bookmark</string>
     <string name="add_bookmark">Add bookmark</string>

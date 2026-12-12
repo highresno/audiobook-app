@@ -13,6 +13,8 @@ import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -194,9 +196,24 @@ class Updater(
         return true
     }
 
-    /** Called when the app leaves the screen: a waiting update installs now. */
+    private var backgroundInstall: Job? = null
+
+    /**
+     * Called when the app leaves the screen: a waiting update installs once the app has stayed away for a few
+     * minutes. A quick switch to another app (to copy a link) never restarts it under the listener's feet.
+     */
     fun onBackground() {
-        if (_state.value is UpdateState.Ready && !isBusy()) scope.launch { install() }
+        backgroundInstall?.cancel()
+        backgroundInstall = scope.launch {
+            delay(BACKGROUND_INSTALL_DELAY_MS)
+            if (!foreground && _state.value is UpdateState.Ready && !isBusy()) install()
+        }
+    }
+
+    /** Back on screen: an install waiting for the app to stay away is called off. */
+    fun onForeground() {
+        backgroundInstall?.cancel()
+        backgroundInstall = null
     }
 
     /** Hands the downloaded APK to Android. Android may ask the user to confirm. */
@@ -285,6 +302,9 @@ class Updater(
         context.getSystemService(ConnectivityManager::class.java)?.isActiveNetworkMetered ?: true
 
     private companion object {
+        /** How long the app must stay off screen before a waiting update installs. */
+        const val BACKGROUND_INSTALL_DELAY_MS = 5 * 60_000L
+
         const val MIN_CHECK_GAP_MS = 10 * 60 * 1000L
         const val BUFFER = 64 * 1024
     }
