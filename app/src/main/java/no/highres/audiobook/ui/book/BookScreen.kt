@@ -46,6 +46,7 @@ import no.highres.audiobook.ui.components.PrimaryButton
 import no.highres.audiobook.ui.components.RoundAction
 import no.highres.audiobook.ui.components.Sheet
 import no.highres.audiobook.ui.components.TextAction
+import no.highres.audiobook.ui.components.Toast
 import no.highres.audiobook.ui.format.clock
 import no.highres.audiobook.ui.format.fileSize
 import no.highres.audiobook.ui.format.hoursMinutes
@@ -232,7 +233,8 @@ fun BookScreen(bookId: String, onBack: () -> Unit, onPlay: (String) -> Unit, onD
                 Text(
                     stringResource(R.string.download_failed),
                     style = Theme.type.caption,
-                    color = c.danger,
+                    // Calm: nothing is lost, the copy is still in Drive. Red is kept for what destroys something.
+                    color = c.warning,
                     textAlign = TextAlign.Center,
                     modifier = Modifier.fillMaxWidth().padding(horizontal = Space.s6, vertical = Space.s1)
                 )
@@ -250,7 +252,8 @@ fun BookScreen(bookId: String, onBack: () -> Unit, onPlay: (String) -> Unit, onD
                 Text(
                     stringResource(it),
                     style = Theme.type.caption,
-                    color = c.danger,
+                    // Why the book was kept is information, not an error: the book is safe on the phone.
+                    color = c.textMuted,
                     textAlign = TextAlign.Center,
                     modifier = Modifier.fillMaxWidth().padding(horizontal = Space.s6, vertical = Space.s1)
                 )
@@ -318,14 +321,25 @@ fun BookScreen(bookId: String, onBack: () -> Unit, onPlay: (String) -> Unit, onD
                 icon = R.drawable.ic_circle_check,
                 onClick = {
                     showMore = false
+                    val finished = b.status != BookStatus.FINISHED
                     container.appScope.launch {
-                        val finished = b.status != BookStatus.FINISHED
                         val handled = container.engine.setFinished(b.id, finished)
                         if (!handled) {
                             container.editor.setFinished(b.id, finished)
                             if (finished) container.engine.recordFinishedByHand(b.id, b.positionMs)
                         }
                     }
+                    container.toasts.show(
+                        Toast(
+                            if (finished) R.string.toast_marked_finished else R.string.toast_marked_unfinished,
+                            text = b.title,
+                            undo = {
+                                if (!container.engine.setFinished(b.id, !finished)) {
+                                    container.editor.setFinished(b.id, !finished)
+                                }
+                            }
+                        )
+                    )
                 }
             )
             ListRow(stringResource(R.string.delete_book), icon = R.drawable.ic_trash, titleColor = c.danger, onClick = {
@@ -348,7 +362,7 @@ fun BookScreen(bookId: String, onBack: () -> Unit, onPlay: (String) -> Unit, onD
                 freeUpMessage = null
                 container.appScope.launch {
                     val result = container.drive.freeUp(b.id) {
-                        if (container.engine.state.value?.item?.id == b.id) container.engine.unload()
+                        container.engine.unloadIf { it.id == b.id }
                     }
                     freeUpMessage = when (result) {
                         FreeUpResult.FREED -> null
@@ -377,7 +391,7 @@ fun BookScreen(bookId: String, onBack: () -> Unit, onPlay: (String) -> Unit, onD
                 // Leave the page first: wherever the listener goes next, the delete never pulls them back.
                 onDeleted()
                 container.appScope.launch {
-                    if (container.engine.state.value?.item?.id == b.id) container.engine.unload()
+                    container.engine.unloadIf { it.id == b.id }
                     container.drive.cancelTransfers(b.id)
                     container.editor.delete(b.id)
                     container.upNext.removeGone()

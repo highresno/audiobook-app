@@ -52,6 +52,8 @@ import no.highres.audiobook.ui.components.PrimaryButton
 import no.highres.audiobook.ui.components.SecondaryButton
 import no.highres.audiobook.ui.components.Sheet
 import no.highres.audiobook.ui.components.TextAction
+import no.highres.audiobook.ui.components.Toast
+import no.highres.audiobook.ui.components.ToastHost
 import no.highres.audiobook.ui.components.ToggleRow
 import no.highres.audiobook.ui.components.fieldColors
 import no.highres.audiobook.ui.format.clock
@@ -171,11 +173,22 @@ fun SleepSheet(now: NowPlaying, onDismiss: () -> Unit) {
                 }
             )
         }
-        SLEEP_MINUTES.forEach { m ->
-            ListRow(pluralStringResource(R.plurals.minutes, m, m), onClick = {
-                engine.setSleepMinutes(m)
+        if (now.sleepMode is SleepTimerMode.Minutes) {
+            // Shaking does the same, but awake in bed with the phone in hand a plain button is easier.
+            ListRow(stringResource(R.string.sleep_ten_more), icon = R.drawable.ic_plus, onClick = {
+                engine.extendSleep()
                 onDismiss()
             })
+        }
+        SLEEP_MINUTES.forEach { m ->
+            ListRow(
+                pluralStringResource(R.plurals.minutes, m, m),
+                highlighted = now.sleepChoiceMinutes == m,
+                onClick = {
+                    engine.setSleepMinutes(m)
+                    onDismiss()
+                }
+            )
         }
         ListRow(
             stringResource(if (now.item.isEpisode) R.string.sleep_end_of_episode else R.string.sleep_end_of_chapter),
@@ -218,7 +231,8 @@ fun ChaptersSheet(
     var renameMode by rememberSaveable { mutableStateOf(false) }
     var editing by rememberSaveable { mutableStateOf<Int?>(null) }
     var name by rememberSaveable { mutableStateOf("") }
-    Sheet(onDismiss) {
+    // The list scrolls itself; a second scroll around it would fight it.
+    Sheet(onDismiss, scrollable = false) {
         Row(
             Modifier.fillMaxWidth().padding(start = Space.s5, end = Space.s3),
             verticalAlignment = Alignment.CenterVertically
@@ -425,7 +439,15 @@ private fun EpisodeMoreSheet(
             stringResource(if (now.item.finished) R.string.mark_unplayed else R.string.mark_played),
             icon = R.drawable.ic_circle_check,
             onClick = {
-                container.appScope.launch { container.engine.setFinished(now.item.id, !now.item.finished) }
+                val played = now.item.finished
+                container.appScope.launch { container.engine.setFinished(now.item.id, !played) }
+                container.toasts.show(
+                    Toast(
+                        if (played) R.string.toast_marked_unplayed else R.string.toast_marked_played,
+                        text = now.item.title,
+                        undo = { container.engine.setFinished(now.item.id, played) }
+                    )
+                )
                 onDismiss()
             }
         )
@@ -474,7 +496,7 @@ fun BookmarksSheet(now: NowPlaying, onDismiss: () -> Unit) {
     var editing by rememberSaveable { mutableStateOf<Long?>(null) }
     var note by rememberSaveable { mutableStateOf("") }
     val c = Theme.colors
-    Sheet(onDismiss, title = stringResource(R.string.bookmarks)) {
+    Sheet(onDismiss, title = stringResource(R.string.bookmarks), scrollable = false) {
         // Editing a note shows that bookmark alone, so the field sits right under the title, never below a long
         // list or behind the keyboard.
         val edited = marks.firstOrNull { it.id == editing }
@@ -544,10 +566,30 @@ fun BookmarksSheet(now: NowPlaying, onDismiss: () -> Unit) {
                 icon = R.drawable.ic_trash,
                 titleColor = c.danger,
                 onClick = {
+                    val gone = edited
                     editing?.let { id -> container.appScope.launch { bookmarks.delete(id, episode) } }
                     editing = null
+                    if (gone != null) {
+                        container.toasts.show(
+                            Toast(
+                                R.string.toast_bookmark_deleted,
+                                icon = R.drawable.ic_bookmark,
+                                undo = {
+                                    val id = bookmarks.add(now.item.id, episode, gone.positionMs)
+                                    if (gone.note.isNotBlank()) bookmarks.setNote(id, episode, gone.note)
+                                },
+                                inSheet = true
+                            )
+                        )
+                    }
                 }
             )
         }
+        // A deleted bookmark's Undo shows here; the sheet would cover the screen's own toast.
+        ToastHost(
+            container.toasts,
+            Modifier.align(Alignment.CenterHorizontally).padding(top = Space.s2),
+            inSheet = true
+        )
     }
 }

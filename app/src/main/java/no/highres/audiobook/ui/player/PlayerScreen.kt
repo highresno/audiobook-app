@@ -42,7 +42,9 @@ import androidx.compose.ui.draw.BlurredEdgeTreatment
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -82,6 +84,9 @@ private enum class PlayerSheet { SPEED, SLEEP, CHAPTERS, MORE, BOOKMARKS, BOOKMA
 @Composable
 fun PlayerScreen(now: NowPlaying, onClose: () -> Unit) {
     val engine = LocalContainer.current.engine
+    // A light tick under the thumb confirms play, pause and skips, also with the eyes closed in bed.
+    val haptics = LocalHapticFeedback.current
+    val tick = { haptics.performHapticFeedback(HapticFeedbackType.VirtualKey) }
     val prefs by LocalContainer.current.settings.playback.collectAsState(initial = PlaybackPrefs())
     val c = Theme.colors
     var sheet by rememberSaveable { mutableStateOf<PlayerSheet?>(null) }
@@ -160,7 +165,8 @@ fun PlayerScreen(now: NowPlaying, onClose: () -> Unit) {
                 Text(
                     stringResource(playbackErrorText(now)),
                     style = Theme.type.small,
-                    color = c.danger,
+                    // No connection is a state the listener can fix with Play; only a broken file is shown in red.
+                    color = if (now.playbackOffline) c.textMuted else c.danger,
                     textAlign = TextAlign.Center,
                     modifier = Modifier.fillMaxWidth().padding(top = Space.s2)
                 )
@@ -244,17 +250,26 @@ fun PlayerScreen(now: NowPlaying, onClose: () -> Unit) {
                 RoundTextButton(
                     stringResource(R.string.skip_back_label, back),
                     pluralStringResource(R.plurals.skip_back, back, back),
-                    engine::skipBack
+                    {
+                        tick()
+                        engine.skipBack()
+                    }
                 )
                 PlayButton(
                     now.isPlaying,
                     stringResource(if (now.isPlaying) R.string.pause else R.string.play),
-                    engine::togglePlay
+                    {
+                        tick()
+                        engine.togglePlay()
+                    }
                 )
                 RoundTextButton(
                     stringResource(R.string.skip_forward_label, forward),
                     pluralStringResource(R.plurals.skip_forward, forward, forward),
-                    engine::skipForward
+                    {
+                        tick()
+                        engine.skipForward()
+                    }
                 )
             }
             Row(
@@ -315,6 +330,7 @@ fun PlayerScreen(now: NowPlaying, onClose: () -> Unit) {
             onChapters = { sheet = PlayerSheet.CHAPTERS },
             onBookmarks = { sheet = PlayerSheet.BOOKMARKS },
             onAddBookmark = { at ->
+                haptics.performHapticFeedback(HapticFeedbackType.Confirm)
                 bookmarkAt = at
                 sheet = PlayerSheet.BOOKMARK_ADDED
             },
@@ -419,6 +435,7 @@ private fun showOutputSwitcher(context: Context) {
 @Composable
 fun MiniPlayer(now: NowPlaying, onOpen: () -> Unit) {
     val engine = LocalContainer.current.engine
+    val haptics = LocalHapticFeedback.current
     val c = Theme.colors
     Column(
         Modifier
@@ -458,7 +475,7 @@ fun MiniPlayer(now: NowPlaying, onOpen: () -> Unit) {
                         ).joinToString(" · ")
                     },
                     style = Theme.type.caption,
-                    color = if (now.playbackError) c.danger else c.textMuted,
+                    color = if (now.playbackError && !now.playbackOffline) c.danger else c.textMuted,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -466,7 +483,10 @@ fun MiniPlayer(now: NowPlaying, onOpen: () -> Unit) {
             IconAction(
                 if (now.isPlaying) R.drawable.ic_player_pause_filled else R.drawable.ic_player_play_filled,
                 stringResource(if (now.isPlaying) R.string.pause else R.string.play),
-                engine::togglePlay
+                {
+                    haptics.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                    engine.togglePlay()
+                }
             )
         }
         Box(Modifier.fillMaxWidth().height(2.dp).background(c.border)) {

@@ -7,6 +7,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
+import no.highres.audiobook.net.Http
 import no.highres.audiobook.net.MAX_IMAGE_BYTES
 import no.highres.audiobook.net.MAX_JSON_BYTES
 import no.highres.audiobook.net.bytesCapped
@@ -106,7 +107,7 @@ class MetadataSearch(private val http: OkHttpClient = defaultClient()) {
         private const val MAX_PER_SOURCE = 4
         private const val MAX_COVERS_PER_SOURCE = 12
 
-        fun defaultClient(): OkHttpClient = OkHttpClient.Builder()
+        fun defaultClient(): OkHttpClient = Http.base.newBuilder()
             .callTimeout(5, TimeUnit.SECONDS)
             .build()
     }

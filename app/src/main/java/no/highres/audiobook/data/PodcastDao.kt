@@ -124,7 +124,8 @@ interface PodcastDao {
         insertEpisodes(fresh)
     }
 
-    @Query("SELECT * FROM episodes WHERE lastPlayedAt IS NOT NULL ORDER BY lastPlayedAt DESC LIMIT 1")
+    /** The episode listened to most recently and not played to the end. */
+    @Query("SELECT * FROM episodes WHERE lastPlayedAt IS NOT NULL AND played = 0 ORDER BY lastPlayedAt DESC LIMIT 1")
     suspend fun lastPlayed(): Episode?
 
     /** Episodes listened to lately and not played to the end, newest first (Android Auto's Continue). */

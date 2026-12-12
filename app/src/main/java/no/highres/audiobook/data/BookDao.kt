@@ -39,10 +39,13 @@ interface BookDao {
     @Query("SELECT * FROM books WHERE sourceKey = :key LIMIT 1")
     suspend fun findBySource(key: String): Book?
 
-    /** The book listened to most recently that has its audio on the phone (not freed, not downloading). */
+    /**
+     * The unfinished book listened to most recently that has its audio on the phone (not freed, not downloading).
+     * A finished book is left out, so a headset's Play never restarts it and undoes its Finished mark.
+     */
     @Query(
         "SELECT * FROM books WHERE lastPlayedAt IS NOT NULL AND storage NOT IN ('FREED', 'DOWNLOADING') " +
-            "ORDER BY lastPlayedAt DESC LIMIT 1"
+            "AND status != 'FINISHED' ORDER BY lastPlayedAt DESC LIMIT 1"
     )
     suspend fun lastPlayedWithAudio(): Book?
 

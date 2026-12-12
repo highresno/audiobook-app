@@ -18,18 +18,23 @@ import java.io.IOException
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import no.highres.audiobook.data.DownloadState
 import no.highres.audiobook.data.Episode
 import no.highres.audiobook.data.Podcast
 import no.highres.audiobook.data.PodcastDao
+import no.highres.audiobook.net.Http
 import no.highres.audiobook.net.MAX_FEED_BYTES
 import no.highres.audiobook.net.TooLargeException
+import no.highres.audiobook.net.await
 import no.highres.audiobook.net.bytesCapped
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -47,7 +52,7 @@ data class FeedPreview(val feedUrl: String, val feed: Feed)
  * episode downloads. Episodes stream unless downloaded, and never go to Drive.
  */
 class Podcasts(private val context: Context, private val dao: PodcastDao, private val scope: CoroutineScope) {
-    val http: OkHttpClient = OkHttpClient.Builder()
+    val http: OkHttpClient = Http.base.newBuilder()
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(30, TimeUnit.SECONDS)
         .build()
@@ -61,7 +66,9 @@ class Podcasts(private val context: Context, private val dao: PodcastDao, privat
         val request = runCatching { Request.Builder().url(url).header("User-Agent", USER_AGENT).build() }
             .getOrElse { throw FeedException(FeedProblem.NOT_A_FEED, it) }
         val bytes = try {
-            http.newCall(request).execute().use { r ->
+            // One dead host can't hold a refresh for minutes. Only feeds get this limit, not episode downloads.
+            val call = http.newCall(request).apply { timeout().timeout(FEED_CALL_TIMEOUT_SEC, TimeUnit.SECONDS) }
+            call.await().use { r ->
                 if (r.code == 404 || r.code == 410) throw FeedException(FeedProblem.NOT_A_FEED)
                 if (!r.isSuccessful) throw FeedException(FeedProblem.NETWORK)
                 r.body.bytesCapped(MAX_FEED_BYTES)
@@ -128,7 +135,11 @@ class Podcasts(private val context: Context, private val dao: PodcastDao, privat
     /** Refreshes every podcast, at most once per [minIntervalMs]. */
     suspend fun refreshAll(minIntervalMs: Long = 0) = refreshLock.withLock {
         if (System.currentTimeMillis() - lastRefreshAllAt < minIntervalMs) return@withLock
-        dao.all().forEach { refresh(it.id) }
+        // A few feeds at a time: a slow or dead host no longer holds up every podcast after it.
+        val gate = Semaphore(PARALLEL_REFRESHES)
+        coroutineScope {
+            dao.all().forEach { p -> launch { gate.withPermit { refresh(p.id) } } }
+        }
         // Counted from when it finished, so a refresh cut short never holds back the next one.
         lastRefreshAllAt = System.currentTimeMillis()
     }
@@ -257,6 +268,12 @@ class Podcasts(private val context: Context, private val dao: PodcastDao, privat
         const val KEY_EPISODE_ID = "episodeId"
         const val KEY_PROGRESS = "progress"
         private const val REFRESH_WORK = "podcast-refresh"
+
+        /** Feeds fetched at the same time when refreshing them all. */
+        private const val PARALLEL_REFRESHES = 4
+
+        /** The longest one feed may take, from connecting to the last byte. */
+        private const val FEED_CALL_TIMEOUT_SEC = 45L
 
         /** Refreshes every followed podcast about every 6 hours in the background. */
         fun schedulePeriodicRefresh(context: Context) {

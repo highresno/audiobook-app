@@ -145,6 +145,7 @@
     <string name="sleep_timer">Sleep timer</string>
     <string name="sleep_off">Turn off</string>
     <string name="sleep_end_of_chapter">End of chapter</string>
+    <string name="sleep_ten_more">10 more minutes</string>
     <string name="sleep_hint">Fades out at the end. Shake the phone for 10 more minutes.</string>
     <plurals name="minutes">
         <item quantity="one">%1$d minute</item>
@@ -340,7 +341,7 @@
     <string name="theme_system">System</string>
     <string name="theme_light">Light</string>
     <string name="theme_dark">Dark</string>
-    <!-- Round 5: chapter names, removing a resume device, disconnecting Drive -->
+    <!-- Chapter names, removing a resume device, disconnecting Drive -->
     <string name="rename">Rename</string>
     <string name="done">Done</string>
     <string name="chapter_name">Chapter name</string>
@@ -358,4 +359,13 @@
     <string name="duration_m">%1$dm</string>
     <string name="chapter_n">Chapter %1$d</string>
     <string name="edit_title_and_cover">Edit title and cover</string>
+    <!-- Toasts: a short note after an action, with Undo where it can be taken back. -->
+    <string name="undo">Undo</string>
+    <string name="toast_removed_from_up_next">Removed from Up next</string>
+    <string name="toast_added_to_up_next">Added to Up next</string>
+    <string name="toast_bookmark_deleted">Bookmark deleted</string>
+    <string name="toast_marked_finished">Marked as finished</string>
+    <string name="toast_marked_unfinished">Marked as not finished</string>
+    <string name="toast_marked_played">Marked as played</string>
+    <string name="toast_marked_unplayed">Marked as unplayed</string>
 </resources>

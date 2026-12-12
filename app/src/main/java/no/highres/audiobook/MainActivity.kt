@@ -27,6 +27,8 @@ import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.google.common.util.concurrent.ListenableFuture
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 import no.highres.audiobook.auto.CarLibrary
 import no.highres.audiobook.player.PlaybackService
 import no.highres.audiobook.settings.ThemeMode
@@ -48,9 +50,12 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null) askForNotifications()
         // A screen turn recreates the activity with the same intent: act on it only the first time.
         if (savedInstanceState == null) handleIntent(intent)
+        // Read once before the first frame, so a Light or Dark choice that differs from the phone's doesn't flash
+        // the phone's theme first. The settings file is tiny; the wait is capped in case storage is slow.
+        val startPrefs = runBlocking { withTimeoutOrNull(START_PREFS_WAIT_MS) { container.settings.playbackNow() } }
         setContent {
             CompositionLocalProvider(LocalContainer provides container) {
-                val prefs by container.settings.playback.collectAsState(initial = null)
+                val prefs by container.settings.playback.collectAsState(initial = startPrefs)
                 val system = isSystemInDarkTheme()
                 val dark = when (prefs?.theme) {
                     ThemeMode.LIGHT -> false
@@ -146,5 +151,6 @@ class MainActivity : ComponentActivity() {
     companion object {
         const val ACTION_OPEN_PLAYER = "no.highres.audiobook.OPEN_PLAYER"
         const val ACTION_OPEN_SLEEP = "no.highres.audiobook.OPEN_SLEEP"
+        private const val START_PREFS_WAIT_MS = 300L
     }
 }

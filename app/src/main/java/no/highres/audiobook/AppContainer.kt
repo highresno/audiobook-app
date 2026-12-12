@@ -35,6 +35,7 @@ import no.highres.audiobook.podcast.Podcasts
 import no.highres.audiobook.resume.AutoResume
 import no.highres.audiobook.settings.AppSettings
 import no.highres.audiobook.settings.PlaybackPrefs
+import no.highres.audiobook.ui.components.Toaster
 import no.highres.audiobook.update.Updater
 import no.highres.audiobook.widget.WidgetInfo
 import no.highres.audiobook.widget.WidgetRenderer
@@ -50,6 +51,9 @@ class AppContainer(val context: Context) {
             CoroutineExceptionHandler { _, e -> Log.e(TAG, "Background task failed", e) }
     )
     val db: AppDatabase by lazy { AppDatabase.create(context) }
+
+    /** The short notes with Undo at the bottom of the screen. */
+    val toasts = Toaster(appScope)
     val settings: AppSettings by lazy { AppSettings(context) }
     val drive: DriveSync by lazy { DriveSync(context, db, settings, DriveAuth(context), appScope) }
     val importer: BookImporter by lazy { BookImporter(context, db.books()) }

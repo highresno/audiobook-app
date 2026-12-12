@@ -49,6 +49,7 @@ import no.highres.audiobook.ui.components.PrimaryButton
 import no.highres.audiobook.ui.components.SecondaryButton
 import no.highres.audiobook.ui.components.Segmented
 import no.highres.audiobook.ui.components.Sheet
+import no.highres.audiobook.ui.components.Toast
 import no.highres.audiobook.ui.components.fieldColors
 import no.highres.audiobook.ui.components.nearestChoice
 import no.highres.audiobook.ui.format.hoursMinutes
@@ -276,7 +277,7 @@ fun UnsubscribeSheet(p: Podcast, onDone: () -> Unit, onDismiss: () -> Unit) {
                     container.appScope.launch {
                         container.podcasts.unsubscribe(p.id) {
                             withContext(Dispatchers.Main) {
-                                if (container.engine.state.value?.item?.podcastId == p.id) container.engine.unload()
+                                container.engine.unloadIf { it.podcastId == p.id }
                             }
                         }
                         container.upNext.removeGone()
@@ -349,6 +350,15 @@ fun EpisodeSheet(e: Episode, onPlay: () -> Unit, onDismiss: () -> Unit) {
                 container.appScope.launch {
                     if (!container.engine.setFinished(e.id, !played)) container.podcasts.setPlayed(e.id, !played)
                 }
+                container.toasts.show(
+                    Toast(
+                        if (played) R.string.toast_marked_unplayed else R.string.toast_marked_played,
+                        text = e.title,
+                        undo = {
+                            if (!container.engine.setFinished(e.id, played)) container.podcasts.setPlayed(e.id, played)
+                        }
+                    )
+                )
                 onDismiss()
             }
         )

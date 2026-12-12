@@ -5,14 +5,22 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
@@ -29,11 +37,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import no.highres.audiobook.PlayerRequest
@@ -44,6 +54,7 @@ import no.highres.audiobook.ui.book.BookScreen
 import no.highres.audiobook.ui.book.EditBookSheet
 import no.highres.audiobook.ui.components.ListRow
 import no.highres.audiobook.ui.components.Sheet
+import no.highres.audiobook.ui.components.ToastHost
 import no.highres.audiobook.ui.library.ImportBanner
 import no.highres.audiobook.ui.library.LibraryScreen
 import no.highres.audiobook.ui.player.MiniPlayer
@@ -56,6 +67,9 @@ import no.highres.audiobook.ui.theme.Theme
 import no.highres.audiobook.ui.you.YouScreen
 
 private const val NOTE_MS = 3_000L
+
+/** Lifts toasts clear of the mini player and the tab bar. */
+private val TOAST_ABOVE_BARS = 150.dp
 
 enum class Tab(@param:StringRes val label: Int, @param:DrawableRes val icon: Int) {
     Library(R.string.tab_library, R.drawable.ic_books),
@@ -84,6 +98,9 @@ fun AppShell() {
         if (container.engine.state.value == null) {
             container.listening.lastPlayableId()?.let { container.engine.load(it, play = false) }
         }
+        // The player was open when Android closed the app: it opens again on the reloaded item, or stays shut
+        // when there is nothing to show.
+        if (container.engine.state.value == null) playerOpen = false
     }
 
     // A widget tap: open the player (loading the last item if nothing is loaded yet). The player itself opens
@@ -130,9 +147,16 @@ fun AppShell() {
     }
 
     // The item went away (deleted, freed or unfollowed) while the player was open: the player is closed, so a
-    // later Play never pops it open by itself and Back isn't swallowed.
+    // later Play never pops it open by itself and Back isn't swallowed. Only a loaded item that goes away closes
+    // it: right after a restart nothing is loaded yet, and the player the listener had open must survive that.
+    var hadItem by remember { mutableStateOf(false) }
     LaunchedEffect(now == null) {
-        if (now == null) playerOpen = false
+        if (now != null) {
+            hadItem = true
+        } else if (hadItem) {
+            hadItem = false
+            playerOpen = false
+        }
     }
 
     fun play(id: String) {
@@ -198,11 +222,20 @@ fun AppShell() {
                 }
             }
         ) { inner ->
-            Box(Modifier.fillMaxSize().padding(inner)) {
-                val book = openBook
-                when {
-                    book != null -> BookScreen(
-                        bookId = book,
+            val screen: Screen = when {
+                openBook != null -> Screen.BookPage(openBook.orEmpty())
+                tab == Tab.Podcasts && openPodcast != null -> Screen.PodcastPage(openPodcast.orEmpty())
+                else -> Screen.TabRoot(tab)
+            }
+            AnimatedContent(
+                targetState = screen,
+                modifier = Modifier.fillMaxSize().padding(inner),
+                transitionSpec = { screenTransition(initialState, targetState) },
+                label = "screen"
+            ) { shown ->
+                when (shown) {
+                    is Screen.BookPage -> BookScreen(
+                        bookId = shown.id,
                         onBack = { openBook = null },
                         onPlay = { id ->
                             // Open the player only on this book, never on whatever else is loaded.
@@ -211,24 +244,26 @@ fun AppShell() {
                         onDeleted = { openBook = null }
                     )
 
-                    tab == Tab.Library -> LibraryScreen(
-                        onImport = { importChooser = true },
-                        onOpenBook = { openBook = it },
-                        onPlay = ::play
-                    )
-
-                    tab == Tab.Podcasts && openPodcast != null -> PodcastScreen(
-                        podcastId = openPodcast.orEmpty(),
+                    is Screen.PodcastPage -> PodcastScreen(
+                        podcastId = shown.id,
                         onBack = { openPodcast = null },
                         onOpenPlayer = { playerOpen = true }
                     )
 
-                    tab == Tab.Podcasts -> PodcastsScreen(
-                        onOpenPodcast = { openPodcast = it },
-                        onOpenPlayer = { playerOpen = true }
-                    )
+                    is Screen.TabRoot -> when (shown.tab) {
+                        Tab.Library -> LibraryScreen(
+                            onImport = { importChooser = true },
+                            onOpenBook = { openBook = it },
+                            onPlay = ::play
+                        )
 
-                    else -> YouScreen(onOpenPlayer = { playerOpen = true })
+                        Tab.Podcasts -> PodcastsScreen(
+                            onOpenPodcast = { openPodcast = it },
+                            onOpenPlayer = { playerOpen = true }
+                        )
+
+                        else -> YouScreen(onOpenPlayer = { playerOpen = true })
+                    }
                 }
             }
         }
@@ -240,6 +275,15 @@ fun AppShell() {
         ) {
             now?.let { PlayerScreen(it, onClose = { playerOpen = false }) }
         }
+        // Above the mini player and the tabs, as in the prototype, and above the full player too.
+        ToastHost(
+            container.toasts,
+            Modifier
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
+                .padding(horizontal = Space.s4)
+                .padding(bottom = TOAST_ABOVE_BARS)
+        )
     }
 
     if (importChooser) {
@@ -300,3 +344,42 @@ fun AppShell() {
         }
     }
 }
+
+/** What fills the screen above the tab bar; a page is one step deeper than its tab. */
+private sealed interface Screen {
+    val depth: Int
+
+    data class TabRoot(val tab: Tab) : Screen {
+        override val depth = 0
+    }
+
+    data class BookPage(val id: String) : Screen {
+        override val depth = 1
+    }
+
+    data class PodcastPage(val id: String) : Screen {
+        override val depth = 1
+    }
+}
+
+/**
+ * A page opening slides in a little from the side and fades in; going back does the reverse. Switching tabs only
+ * cross-fades, as tabs sit side by side, not on top of each other.
+ */
+private fun screenTransition(from: Screen, to: Screen): ContentTransform {
+    val nudge = { width: Int -> width / PAGE_NUDGE_DIVISOR }
+    return when {
+        to.depth > from.depth ->
+            (slideInHorizontally(tween(Motion.PANEL), nudge) + fadeIn(tween(Motion.PANEL))) togetherWith
+                fadeOut(tween(Motion.MICRO))
+
+        to.depth < from.depth ->
+            fadeIn(tween(Motion.PANEL)) togetherWith
+                (slideOutHorizontally(tween(Motion.PANEL), nudge) + fadeOut(tween(Motion.STANDARD)))
+
+        else -> fadeIn(tween(Motion.STANDARD)) togetherWith fadeOut(tween(Motion.MICRO))
+    }
+}
+
+/** A page slides in from a quarter of the screen's width: a hint of movement, not a full swipe. */
+private const val PAGE_NUDGE_DIVISOR = 4

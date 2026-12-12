@@ -70,7 +70,8 @@ class ListeningStore(private val books: BookDao, private val podcasts: PodcastDa
 
     /**
      * The item listened to most recently that can play now, for a headset, widget or car asking to resume with the
-     * app closed. A freed or downloading book is passed over for the next one, so Play never lands on nothing.
+     * app closed. A freed or downloading book is passed over for the next one, so Play never lands on nothing, and
+     * a finished book or played episode is passed over too: Play continues what is still unfinished.
      */
     suspend fun lastPlayableId(): String? {
         val b = books.lastPlayedWithAudio()

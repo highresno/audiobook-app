@@ -24,8 +24,8 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import no.highres.audiobook.BuildConfig
+import no.highres.audiobook.net.Http
 import no.highres.audiobook.settings.AppSettings
-import okhttp3.OkHttpClient
 import okhttp3.Request
 
 /**
@@ -39,7 +39,7 @@ class Updater(
     /** True while something must not be interrupted, such as playback. */
     private val isBusy: () -> Boolean
 ) {
-    private val http = OkHttpClient.Builder()
+    private val http = Http.base.newBuilder()
         .connectTimeout(20, TimeUnit.SECONDS)
         .readTimeout(60, TimeUnit.SECONDS)
         .build()

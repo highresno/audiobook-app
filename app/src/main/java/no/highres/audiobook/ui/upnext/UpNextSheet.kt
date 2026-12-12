@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -41,6 +42,8 @@ import no.highres.audiobook.ui.LocalContainer
 import no.highres.audiobook.ui.components.CoverImage
 import no.highres.audiobook.ui.components.IconAction
 import no.highres.audiobook.ui.components.Sheet
+import no.highres.audiobook.ui.components.Toast
+import no.highres.audiobook.ui.components.ToastHost
 import no.highres.audiobook.ui.format.hoursMinutes
 import no.highres.audiobook.ui.theme.Radius
 import no.highres.audiobook.ui.theme.Space
@@ -58,7 +61,8 @@ fun UpNextSheet(onPlaying: () -> Unit, onDismiss: () -> Unit) {
     val container = LocalContainer.current
     val entries by remember { container.upNext.entries }.collectAsState(initial = null)
     var cantPlay by remember { mutableStateOf(false) }
-    Sheet(onDismiss, title = stringResource(R.string.up_next)) {
+    // The list scrolls itself; a second scroll around it would fight the drag to reorder.
+    Sheet(onDismiss, title = stringResource(R.string.up_next), scrollable = false) {
         val list = entries ?: return@Sheet
         if (list.isEmpty()) {
             Text(
@@ -67,6 +71,8 @@ fun UpNextSheet(onPlaying: () -> Unit, onDismiss: () -> Unit) {
                 color = Theme.colors.textMuted,
                 modifier = Modifier.padding(horizontal = Space.s5, vertical = Space.s3)
             )
+            // Undo of the last item taken out stays reachable.
+            SheetToast()
             return@Sheet
         }
         if (cantPlay) {
@@ -91,10 +97,32 @@ fun UpNextSheet(onPlaying: () -> Unit, onDismiss: () -> Unit) {
                     }
                 }
             },
-            onRemove = { id -> container.appScope.launch { container.upNext.remove(id) } },
+            onRemove = { id ->
+                val index = list.indexOfFirst { it.itemId == id }
+                container.appScope.launch { container.upNext.remove(id) }
+                container.toasts.show(
+                    Toast(
+                        R.string.toast_removed_from_up_next,
+                        icon = R.drawable.ic_playlist,
+                        undo = { container.upNext.putBack(id, index) },
+                        inSheet = true
+                    )
+                )
+            },
             onMove = { from, to -> container.appScope.launch { container.upNext.move(from, to) } }
         )
+        SheetToast()
     }
+}
+
+/** Toasts from inside this sheet show here; the sheet would cover the screen's own toast. */
+@Composable
+private fun ColumnScope.SheetToast() {
+    ToastHost(
+        LocalContainer.current.toasts,
+        Modifier.align(Alignment.CenterHorizontally).padding(top = Space.s2),
+        inSheet = true
+    )
 }
 
 @Composable

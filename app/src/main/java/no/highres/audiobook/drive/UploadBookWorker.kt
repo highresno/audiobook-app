@@ -37,6 +37,7 @@ class UploadBookWorker(context: Context, params: WorkerParameters) : CoroutineWo
         // A run that moved bytes is not a failure, even if Android stopped it: big books on slow uplinks take
         // several runs, and every run counts as an attempt.
         var progressed = false
+        var lastPercent = -1
 
         return try {
             books.setStorage(bookId, StorageState.UPLOADING)
@@ -69,7 +70,12 @@ class UploadBookWorker(context: Context, params: WorkerParameters) : CoroutineWo
                     uploaded = api.upload(session, local, mime) { sent ->
                         if (sent > 0) progressed = true
                         val fraction = (done + sent).toFloat() / total
-                        setProgressAsync(workDataOf(DriveSync.KEY_PROGRESS to fraction))
+                        // Only a new whole percent is written, not every 256 KB: WorkManager keeps progress in a database.
+                        val percent = (fraction * 100).toInt()
+                        if (percent != lastPercent) {
+                            lastPercent = percent
+                            setProgressAsync(workDataOf(DriveSync.KEY_PROGRESS to fraction))
+                        }
                         bar.report(fraction)
                     }
                     if (uploaded != null) break

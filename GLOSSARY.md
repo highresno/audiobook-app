@@ -32,7 +32,8 @@ One row per concept. Code names are generic and stable. UI names can change.
 | Skip silence | `skipSilence` | | Saved per book and per podcast. |
 | Voice boost | `voiceBoost` | | Loudness and clarity boost, per book and podcast. |
 | Smart rewind | `smartRewind` | player/SmartRewind.kt | Rewind on resume based on pause length. |
-| Sleep timer | `SleepTimerMode` / `SleepTimerLogic` | player/SleepTimerState.kt | Minutes or end of chapter, fade out, shake for +10 min. End of chapter follows the listener when they seek. |
+| Sleep timer | `SleepTimerMode` / `SleepTimerLogic` | player/SleepTimerState.kt | Minutes or end of chapter, fade out, shake (or "10 more minutes" in the sheet, `extendSleep`) for +10 min. End of chapter follows the listener when they seek. |
+| Toast | `Toast` / `Toaster` | ui/components/Toast.kt | The short note at the bottom after an action, with Undo when it can be taken back. Never "snackbar". |
 | Bookmark | `Bookmark` | data/Bookmark.kt | Position plus optional note. |
 | Up next | `UpNext` / `QueueItem` / `queue()` | player/UpNext.kt, data/QueueItem.kt | One queue mixing books and episodes. When an item plays to its end (or an episode reaches its outro skip), the first item in Up next is taken out and plays, unless the sleep timer meant to stop there (`EndOfItem`, player/EndOfItem.kt). |
 | Play now | `UpNextSheet` `onPlay` | ui/upnext/UpNextSheet.kt | Take an item out of Up next and play it at once. |

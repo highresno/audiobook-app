@@ -146,7 +146,8 @@ fun YouScreen(onOpenPlayer: () -> Unit) {
             Text(
                 stringResource(connectFailedText(it.reason)),
                 style = Theme.type.caption,
-                color = c.danger,
+                // A failed connect can simply be tried again: a calm note, not an alarm.
+                color = c.warning,
                 modifier = Modifier.padding(horizontal = Space.s5)
             )
         }

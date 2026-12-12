@@ -162,6 +162,45 @@ class PlaybackEngineTest {
         assertEquals(700L, engine.position())
     }
 
+    @Test
+    fun aSkipBeforeFileLengthsAreKnownNeverOverwritesTheSavedPlace() {
+        // The first file's length was read as 0 at import, so the saved place has to wait until it is measured.
+        addBook("u", listOf(10_000, 30_000), positionMs = 25_000, storedMs = listOf(0, 30_000))
+        assertTrue(await { engine.load("u", play = false) })
+        assertEquals(25_000L, engine.state.value!!.positionMs)
+
+        engine.skipBack()
+        idleMainLooper()
+        assertEquals(25_000L, book("u").positionMs)
+        assertEquals(10_000L, engine.state.value!!.positionMs)
+
+        // Once playing measures the first file, the listener lands where the skip took them.
+        engine.togglePlay()
+        runUntil { engine.position() >= 10_000 }
+        assertTrue("at ${engine.position()}", engine.position() in 10_000L..12_000L)
+    }
+
+    @Test
+    fun aBookDeletedWhileLoadedLeavesThePlayer() {
+        addBook("a", listOf(3_000), positionMs = 1_000)
+        assertTrue(await { engine.load("a", play = false) })
+        runBlocking { db.books().delete("a") }
+        runUntil { engine.loadedId() == null }
+        assertEquals(null, engine.state.value)
+        assertEquals(0, engine.player.mediaItemCount)
+    }
+
+    @Test
+    fun unloadWaitsForALoadInFlight() {
+        addBook("a", listOf(3_000))
+        var loaded: Boolean? = null
+        scope.launch { loaded = engine.load("a", play = false) }
+        await { engine.unloadIf { it.id == "a" } }
+        runUntil { loaded != null }
+        assertEquals(null, engine.loadedId())
+        assertEquals(0, engine.player.mediaItemCount)
+    }
+
     // --- helpers ---
 
     /** A book of silent WAV files of [fileMs] each; [chapters] are chapter end times (one chapter per file if empty). */
@@ -170,16 +209,18 @@ class PlaybackEngineTest {
         fileMs: List<Long>,
         positionMs: Long = 0,
         lastPlayedAt: Long? = null,
-        chapters: List<Long> = emptyList()
+        chapters: List<Long> = emptyList(),
+        /** The file lengths the database holds, when they differ from the real ones (0 = unknown at import). */
+        storedMs: List<Long> = fileMs
     ) {
         val dir = File(context.filesDir, "books/$id").apply { mkdirs() }
         val files = fileMs.mapIndexed { i, ms ->
             val f = File(dir, "$i.wav")
             writeSilentWav(f, ms)
-            BookFile(id, i, f.name, f.absolutePath, f.length(), ms)
+            BookFile(id, i, f.name, f.absolutePath, f.length(), storedMs[i])
         }
-        val total = fileMs.sum()
-        val starts = fileMs.runningFold(0L) { acc, d -> acc + d }
+        val total = storedMs.sum()
+        val starts = storedMs.runningFold(0L) { acc, d -> acc + d }
         val chapterRows = if (chapters.isEmpty()) {
             fileMs.indices.map { i -> Chapter(id, i, "Part ${i + 1}", starts[i], starts[i + 1], i) }
         } else {

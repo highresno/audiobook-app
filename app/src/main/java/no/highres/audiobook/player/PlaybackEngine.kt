@@ -56,7 +56,9 @@ data class NowPlaying(
     /** True when the audio could not be played (missing, broken or unsupported file, or no network for a stream). */
     val playbackError: Boolean = false,
     /** True when the error came from the network (a stream with no connection), so Play can try again. */
-    val playbackOffline: Boolean = false
+    val playbackOffline: Boolean = false,
+    /** The minutes option the sleep timer was set with, so the sleep sheet can show it as chosen. */
+    val sleepChoiceMinutes: Int? = null
 ) {
     val chapter: Chapter? get() = chapters.getOrNull(chapterIndex)
 }
@@ -261,6 +263,7 @@ class PlaybackEngine(
     private var chapterStarts: List<Long> = emptyList()
     private var timeline = BookTimeline(emptyList())
     private var sleepMode: SleepTimerMode = SleepTimerMode.Off
+    private var sleepChoiceMinutes: Int? = null
     private var loudness: LoudnessEnhancer? = null
     private var ticker: Job? = null
     private var itemWatcher: Job? = null
@@ -462,15 +465,29 @@ class PlaybackEngine(
     /** Waiting for audio after a seek (or a slow stream) while meant to play: not a pause. */
     private fun isBuffering(): Boolean = player.playWhenReady && player.playbackState == Player.STATE_BUFFERING
 
-    fun skipBack() = seekTo(position() - settings.skipBackMs)
+    fun skipBack() = seekTo(listenerPosition() - settings.skipBackMs)
 
-    fun skipForward() = seekTo(position() + settings.skipForwardMs)
+    fun skipForward() = seekTo(listenerPosition() + settings.skipForwardMs)
+
+    /**
+     * Where the listener is in the item. While a saved place waits for file lengths it is that saved place, not
+     * the spot the player waits at, so a skip moves from where the listener really is.
+     */
+    private fun listenerPosition(): Long = pendingStartMs ?: position()
 
     /** A seek the listener chose. Cancels smart rewind, because they picked this exact spot. */
     fun seekTo(itemMs: Long) {
         clearPause()
+        val target = itemMs.coerceAtLeast(0L)
+        if (pendingStartMs != null && !FileDurations.canPlace(timeline.fileDurationsMs, target)) {
+            // Still behind a file of unknown length: the new place waits too, and nothing is saved meanwhile, so
+            // the saved position is never overwritten with the spot the player waits at.
+            pendingStartMs = target
+            publish()
+            return
+        }
         pendingStartMs = null
-        val (index, pos) = timeline.toFile(itemMs)
+        val (index, pos) = timeline.toFile(target)
         player.seekTo(index, pos)
         // "End of chapter" follows the listener to the chapter they moved to.
         if (sleepMode is SleepTimerMode.EndOfChapter) setSleepEndOfChapter()
@@ -507,12 +524,24 @@ class PlaybackEngine(
 
     fun setSleep(mode: SleepTimerMode) {
         sleepMode = mode
+        if (mode !is SleepTimerMode.Minutes) sleepChoiceMinutes = null
         player.volume = 1f
         if (mode != SleepTimerMode.Off && (listening || player.isPlaying)) shake.start() else shake.stop()
         publish()
     }
 
-    fun setSleepMinutes(minutes: Int) = setSleep(SleepTimerMode.Minutes(minutes * 60_000L))
+    fun setSleepMinutes(minutes: Int) {
+        sleepChoiceMinutes = minutes
+        setSleep(SleepTimerMode.Minutes(minutes * 60_000L))
+    }
+
+    /** Ten more minutes, from the sleep sheet or a shake of the phone. Also brings a fading volume back up. */
+    fun extendSleep() {
+        if (sleepMode == SleepTimerMode.Off || SleepTimerLogic.waitsForLength(sleepMode)) return
+        sleepMode = SleepTimerLogic.extend(sleepMode, position(), player.playbackParameters.speed)
+        player.volume = 1f
+        publish()
+    }
 
     /** Stops at the end of the chapter playing now, or of the episode (which has no chapters). */
     fun setSleepEndOfChapter() {
@@ -558,8 +587,15 @@ class PlaybackEngine(
     /** A book that is not loaded was marked finished from a menu: it counts in the stats like one listened to the end. */
     fun recordFinishedByHand(bookId: String, positionMs: Long) = sessions.finishedByHand(bookId, positionMs)
 
-    /** Stops and forgets the current item, for example before it is deleted. */
-    fun unload() {
+    /**
+     * Stops and forgets the loaded item if [match] says so, for example before its files are deleted. It waits for
+     * a load in flight, so a Play pressed a moment earlier can't bring the item back after this.
+     */
+    suspend fun unloadIf(match: (PlayableItem) -> Boolean) = loadLock.withLock {
+        if (item?.let(match) == true) unloadLocked()
+    }
+
+    private fun unloadLocked() {
         loadGeneration++
         if (player.isPlaying) player.pause()
         saveNow()
@@ -678,7 +714,12 @@ class PlaybackEngine(
         itemWatcher = scope.launch {
             store.observe(id).collect { fresh ->
                 val current = item
-                if (fresh != null && current?.id == fresh.id) {
+                // Deleted or unfollowed while loaded: nothing is left to play, so the mini player goes away.
+                if (fresh == null) {
+                    scope.launch { unloadIf { it.id == id } }
+                    return@collect
+                }
+                if (current?.id == fresh.id) {
                     if (fresh.title != current.title || fresh.subtitle != current.subtitle ||
                         fresh.artwork != current.artwork
                     ) {
@@ -911,12 +952,7 @@ class PlaybackEngine(
         publish()
     }
 
-    private fun onShake() {
-        if (sleepMode == SleepTimerMode.Off || SleepTimerLogic.waitsForLength(sleepMode)) return
-        sleepMode = SleepTimerLogic.extend(sleepMode, position(), player.playbackParameters.speed)
-        player.volume = 1f
-        publish()
-    }
+    private fun onShake() = extendSleep()
 
     private fun sleepRemaining(): Long? =
         SleepTimerLogic.remainingMs(sleepMode, position(), player.playbackParameters.speed)
@@ -970,13 +1006,18 @@ class PlaybackEngine(
     /** Starts the first thing in Up next. A minutes sleep timer keeps counting. */
     private fun playNextInQueue() {
         val keep = sleepMode as? SleepTimerMode.Minutes
+        val keepChoice = sleepChoiceMinutes
         val generation = loadGeneration
         val ended = item?.id
         scope.launch {
             // The listener picked something else in the meantime: leave it playing.
             if (loadGeneration != generation) return@launch
             val started = upNext.playNext(ended) { id -> loadUnlessMoved(id, generation) }
-            if (started && keep != null) setSleep(keep)
+            if (started && keep != null) {
+                setSleep(keep)
+                sleepChoiceMinutes = keepChoice
+                publish()
+            }
         }
     }
 
@@ -989,7 +1030,7 @@ class PlaybackEngine(
 
     private fun publish() {
         val it = item ?: return
-        val pos = position()
+        val pos = listenerPosition()
         _state.value = NowPlaying(
             item = it,
             chapters = chapters,
@@ -1005,7 +1046,8 @@ class PlaybackEngine(
             sleepMode = sleepMode,
             sleepRemainingMs = sleepRemaining(),
             playbackError = playbackError,
-            playbackOffline = playbackOffline
+            playbackOffline = playbackOffline,
+            sleepChoiceMinutes = sleepChoiceMinutes.takeIf { sleepMode is SleepTimerMode.Minutes }
         )
     }
 
@@ -1015,8 +1057,11 @@ class PlaybackEngine(
         private const val VOICE_BOOST_GAIN_MB = 600
         private const val RESTART_WITHIN_MS = 5_000L
 
-        /** How long playing may go on before a saved place that still can't be placed is given up. */
-        private const val PENDING_GIVE_UP_MS = 15_000L
+        /**
+         * How long playing may go on before a saved place that still can't be placed is given up. Long enough that
+         * a slow first measurement never costs the saved place, short enough that saving can't stop for good.
+         */
+        private const val PENDING_GIVE_UP_MS = 60_000L
 
         /** A sleep stop this close to a book's end counts as finishing it. */
         private const val AT_END_MS = 2_000L

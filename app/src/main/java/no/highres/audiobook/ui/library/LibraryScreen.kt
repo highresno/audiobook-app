@@ -23,6 +23,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
@@ -88,6 +89,8 @@ enum class LibraryFilter(val label: Int) {
 fun LibraryScreen(onImport: () -> Unit, onOpenBook: (String) -> Unit, onPlay: (String) -> Unit) {
     val container = LocalContainer.current
     val books by remember { container.db.books().observeAll() }.collectAsState(initial = null)
+    // The order shown, kept while the screen is open (see StableOrder).
+    var order by remember { mutableStateOf<List<String>>(emptyList()) }
     // The position ticks twice a second while playing. Only the Continue card reads it, so the grid stays still.
     val nowState = container.engine.state.collectAsState()
     val nowId by remember { derivedStateOf { nowState.value?.item?.id } }
@@ -107,7 +110,8 @@ fun LibraryScreen(onImport: () -> Unit, onOpenBook: (String) -> Unit, onPlay: (S
     val drive by container.settings.drive.collectAsState(initial = null)
     val context = LocalContext.current
     val online by remember { context.online() }.collectAsState(initial = true)
-    val all = books ?: return
+    val all = StableOrder.keep(order, books ?: return) { it.id }
+    SideEffect { order = all.map { it.id } }
     val driveState = drive ?: return
     if (all.isEmpty() && !driveState.connected && !driveState.skipped) {
         WelcomeScreen()

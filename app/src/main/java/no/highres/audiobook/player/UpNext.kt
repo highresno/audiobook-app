@@ -22,6 +22,16 @@ class UpNext(private val dao: QueueDao) {
 
     suspend fun remove(itemId: String) = dao.remove(itemId)
 
+    /** Undo of a remove: [itemId] goes back to place [index] in the list the sheet shows. */
+    suspend fun putBack(itemId: String, index: Int) = lock.withLock {
+        if (itemId in dao.ids()) return@withLock
+        addLocked(itemId)
+        dao.removeGone()
+        val ids = dao.ids()
+        val moved = QueueOrder.move(ids, ids.lastIndex, index.coerceIn(0, ids.lastIndex))
+        if (moved != ids) dao.replaceAll(moved)
+    }
+
     /** Clean-up for when a book is deleted or a podcast unfollowed. */
     suspend fun removeGone() = dao.removeGone()
 

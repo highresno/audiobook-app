@@ -307,7 +307,12 @@ class DriveSync(
                 val remote = api.getFile(id)
                 // Drive always reports a size for uploaded files; a missing one is not a match.
                 val sameSize = remote?.size == f.sizeBytes
-                if (remote == null || !sameSize || !Md5.matches(f.md5, remote.md5)) {
+                // The phone's file is hashed again now, so the copy in Drive is checked against what is really
+                // about to be deleted, not only against what was uploaded.
+                // A file already gone from the phone has nothing left to lose: the uploaded checksum stands in.
+                val local = File(f.localPath)
+                val localMd5 = if (local.exists()) Md5.of(local) else f.md5
+                if (remote == null || !sameSize || !Md5.matches(localMd5, remote.md5)) {
                     db.books().setStorage(bookId, StorageState.LOCAL)
                     enqueueUpload(bookId)
                     return@withContext FreeUpResult.CHANGED_IN_DRIVE
@@ -324,8 +329,9 @@ class DriveSync(
         } catch (_: Exception) {
             return@withContext FreeUpResult.OFFLINE
         }
-        withContext(Dispatchers.Main) { beforeDelete() }
+        // Marked freed first, so nothing can load the book any more, then the player lets go of it.
         db.books().setStorage(bookId, StorageState.FREED)
+        withContext(Dispatchers.Main) { beforeDelete() }
         files.forEach { File(it.localPath).delete() }
         scheduleBackup()
         FreeUpResult.FREED

@@ -30,6 +30,7 @@ class DownloadBookWorker(context: Context, params: WorkerParameters) : Coroutine
         val bar = TransferNotification.Progress(this, id.hashCode(), title, TransferNotification.Direction.Download)
         // A run that brought bytes down is not a failure, even if Android stopped it: every run counts as an attempt.
         var progressed = false
+        var lastPercent = -1
 
         return try {
             val files = books.files(bookId)
@@ -54,7 +55,12 @@ class DownloadBookWorker(context: Context, params: WorkerParameters) : Coroutine
                 api.download(driveId, target) { have ->
                     if (have > before) progressed = true
                     val fraction = (done + have).toFloat() / total
-                    setProgressAsync(workDataOf(DriveSync.KEY_PROGRESS to fraction))
+                    // Only a new whole percent is written, not every 256 KB: WorkManager keeps progress in a database.
+                    val percent = (fraction * 100).toInt()
+                    if (percent != lastPercent) {
+                        lastPercent = percent
+                        setProgressAsync(workDataOf(DriveSync.KEY_PROGRESS to fraction))
+                    }
                     bar.report(fraction)
                 }
                 if (!Md5.matches(f.md5, Md5.of(target))) {

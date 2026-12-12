@@ -2,6 +2,47 @@
 
 Every change to the app, newest first. Each improvement round links its full audit report in `docs/audits/`.
 
+## Round 11 — 2026-12-12
+
+Audit: [docs/audits/round-11-2026-12-12.md](docs/audits/round-11-2026-12-12.md)
+
+### Added
+- Short notes at the bottom of the screen after an action, as in the prototype, with Undo where it can be taken back: removing something from Up next, deleting a bookmark, and marking a book finished or an episode played (and back). A note made inside an open sheet shows in that sheet.
+- A light tick under the thumb for play, pause, the skip buttons and adding a bookmark, so they can be felt with the eyes closed.
+- The sleep timer sheet shows which minutes option is set, and has "10 more minutes" while a minutes timer runs (shaking the phone still works too).
+- Opening a book or podcast page slides it in a little and fades it in; going back does the reverse; switching tabs cross-fades. Before, screens swapped instantly.
+- Engine tests: a skip made before a book's file lengths are known never overwrites the saved place; a book deleted while it is loaded leaves the player; and letting go of an item waits for a load that is still running.
+
+### Changed
+- The library keeps its order while it is open. Before, the book playing jumped to the first tile every few seconds, so tiles could move under your finger. The newest order is used the next time the Library opens (B4).
+- Messages that are not errors are no longer red: why a book was kept on the phone, "No connection" in the player, a failed download from Drive and a failed Drive connect now use calm colours. Red is kept for actions that destroy something and for broken files.
+- An episode row's download and Up next icons are a step smaller and sit together with Play as one quiet group, so the title gets the room. All three keep their full touch area.
+- Chapters, Bookmarks, Up next and Add podcast scroll only their own lists, not the whole sheet around them, so flinging and dragging behave as expected.
+- File sizes are written the English way ("1.1 GB"), like every other number in the app, whatever language the phone uses.
+- All internet calls share one connection pool. Podcast feeds are refreshed four at a time instead of one by one, each feed may take at most 45 seconds, and a feed fetch stops at once when the screen that asked for it goes away (B12, B13).
+- Drive uploads and downloads record their progress once per percent instead of every 256 KB (B6).
+- "Free up space" checks the book's files on the phone again, byte for byte, against the copy in Drive just before it deletes them, instead of trusting the checksum taken at upload (B14).
+
+### Fixed
+- Skipping or dragging the scrubber before a book's file lengths were measured could save the wrong place (often the start) over the real one. Skips now move from the saved place, the new place waits with it, and nothing is saved until it can be placed. A file that can never be measured gives up after a minute of listening instead of 15 seconds (B1).
+- Deleting a book, freeing its space or unfollowing a podcast while it was just being loaded could leave a ghost in the mini player. Letting go of an item now waits for a load in progress, a book is marked freed before the player lets go of it, and an item deleted from anywhere leaves the player (B2).
+- Play on earbuds, the widget, the lock screen or the car, and the mini player after a restart, continue the last thing you have not finished. Before, a finished book or played episode started over and lost its Finished mark (B3).
+- Choosing Light or Dark no longer flashes the phone's own theme for a moment when the app opens (B7).
+- The full player opens again after Android closed the app in the background, if it was open (B8).
+
+### Rejected
+- "Unfollow" instead of "Unsubscribe" (UX 13): the approved prototype and the glossary use "Unsubscribe".
+- Wi-Fi only for episode downloads (B10): rejected in round 9, and still so. That switch is for Google Drive, and an episode download you just asked for shouldn't silently wait.
+- Moving download and Up next out of the episode row (UX 2): the prototype has all three actions in the row; they are made quieter instead.
+
+### Deferred
+- B5, the import keep-alive as an expedited WorkManager job: the import service is only started from the file picker while the app is on screen, which Android allows. Not changed without a phone to test on.
+- B9, checking the signing certificate of Android Auto and other trusted callers, not only their package names.
+- B11, forgetting bookmark tokens after use (a few bytes per bookmark sheet).
+- B15, Resume when connected needs Android 13 while SPEC says 12: the frozen SPEC needs Magnus's yes to change.
+- Type scale (UX 3), player title on two lines (UX 8), output icon (UX 9), library sort options (UX 10), Up next placement (UX 14) and size tokens (UX 15): these change the frozen prototype or need Magnus's choice.
+- A minified release build, Drive and worker tests with a fake server, a ViewModel layer, and the podcast additions in section 4.
+
 ## Round 10 — 2026-12-12
 
 Audit: [docs/audits/round-10-2026-12-12.md](docs/audits/round-10-2026-12-12.md)

@@ -293,20 +293,24 @@ private fun EpisodeRow(
                 color = if (playing) c.accent else c.textMuted
             )
         }
-        DownloadMark(e)
-        IconAction(
-            if (queued) R.drawable.ic_playlist else R.drawable.ic_playlist_add,
-            stringResource(if (queued) R.string.remove_from_up_next else R.string.add_to_up_next),
-            onUpNext,
-            size = 20.dp,
-            tint = if (queued) c.accent else c.textMuted
-        )
-        PlayButton(
-            playing,
-            stringResource(if (playing) R.string.pause else R.string.play),
-            onPlay,
-            size = 40.dp
-        )
+        // The prototype's three actions sit close together as one quiet group, so the title gets the room and the
+        // eye reads one cluster instead of three separate buttons. Each keeps its full 48 dp touch area.
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            DownloadMark(e)
+            IconAction(
+                if (queued) R.drawable.ic_playlist else R.drawable.ic_playlist_add,
+                stringResource(if (queued) R.string.remove_from_up_next else R.string.add_to_up_next),
+                onUpNext,
+                size = EPISODE_ACTION_ICON,
+                tint = if (queued) c.accent else c.textMuted
+            )
+            PlayButton(
+                playing,
+                stringResource(if (playing) R.string.pause else R.string.play),
+                onPlay,
+                size = 40.dp
+            )
+        }
     }
 }
 
@@ -320,7 +324,7 @@ private fun DownloadMark(e: Episode) {
             R.drawable.ic_download,
             stringResource(R.string.download_episode),
             { container.podcasts.download(e.id) },
-            size = 20.dp,
+            size = EPISODE_ACTION_ICON,
             tint = c.textMuted
         )
 
@@ -368,3 +372,6 @@ private const val PAGE_REFRESH_MIN_MS = 5 * 60_000L
 
 /** Wraps the observed row so "still loading" (null) and "gone" (podcast == null) differ. */
 private class PodcastLookup(val podcast: Podcast?)
+
+/** The episode row's small action icons: a step quieter than the play button next to them. */
+private val EPISODE_ACTION_ICON = 18.dp

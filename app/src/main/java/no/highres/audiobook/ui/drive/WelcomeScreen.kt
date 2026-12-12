@@ -60,7 +60,8 @@ fun WelcomeScreen() {
             Text(
                 stringResource(connectFailedText(it.reason)),
                 style = Theme.type.caption,
-                color = c.danger,
+                // A failed connect can simply be tried again: a calm note, not an alarm.
+                color = c.warning,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.widthIn(max = 320.dp).padding(top = Space.s4)
             )

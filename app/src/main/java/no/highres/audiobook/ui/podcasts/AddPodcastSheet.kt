@@ -62,7 +62,7 @@ private val RESULT_COVER = 48.dp
 @Composable
 fun AddPodcastSheet(onDismiss: () -> Unit, onFollowedFromLink: (String) -> Unit) {
     var mode by rememberSaveable { mutableIntStateOf(0) }
-    Sheet(onDismiss, title = stringResource(R.string.add_podcast)) {
+    Sheet(onDismiss, title = stringResource(R.string.add_podcast), scrollable = false) {
         Segmented(
             listOf(stringResource(R.string.podcast_mode_search), stringResource(R.string.podcast_mode_rss)),
             selected = mode,
