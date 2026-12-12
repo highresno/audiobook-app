@@ -7,9 +7,16 @@ One row per concept. Code names are generic and stable. UI names can change.
 | Book | `Book` | data/Book.kt | An imported audiobook (one M4B or one MP3 folder). Never "audiobook" in code. |
 | Book file | `BookFile` | data/BookFile.kt | One audio file inside a book. |
 | Chapter | `Chapter` | data/Chapter.kt | From M4B tags, or one per MP3 file, or split by silence. |
-| Podcast | `Podcast` | data/Podcast.kt (planned, step 3) | A subscribed RSS feed. |
-| Episode | `Episode` | data/Episode.kt (planned, step 3) | One podcast item. Streamed unless downloaded. |
-| Item | `PlayableItem` | player/PlayableItem.kt (planned, step 3) | A book or an episode, whatever the player holds. |
+| Podcast | `Podcast` | data/Podcast.kt | A followed RSS feed. `shownTitle` and `artwork` apply the custom name and image. |
+| Episode | `Episode` | data/Episode.kt | One podcast item. Streamed unless downloaded. Never in Drive. Ids start with `ep_`. |
+| Follow / Unsubscribe | `Podcasts.follow` / `Podcasts.unsubscribe` | podcast/Podcasts.kt | Start or stop following a podcast. UI says Follow, Following, Unsubscribe; never "subscribe". |
+| Feed | `Feed` / `FeedParser` | podcast/FeedParser.kt | A podcast's RSS feed as read by the app. |
+| Search (podcasts) | `PodcastSearch` / `PodcastHit` | podcast/PodcastSearch.kt | iTunes Search API results. |
+| Download (episode) | `DownloadState` / `EpisodeDownloadWorker` | data/Episode.kt, podcast/ | Manual download of one episode to the phone. Not the same as a book's Drive download. |
+| New (episode) | `Episode.isNew` | data/Episode.kt | Arrived since the listener last opened the podcast. Shown as "N new" and a dot. |
+| Played | `Episode.played` | data/Episode.kt | Finished, or stopped within 30 s of the end or at the outro skip. |
+| Item | `PlayableItem` | player/PlayableItem.kt | A book or an episode, whatever the player holds. `NowPlaying.item`. |
+| (none) | `ListeningStore` | player/ListeningStore.kt | Loads items and saves position, pause, speed and finished state for books and episodes alike. |
 | Library | `library` | ui/library/ | Tab with books. |
 | Continue | `continueItem` | ui/library/ | The hero card for the last played book. |
 | Import audiobook | `importer` | importer/ | Pick M4B or MP3 folder, copy, read tags, confirm metadata. |
@@ -38,7 +45,7 @@ One row per concept. Code names are generic and stable. UI names can change.
 | Playback error | `NowPlaying.playbackError` | player/PlaybackEngine.kt | The file can't be played; shown in the player and mini player. |
 | Import banner | `ImportBanner` | ui/library/ImportBanner.kt | Non-blocking import progress above the mini player. |
 | Auto-resume | `autoResume` | | Start playback when a chosen Bluetooth device connects. |
-| Skip intro / outro | `introSkip` / `outroSkip` | data/Podcast.kt | Seconds, per podcast. |
+| Skip intro / outro | `introSkipSec` / `outroSkipSec`, `IntroOutro` | data/Podcast.kt, podcast/IntroOutro.kt | Seconds, per podcast. Intro only when starting from the beginning; reaching the outro marks the episode played. |
 | Ghost tile | `GhostTile` | ui/components/ | Dashed "add" tile at the end of a grid or list. |
 | Update channel | `UpdateChannel` | update/Releases.kt | Stable follows `main`, Experimental follows `experimental`. A build follows the channel it was built from until changed in You. |
 | App release | `AppRelease` | update/Releases.kt | One CI build published as a GitHub release. Tag `v0.1.<run>` (stable) or `v0.1.<run>-exp`. |

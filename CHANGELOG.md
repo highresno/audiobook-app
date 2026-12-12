@@ -6,6 +6,20 @@ Every change to the app, newest first. Each improvement round links its full aud
 
 Audit: [docs/audits/round-01-2026-12-12.md](docs/audits/round-01-2026-12-12.md)
 
+### Added
+- Podcasts (build step 3, spec in [docs/specs/step3-podcasts.md](docs/specs/step3-podcasts.md)):
+  - Find podcasts with search (Apple's podcast directory) or by pasting an RSS link (feed://, itpc:// and links without https:// work too). A link that isn't a feed, or a network problem, gets its own clear message.
+  - The Podcasts tab lists the podcasts you follow with how many new episodes each has, and ends with a dashed "Add podcast" row.
+  - Each podcast has its own page: cover, name, speed and skips, Settings and Edit, and the episode list with date, length or time left, Played, download state and a play button. New episodes have a small dot until you leave the page.
+  - Episodes stream by default and play in the same player, mini player, lock screen and notification as books, and remember where you stopped. Long streams seek quickly, and tracker redirects from http to https work.
+  - Download an episode by hand from its row or its sheet; it shows progress, resumes after a drop, and then plays from the phone. Remove the download to stream it again.
+  - Per podcast: speed, skip silence and voice boost (remembered for the podcast), skip intro (15–60 s) and skip outro (30 or 60 s).
+  - Rename a podcast and give it your own image from the phone, or go back to the feed's image.
+  - Unsubscribe asks first and deletes downloaded episodes from the phone.
+  - New episodes are fetched when you open the Podcasts tab (at most every 15 minutes), when you open a podcast, and every 6 hours in the background.
+  - Followed podcasts, their names, images and settings are part of the Drive library backup and come back on a new phone. Episodes never go to Drive.
+  - The player says "Podcast" for episodes, the sleep timer offers "End of episode", and More offers Mark as played and the download instead of chapters and bookmarks.
+
 ### Fixed
 - A copy of a book in the Google Drive trash no longer counts as a backup. Before, "Free up space" could delete the only copy on the phone while Drive's copy sat in the trash (audit B1). Free up space now also checks that the file sizes match.
 - Books now upload to Drive even when the phone is low on storage, so "Free up space" can actually help a full phone (B2). Downloads still wait for free space.
