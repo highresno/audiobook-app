@@ -190,7 +190,10 @@ fun BookScreen(bookId: String, onBack: () -> Unit, onPlay: (String) -> Unit, onD
 
                             freed -> container.appScope.launch { container.drive.enqueueDownload(b.id) }
 
-                            b.status == BookStatus.FINISHED && !playingThis -> playAt(0)
+                            // Pause in place: the button says Pause, so it never opens the player or plays on.
+                            playingThis -> container.engine.togglePlay()
+
+                            b.status == BookStatus.FINISHED -> playAt(0)
 
                             else -> onPlay(b.id)
                         }

@@ -2,6 +2,13 @@
 
 Every change to the app, newest first. Each improvement round links its full audit report in `docs/audits/`.
 
+## Round 9 — 2026-12-12
+
+Audit: [docs/audits/round-09-2026-12-12.md](docs/audits/round-09-2026-12-12.md)
+
+### Fixed
+- Pause on a book's page pauses the book in place. Before, it kept playing and opened the full player (B1).
+
 ## Round 8 — 2026-12-12
 
 Audit: [docs/audits/round-08-2026-12-12.md](docs/audits/round-08-2026-12-12.md)
