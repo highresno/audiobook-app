@@ -21,7 +21,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -214,11 +213,10 @@ fun MoreSheet(
         return
     }
     val container = LocalContainer.current
-    val scope = rememberCoroutineScope()
     Sheet(onDismiss) {
         ListRow(stringResource(R.string.add_bookmark), icon = R.drawable.ic_bookmark, onClick = {
             val at = container.engine.position()
-            scope.launch {
+            container.appScope.launch {
                 container.db.bookmarks().insert(Bookmark(bookId = now.item.id, positionMs = at))
             }
             onBookmarks()
@@ -257,7 +255,6 @@ private fun UpNextRow(onClick: () -> Unit) {
 @Composable
 private fun EpisodeMoreSheet(now: NowPlaying, onUpNext: () -> Unit, onDismiss: () -> Unit) {
     val container = LocalContainer.current
-    val scope = rememberCoroutineScope()
     val episode by remember(now.item.id) { container.db.podcasts().observeEpisode(now.item.id) }
         .collectAsState(initial = null)
     val e = episode
@@ -266,7 +263,7 @@ private fun EpisodeMoreSheet(now: NowPlaying, onUpNext: () -> Unit, onDismiss: (
             stringResource(if (now.item.finished) R.string.mark_unplayed else R.string.mark_played),
             icon = R.drawable.ic_circle_check,
             onClick = {
-                scope.launch { container.engine.setFinished(now.item.id, !now.item.finished) }
+                container.appScope.launch { container.engine.setFinished(now.item.id, !now.item.finished) }
                 onDismiss()
             }
         )
@@ -285,7 +282,7 @@ private fun EpisodeMoreSheet(now: NowPlaying, onUpNext: () -> Unit, onDismiss: (
                     stringResource(R.string.cancel_download),
                     icon = R.drawable.ic_x,
                     onClick = {
-                        scope.launch { container.podcasts.removeDownload(e.id) }
+                        container.appScope.launch { container.podcasts.removeDownload(e.id) }
                         onDismiss()
                     }
                 )
@@ -307,7 +304,6 @@ fun BookmarksSheet(now: NowPlaying, onDismiss: () -> Unit) {
     val container = LocalContainer.current
     val dao = container.db.bookmarks()
     val marks by remember(now.item.id) { dao.observe(now.item.id) }.collectAsState(initial = emptyList())
-    val scope = rememberCoroutineScope()
     var editing by rememberSaveable { mutableStateOf<Long?>(null) }
     var note by rememberSaveable { mutableStateOf("") }
     val c = Theme.colors
@@ -364,7 +360,7 @@ fun BookmarksSheet(now: NowPlaying, onDismiss: () -> Unit) {
                 stringResource(R.string.save),
                 onClick = {
                     val id = editing ?: return@PrimaryButton
-                    scope.launch { dao.setNote(id, note.trim()) }
+                    container.appScope.launch { dao.setNote(id, note.trim()) }
                     editing = null
                 },
                 modifier = Modifier.fillMaxWidth().padding(horizontal = Space.s5, vertical = Space.s3)
@@ -374,7 +370,7 @@ fun BookmarksSheet(now: NowPlaying, onDismiss: () -> Unit) {
                 icon = R.drawable.ic_trash,
                 titleColor = c.danger,
                 onClick = {
-                    editing?.let { id -> scope.launch { dao.delete(id) } }
+                    editing?.let { id -> container.appScope.launch { dao.delete(id) } }
                     editing = null
                 }
             )

@@ -166,6 +166,7 @@ private fun LinkPane(onFollowed: (String) -> Unit) {
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<Int?>(null) }
     var preview by remember { mutableStateOf<FeedPreview?>(null) }
+    var following by remember { mutableStateOf(false) }
     val pasteFirst = R.string.paste_link_first
 
     fun fetch() {
@@ -220,6 +221,9 @@ private fun LinkPane(onFollowed: (String) -> Unit) {
                 padding = 0.dp
             ) {
                 SmallButton(stringResource(R.string.follow), primary = true, onClick = {
+                    // A second tap while following would fail on the first one's row and say "Couldn't follow".
+                    if (following) return@SmallButton
+                    following = true
                     scope.launch {
                         runCatching { container.podcasts.follow(p) }
                             .onSuccess(onFollowed)
@@ -227,6 +231,7 @@ private fun LinkPane(onFollowed: (String) -> Unit) {
                                 if (e is CancellationException) throw e
                                 error = R.string.follow_failed
                             }
+                        following = false
                     }
                 })
             }

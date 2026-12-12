@@ -10,7 +10,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import no.highres.audiobook.AudiobookApp
 
-/** Writes library.json and any changed covers to Drive. */
+/**
+ * Writes library.json and any changed covers to Drive. library.json matters most, so a cover or podcast image
+ * that fails never stops it: images are tried one by one, and a broken one is left for the next run.
+ */
 class LibraryBackupWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) { work() }
 
@@ -22,52 +25,83 @@ class LibraryBackupWorker(context: Context, params: WorkerParameters) : Coroutin
         val api = container.drive.api
         val books = container.db.books()
         container.drive.takeBackupDirty()
+        var imagesLeft = false
         return try {
+            // If the Lydbøker folder was deleted or trashed, make it again instead of silently skipping the backup.
+            val rootId = api.getFile(root)?.id
+                ?: api.findOrCreateFolder(DriveSync.ROOT_FOLDER, null).id.also { container.settings.setConnected(it) }
             for (b in books.all()) {
                 val cover = b.coverPath ?: continue
                 val folder = b.driveFolderId ?: continue
                 if (cover == b.coverDrivePath || !File(cover).exists()) continue
-                val uploaded = api.putSmallFile(
-                    b.coverDriveId,
-                    "cover.jpg",
-                    folder,
-                    "image/jpeg",
-                    File(cover).readBytes()
-                )
-                books.setCoverDrive(b.id, uploaded.id, cover)
+                imagesLeft = !tryImage {
+                    // The book's folder may be gone from Drive; its next upload makes it again.
+                    if (api.getFile(folder) == null) return@tryImage
+                    val uploaded = api.putSmallFile(
+                        b.coverDriveId,
+                        "cover.jpg",
+                        folder,
+                        "image/jpeg",
+                        File(cover).readBytes()
+                    )
+                    books.setCoverDrive(b.id, uploaded.id, cover)
+                } || imagesLeft
             }
-            // If the Lydbøker folder was deleted or trashed, make it again instead of silently skipping the backup.
-            val rootId = api.getFile(root)?.id
-                ?: api.findOrCreateFolder(DriveSync.ROOT_FOLDER, null).id.also { container.settings.setConnected(it) }
             // Custom podcast images live next to library.json; episodes never go to Drive.
             val podcasts = container.db.podcasts()
             for (p in podcasts.all()) {
                 val image = p.customImagePath ?: continue
                 if (image == p.customImageDrivePath || !File(image).exists()) continue
-                val uploaded = api.putSmallFile(
-                    p.customImageDriveId,
-                    "podcast-${p.id}.jpg",
-                    rootId,
-                    "image/jpeg",
-                    File(image).readBytes()
-                )
-                podcasts.setCustomImageDrive(p.id, uploaded.id, image)
+                imagesLeft = !tryImage {
+                    val name = "podcast-${p.id}.jpg"
+                    val uploaded = api.putSmallFile(
+                        p.customImageDriveId,
+                        name,
+                        rootId,
+                        "image/jpeg",
+                        File(image).readBytes()
+                    )
+                    podcasts.setCustomImageDrive(p.id, uploaded.id, image)
+                } || imagesLeft
             }
             val existing = api.findFile(DriveSync.LIBRARY_FILE, rootId)
             val text = LibrarySnapshotJson.encode(container.drive.snapshot())
             api.putSmallFile(existing?.id, DriveSync.LIBRARY_FILE, rootId, "application/json", text.toByteArray())
             container.settings.setLastBackupAt(System.currentTimeMillis())
             // A change that arrived while this ran was not in the snapshot: run once more so it is not lost.
-            if (container.drive.backupDirtyAgain()) Result.retry() else Result.success()
+            val again = container.drive.backupDirtyAgain() || (imagesLeft && runAttemptCount < MAX_ATTEMPTS)
+            if (again) Result.retry() else Result.success()
         } catch (_: DriveAuthException) {
             container.settings.setNeedsReconnect(true)
             Result.failure()
         } catch (e: CancellationException) {
             throw e
         } catch (_: IOException) {
-            Result.retry()
+            // Offline or Drive is having trouble. Give up after a while; the next library change tries again.
+            if (runAttemptCount < MAX_ATTEMPTS) Result.retry() else Result.failure()
         } catch (_: Exception) {
             Result.failure()
         }
+    }
+
+    /**
+     * Runs one image upload. Returns false when it should be tried again later (a network or server error).
+     * A file Drive refuses (4xx) is skipped until the next backup, so it can never block library.json.
+     */
+    private suspend fun tryImage(upload: suspend () -> Unit): Boolean = try {
+        upload()
+        true
+    } catch (e: DriveAuthException) {
+        throw e
+    } catch (e: DriveApi.HttpException) {
+        e.code in 400..499
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: IOException) {
+        false
+    }
+
+    private companion object {
+        const val MAX_ATTEMPTS = 8
     }
 }

@@ -84,6 +84,9 @@ class EpisodeDownloadWorker(context: Context, params: WorkerParameters) : Corout
         } catch (ex: CancellationException) {
             throw ex
         } catch (_: IOException) {
+            // Cancelled (Remove download, unfollow): closing the connection lands here too. Leave the episode
+            // as the canceller set it, or it would come back as queued and download again on the next start.
+            if (isStopped) return Result.failure()
             if (runAttemptCount >= MAX_ATTEMPTS) {
                 part.delete()
                 dao.setDownload(id, DownloadState.NONE, null)

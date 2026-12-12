@@ -175,7 +175,7 @@ fun EditBookSheet(
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     colors = fieldColors,
-                    modifier = Modifier.size(width = 96.dp, height = 64.dp)
+                    modifier = Modifier.width(96.dp)
                 )
             }
             PrimaryButton(

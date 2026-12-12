@@ -178,6 +178,8 @@ class DriveSync(
     /** Re-queues waiting transfers with the new network rule. */
     suspend fun setWifiOnly(value: Boolean) {
         settings.setWifiOnly(value)
+        // Without Drive nothing is waiting to move; queuing uploads now would only fail.
+        if (!settings.driveNow().connected) return
         db.books().all().forEach { b ->
             when (b.storage) {
                 StorageState.LOCAL, StorageState.UPLOADING, StorageState.UPLOAD_FAILED -> work.enqueueUniqueWork(
@@ -237,6 +239,12 @@ class DriveSync(
 
     fun downloadState(bookId: String): Flow<TransferState> =
         work.getWorkInfosForUniqueWorkFlow(downloadName(bookId)).map { pick(it) }
+
+    /** True when the last try to bring this book back from Drive gave up, so the book page can say so. */
+    fun downloadFailed(bookId: String): Flow<Boolean> =
+        work.getWorkInfosForUniqueWorkFlow(downloadName(bookId)).map { infos ->
+            infos.none { !it.state.isFinished } && infos.any { it.state == WorkInfo.State.FAILED }
+        }
 
     private fun pick(infos: List<WorkInfo>): TransferState {
         val info = infos.firstOrNull { !it.state.isFinished } ?: return TransferState.None
@@ -405,7 +413,7 @@ class DriveSync(
     private suspend fun restoreMissingPodcasts(snapshot: LibrarySnapshot) {
         val dao = db.podcasts()
         val known = dao.all().map { it.id }.toSet()
-        val missing = snapshot.podcasts.filter { it.id !in known }
+        val missing = snapshot.podcasts.filter { it.id !in known && LibrarySnapshotJson.isSafeId(it.id) }
         if (missing.isNotEmpty()) Podcasts.schedulePeriodicRefresh(context)
         for (s in missing) {
             dao.insert(

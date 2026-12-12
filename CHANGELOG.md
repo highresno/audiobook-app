@@ -2,6 +2,38 @@
 
 Every change to the app, newest first. Each improvement round links its full audit report in `docs/audits/`.
 
+## Round 3 — 2026-12-12
+
+Audit: [docs/audits/round-03-2026-12-12.md](docs/audits/round-03-2026-12-12.md)
+
+### Fixed
+- "End of chapter" in a book's last chapter, and "End of episode", now really stop, also with something in Up next. Before, the next item could start at full volume while you slept (audit B1). "End of episode" now stops where a skipped outro begins.
+- Adding a bookmark, Mark played, Cancel download, Remove download and Up next from a sheet are no longer lost when the sheet closes at once (B2). A cancelled episode download no longer comes back as "Queued" and downloads again on the next start.
+- One cover or podcast image that Drive refuses can no longer stop every library backup (B3). library.json is always written; failing images are tried again later, and a backup that keeps failing gives up after a while instead of retrying forever.
+- Up next no longer moves the wrong item after a queued book is deleted or a podcast unfollowed (B4). Gone items are cleaned out of the queue, so its count is right too.
+- A finished book played from Up next, or resumed from headphones, starts over instead of ending at once and jumping to the next item (B5).
+- Resuming a streamed episode from headphones or the lock screen starts at once, instead of reading the whole stream up to where you were (B6).
+- When bringing a book back from Google Drive fails, the book page says so instead of quietly showing Download again (B7).
+- Unfollowing a podcast always goes back to the Podcasts tab instead of leaving a blank page (B8). A podcast page that is gone says so, with a way back.
+- Turning the phone no longer starts an update install again (B10).
+- A damaged M4B file can no longer crash the import (B11). Import errors now say what went wrong: no free space, or files the app can't read.
+- Book and podcast ids from library.json are checked before they are used as folder names on restore (B12).
+- New-episode dots no longer disappear when the phone turns on a podcast page; tapping Follow twice no longer says "Couldn't follow"; changing Wi-Fi only without Drive connected no longer queues uploads (B13).
+
+### Improved
+- Free up space shows "Checking Google Drive…" while it checks, instead of nothing for a few seconds.
+- The highlighted chapter or choice in a list is announced as "selected" by TalkBack, and each switch row is one switch for TalkBack instead of a row and a switch.
+- The series number field no longer clips at large text sizes.
+
+### Safety net
+- A new test upgrades a database made by the very first version through every migration, and Room checks the result against the app's tables column by column, exactly as it does on the phone. A migration mistake now fails the build instead of stopping the app from opening after an update (B9). Robolectric runs Room for this on the build machine.
+- New unit tests: what happens at the end of an item with each sleep timer, safe restore ids, and the M4B guards.
+
+### Not done (and why)
+- U7, a bigger chapter pill: Compose already widens small touch areas to 48 dp, and a taller pill would crowd the calm player.
+- Committed Room schema files: they can only be made on a build machine, and the migration test now covers the same risk.
+- Calmer episode rows (U4), a Drive-only badge on tiles, "Waiting for Wi-Fi", undo for deleted bookmarks and chips instead of the filter sheet: left for a later round.
+
 ## Round 2 — 2026-12-12
 
 Audit: [docs/audits/round-02-2026-12-12.md](docs/audits/round-02-2026-12-12.md)

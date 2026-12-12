@@ -20,7 +20,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -61,7 +60,6 @@ private val OUTRO_CHOICES = listOf(0, 30, 60)
 @Composable
 fun PodcastSettingsSheet(p: Podcast, onEdit: () -> Unit, onUnsubscribe: () -> Unit, onDismiss: () -> Unit) {
     val container = LocalContainer.current
-    val scope = rememberCoroutineScope()
     val c = Theme.colors
     var audio by rememberSaveable { mutableStateOf(false) }
     if (audio) {
@@ -77,13 +75,13 @@ fun PodcastSettingsSheet(p: Podcast, onEdit: () -> Unit, onUnsubscribe: () -> Un
             stringResource(R.string.skip_intro_hint),
             INTRO_CHOICES,
             p.introSkipSec
-        ) { v -> scope.launch { container.podcasts.setSkips(p.id, v, p.outroSkipSec) } }
+        ) { v -> container.appScope.launch { container.podcasts.setSkips(p.id, v, p.outroSkipSec) } }
         SkipChoice(
             stringResource(R.string.skip_outro),
             stringResource(R.string.skip_outro_hint),
             OUTRO_CHOICES,
             p.outroSkipSec
-        ) { v -> scope.launch { container.podcasts.setSkips(p.id, p.introSkipSec, v) } }
+        ) { v -> container.appScope.launch { container.podcasts.setSkips(p.id, p.introSkipSec, v) } }
         ListRow(stringResource(R.string.edit_name_and_image), icon = R.drawable.ic_pencil, onClick = onEdit)
         ListRow(stringResource(R.string.unsubscribe), titleColor = c.danger, onClick = onUnsubscribe)
     }
@@ -108,14 +106,13 @@ private fun SkipChoice(title: String, hint: String, choices: List<Int>, value: I
 @Composable
 private fun PodcastAudioSheet(p: Podcast, onDismiss: () -> Unit) {
     val container = LocalContainer.current
-    val scope = rememberCoroutineScope()
     val engine = container.engine
     val now by engine.state.collectAsState()
     val live = now?.item?.podcastId == p.id
     var speed by remember { mutableFloatStateOf(p.speed) }
     var silence by remember { mutableStateOf(p.skipSilence) }
     var boost by remember { mutableStateOf(p.voiceBoost) }
-    fun save() = scope.launch { container.db.podcasts().saveAudio(p.id, speed, silence, boost) }
+    fun save() = container.appScope.launch { container.db.podcasts().saveAudio(p.id, speed, silence, boost) }
     AudioSettingsSheet(
         speed = p.speed,
         skipSilence = p.skipSilence,
@@ -141,7 +138,6 @@ private fun PodcastAudioSheet(p: Podcast, onDismiss: () -> Unit) {
 @Composable
 fun EditPodcastSheet(p: Podcast, onDismiss: () -> Unit) {
     val container = LocalContainer.current
-    val scope = rememberCoroutineScope()
     val c = Theme.colors
     var name by rememberSaveable { mutableStateOf(p.shownTitle) }
     var picked by remember { mutableStateOf<Uri?>(null) }
@@ -205,7 +201,7 @@ fun EditPodcastSheet(p: Podcast, onDismiss: () -> Unit) {
             PrimaryButton(
                 stringResource(R.string.save),
                 onClick = {
-                    scope.launch {
+                    container.appScope.launch {
                         picked?.let { container.podcasts.setImage(p.id, it) }
                         if (useFeedImage) container.podcasts.resetImage(p.id)
                         container.podcasts.rename(p.id, name)
@@ -222,7 +218,6 @@ fun EditPodcastSheet(p: Podcast, onDismiss: () -> Unit) {
 @Composable
 fun UnsubscribeSheet(p: Podcast, onDone: () -> Unit, onDismiss: () -> Unit) {
     val container = LocalContainer.current
-    val scope = rememberCoroutineScope()
     Sheet(onDismiss, title = stringResource(R.string.unsubscribe_title)) {
         Text(
             stringResource(R.string.unsubscribe_body, p.shownTitle),
@@ -238,14 +233,16 @@ fun UnsubscribeSheet(p: Podcast, onDone: () -> Unit, onDismiss: () -> Unit) {
             PrimaryButton(
                 stringResource(R.string.unsubscribe),
                 onClick = {
-                    scope.launch {
+                    // Leave the page first: it has nothing to show once the podcast is gone.
+                    onDismiss()
+                    onDone()
+                    container.appScope.launch {
                         container.podcasts.unsubscribe(p.id) {
                             withContext(Dispatchers.Main) {
                                 if (container.engine.state.value?.item?.podcastId == p.id) container.engine.unload()
                             }
                         }
-                        onDismiss()
-                        onDone()
+                        container.upNext.removeGone()
                     }
                 },
                 modifier = Modifier.weight(1f)
@@ -258,7 +255,6 @@ fun UnsubscribeSheet(p: Podcast, onDone: () -> Unit, onDismiss: () -> Unit) {
 @Composable
 fun EpisodeSheet(e: Episode, onPlay: () -> Unit, onDismiss: () -> Unit) {
     val container = LocalContainer.current
-    val scope = rememberCoroutineScope()
     val now by container.engine.state.collectAsState()
     val loaded = now?.item?.id == e.id
     val played = e.played || IntroOutro.isPlayed(e.positionMs, e.durationMs)
@@ -292,7 +288,7 @@ fun EpisodeSheet(e: Episode, onPlay: () -> Unit, onDismiss: () -> Unit) {
                 stringResource(R.string.cancel_download),
                 icon = R.drawable.ic_x,
                 onClick = {
-                    scope.launch { container.podcasts.removeDownload(e.id) }
+                    container.appScope.launch { container.podcasts.removeDownload(e.id) }
                     onDismiss()
                 }
             )
@@ -303,7 +299,7 @@ fun EpisodeSheet(e: Episode, onPlay: () -> Unit, onDismiss: () -> Unit) {
                     stringResource(R.string.remove_download),
                     icon = R.drawable.ic_trash,
                     onClick = {
-                        scope.launch { container.podcasts.removeDownload(e.id) }
+                        container.appScope.launch { container.podcasts.removeDownload(e.id) }
                         onDismiss()
                     }
                 )
@@ -313,7 +309,7 @@ fun EpisodeSheet(e: Episode, onPlay: () -> Unit, onDismiss: () -> Unit) {
             stringResource(if (played) R.string.mark_unplayed else R.string.mark_played),
             icon = R.drawable.ic_circle_check,
             onClick = {
-                scope.launch {
+                container.appScope.launch {
                     if (!container.engine.setFinished(e.id, !played)) container.podcasts.setPlayed(e.id, !played)
                 }
                 onDismiss()
@@ -325,7 +321,7 @@ fun EpisodeSheet(e: Episode, onPlay: () -> Unit, onDismiss: () -> Unit) {
             stringResource(if (inUpNext) R.string.remove_from_up_next else R.string.add_to_up_next),
             icon = if (inUpNext) R.drawable.ic_playlist else R.drawable.ic_playlist_add,
             onClick = {
-                scope.launch { container.upNext.toggle(e.id) }
+                container.appScope.launch { container.upNext.toggle(e.id) }
                 onDismiss()
             }
         )

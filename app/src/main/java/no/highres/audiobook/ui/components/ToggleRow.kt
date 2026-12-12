@@ -16,10 +16,11 @@ fun ToggleRow(
     onChange: (Boolean) -> Unit
 ) {
     val c = Theme.colors
-    ListRow(title = title, subtitle = hint, icon = icon, onClick = { onChange(!checked) }) {
+    ListRow(title = title, subtitle = hint, icon = icon, onClick = { onChange(!checked) }, toggled = checked) {
+        // The row does the toggling, so TalkBack meets one switch instead of a row and a switch.
         Switch(
             checked = checked,
-            onCheckedChange = onChange,
+            onCheckedChange = null,
             colors = SwitchDefaults.colors(
                 checkedTrackColor = c.accent,
                 checkedThumbColor = c.onAccent,

@@ -92,8 +92,18 @@ class PlaybackEngine(
         DefaultExtractorsFactory().setConstantBitrateSeekingEnabled(true)
     )
 
+    // What the player uses for items it is handed directly (resuming from a headset or the lock screen): pick by
+    // address, so a resumed stream never reads everything up to the saved position first.
+    private val sourcesByAddress = object : MediaSource.Factory by fileSources {
+        override fun createMediaSource(mediaItem: MediaItem): MediaSource {
+            val scheme = mediaItem.localConfiguration?.uri?.scheme
+            val stream = scheme == "http" || scheme == "https"
+            return (if (stream) streamSources else fileSources).createMediaSource(mediaItem)
+        }
+    }
+
     val player: ExoPlayer = ExoPlayer.Builder(context)
-        .setMediaSourceFactory(fileSources)
+        .setMediaSourceFactory(sourcesByAddress)
         .setAudioAttributes(
             AudioAttributes.Builder()
                 .setUsage(C.USAGE_MEDIA)
@@ -196,7 +206,7 @@ class PlaybackEngine(
                 override fun onPlaybackStateChanged(playbackState: Int) {
                     if (playbackState == Player.STATE_ENDED) {
                         markFinished()
-                        playNextInQueue()
+                        endOfItem(stoppedBySleep = false)
                     }
                     if (playbackState == Player.STATE_READY) {
                         playbackError = false
@@ -315,9 +325,13 @@ class PlaybackEngine(
     fun setSleepEndOfChapter() {
         if (chapters.isEmpty()) {
             val total = knownDuration()
-            // A stream may not know its length yet: set the timer as soon as it does.
-            sleepAtEndWhenKnown = total <= 0
-            if (total > 0) setSleep(SleepTimerMode.EndOfChapter(total))
+            if (total > 0) {
+                setSleep(SleepTimerMode.EndOfChapter(EndOfItem.episodeEndMs(total, item?.outroSkipSec ?: 0)))
+            } else {
+                // A stream may not know its length yet: set the timer as soon as it does.
+                setSleep(SleepTimerMode.Off)
+                sleepAtEndWhenKnown = true
+            }
             return
         }
         val chapter = chapters.getOrNull(chapterAt(chapterStarts, position())) ?: return
@@ -408,6 +422,9 @@ class PlaybackEngine(
         val start = if (it.isEpisode) {
             val from = if (it.finished) 0L else it.positionMs
             IntroOutro.startPositionMs(from, it.introSkipSec, it.durationMs)
+        } else if (it.finished && it.positionMs >= it.durationMs - NEAR_END_MS) {
+            // A finished book (from Up next, or resumed from a headset) starts over instead of ending at once.
+            0L
         } else {
             it.positionMs
         }
@@ -456,7 +473,7 @@ class PlaybackEngine(
         item = it.copy(durationMs = real)
         if (sleepAtEndWhenKnown) {
             sleepAtEndWhenKnown = false
-            setSleep(SleepTimerMode.EndOfChapter(real))
+            setSleep(SleepTimerMode.EndOfChapter(EndOfItem.episodeEndMs(real, it.outroSkipSec)))
         }
         scope.launch { store.setDuration(it, real) }
     }
@@ -538,19 +555,23 @@ class PlaybackEngine(
         sleepMode = SleepTimerLogic.advance(sleepMode, now - lastTickAt)
         lastTickAt = now
         val remaining = sleepRemaining()
+        var stoppedBySleep = false
         if (remaining != null) {
             player.volume = SleepTimerLogic.volume(remaining)
             if (SleepTimerLogic.shouldStop(remaining)) {
                 player.pause()
                 setSleep(SleepTimerMode.Off)
+                stoppedBySleep = true
             }
         }
         val it = item
-        if (it != null && it.isEpisode && IntroOutro.reachedEnd(position(), knownDuration(), it.outroSkipSec)) {
-            // Skip outro: the episode is done here, and Up next moves on.
-            player.pause()
+        if (it != null && it.isEpisode && !it.finished &&
+            IntroOutro.reachedEnd(position(), knownDuration(), it.outroSkipSec)
+        ) {
+            // Skip outro: the episode is done here, and Up next moves on unless the sleep timer said stop.
+            if (!stoppedBySleep) player.pause()
             markFinished()
-            playNextInQueue()
+            endOfItem(stoppedBySleep)
         }
         if (now - lastSavedAt >= SAVE_EVERY_MS) saveNow()
         publish()
@@ -599,7 +620,19 @@ class PlaybackEngine(
         publish()
     }
 
-    /** The item played to its end: start the first thing in Up next. A minutes sleep timer keeps counting. */
+    /**
+     * The item played to its end. Up next starts the next one, unless the sleep timer meant to stop here: then the
+     * timer is done and nothing else starts.
+     */
+    private fun endOfItem(stoppedBySleep: Boolean) {
+        if (!stoppedBySleep && EndOfItem.advanceToNext(sleepMode, sleepRemaining())) {
+            playNextInQueue()
+        } else {
+            setSleep(SleepTimerMode.Off)
+        }
+    }
+
+    /** Starts the first thing in Up next. A minutes sleep timer keeps counting. */
     private fun playNextInQueue() {
         val keep = sleepMode as? SleepTimerMode.Minutes
         scope.launch {

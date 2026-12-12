@@ -242,7 +242,11 @@ fun AppShell() {
         }, title = stringResource(R.string.import_failed)) {
             Text(
                 stringResource(
-                    if (s.reason == ImportState.Reason.NO_AUDIO) R.string.import_no_audio else R.string.import_error
+                    when (s.reason) {
+                        ImportState.Reason.NO_AUDIO -> R.string.import_no_audio
+                        ImportState.Reason.NO_SPACE -> R.string.import_no_space
+                        ImportState.Reason.ERROR -> R.string.import_error
+                    }
                 ),
                 style = Theme.type.body,
                 color = c.textMuted,

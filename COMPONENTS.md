@@ -6,7 +6,7 @@ Reusable Compose building blocks. Check here before creating a new one. Add a ro
 | --- | --- | --- |
 | CoverImage | ui/components/CoverImage.kt | A book cover, or a generated cover with the title when there is none. `dimmed` for books in Drive only. |
 | GhostTile | ui/components/GhostTile.kt | Dashed "add" tile at the end of a grid or list. |
-| ListRow | ui/components/ListRow.kt | Every tappable row: icon, title, subtitle, trailing content. Pass `onClick = null` for a row that can't be tapped. |
+| ListRow | ui/components/ListRow.kt | Every tappable row: icon, title, subtitle, trailing content. Pass `onClick = null` for a row that can't be tapped. `highlighted` reads as selected; `toggled` makes the row one switch for TalkBack. |
 | ToggleRow | ui/components/ToggleRow.kt | A ListRow with a switch; the whole row toggles. |
 | ProgressLine | ui/components/ProgressLine.kt | Thin progress bar. Accent only while active. |
 | Sheet | ui/components/Sheet.kt | Bottom sheet with optional title, for every choice and confirm. |
@@ -22,3 +22,4 @@ Reusable Compose building blocks. Check here before creating a new one. Add a ro
 | fieldColors | ui/components/Fields.kt | Colours for every text field. |
 | AudioSettingsSheet | ui/player/PlayerSheets.kt | Speed, skip silence and voice boost, for the player and a podcast's settings. |
 | UpNextSheet | ui/upnext/UpNextSheet.kt | The Up next queue: Play now, Remove, long-press to drag (Move up/down for TalkBack). Opened from the Podcasts tab and the player's More. |
+| NotFound | ui/components/NotFound.kt | A page whose book or podcast is gone: one muted line and Back, never a blank screen. |

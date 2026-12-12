@@ -15,12 +15,17 @@ class UpNext(private val dao: QueueDao) {
 
     suspend fun remove(itemId: String) = dao.remove(itemId)
 
+    /** Clean-up for when a book is deleted or a podcast unfollowed. */
+    suspend fun removeGone() = dao.removeGone()
+
     /** Adds the item, or takes it out if it is already queued. */
     suspend fun toggle(itemId: String) {
         if (itemId in dao.ids()) remove(itemId) else add(itemId)
     }
 
+    /** [from] and [to] are places in the list the sheet shows, which never has gone items in it. */
     suspend fun move(from: Int, to: Int) {
+        dao.removeGone()
         val ids = dao.ids()
         val moved = QueueOrder.move(ids, from, to)
         if (moved != ids) dao.replaceAll(moved)
@@ -31,6 +36,7 @@ class UpNext(private val dao: QueueDao) {
      * (for example a book that is only in Drive). Returns false when nothing could be played.
      */
     suspend fun playNext(tryPlay: suspend (String) -> Boolean): Boolean {
+        dao.removeGone()
         for (id in dao.ids()) {
             dao.remove(id)
             if (tryPlay(id)) return true

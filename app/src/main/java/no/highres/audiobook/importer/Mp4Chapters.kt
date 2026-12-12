@@ -45,6 +45,9 @@ object Mp4Chapters {
         }
     } catch (_: Exception) {
         emptyList()
+    } catch (_: OutOfMemoryError) {
+        // A damaged file can claim absurd sizes. The book still imports, just without these chapter marks.
+        emptyList()
     }
 
     private fun children(src: ByteSource, from: Long, to: Long): List<Box> {
@@ -78,7 +81,15 @@ object Mp4Chapters {
         return cur
     }
 
-    private fun body(src: ByteSource, box: Box): ByteArray = src.readFully(box.body, (box.end - box.body).toInt())
+    private fun body(src: ByteSource, box: Box): ByteArray {
+        val size = box.end - box.body
+        require(size in 0..MAX_BODY_BYTES) { "Box ${box.type} is too large to be chapter data" }
+        return src.readFully(box.body, size.toInt())
+    }
+
+    /** Counts read from the file, never more than its bytes could hold, nor more than any book has chapters. */
+    private fun count(raw: Long, bytes: Int, entrySize: Int): Int =
+        raw.coerceIn(0, minOf((bytes / entrySize).toLong(), MAX_SAMPLES.toLong())).toInt()
 
     // Nero: version(1) flags(3) [reserved(4) if version 1] count(1) { start(8, 100 ns) len(1) title }
     private fun readNero(src: ByteSource, moov: Box): List<FileChapterMark> {
@@ -123,32 +134,44 @@ object Mp4Chapters {
 
         val durations = child(src, stbl, "stts")?.let { box ->
             val b = body(src, box)
-            val n = u32(b, 4).toInt()
-            (0 until n).flatMap { i -> List(u32(b, 8 + i * 8).toInt()) { u32(b, 12 + i * 8) } }
+            val n = count(u32(b, 4), b.size - 8, 8)
+            val out = mutableListOf<Long>()
+            for (i in 0 until n) {
+                val times = u32(b, 8 + i * 8).coerceAtMost(MAX_SAMPLES.toLong() - out.size).toInt()
+                repeat(times) { out += u32(b, 12 + i * 8) }
+                if (out.size >= MAX_SAMPLES) break
+            }
+            out
         } ?: return emptyList()
         val sizes = child(src, stbl, "stsz")?.let { box ->
             val b = body(src, box)
             val fixed = u32(b, 4)
-            val n = u32(b, 8).toInt()
-            if (fixed != 0L) List(n) { fixed } else List(n) { u32(b, 12 + it * 4) }
+            if (fixed != 0L) {
+                List(u32(b, 8).coerceIn(0, MAX_SAMPLES.toLong()).toInt()) { fixed }
+            } else {
+                List(count(u32(b, 8), b.size - 12, 4)) { u32(b, 12 + it * 4) }
+            }
         } ?: return emptyList()
         val chunkOffsets = (child(src, stbl, "stco") ?: child(src, stbl, "co64"))?.let { box ->
             val b = body(src, box)
-            val n = u32(b, 4).toInt()
-            if (box.type == "stco") List(n) { u32(b, 8 + it * 4) } else List(n) { u64(b, 8 + it * 8) }
+            if (box.type == "stco") {
+                List(count(u32(b, 4), b.size - 8, 4)) { u32(b, 8 + it * 4) }
+            } else {
+                List(count(u32(b, 4), b.size - 8, 8)) { u64(b, 8 + it * 8) }
+            }
         } ?: return emptyList()
         val stsc = child(src, stbl, "stsc")?.let { box ->
             val b = body(src, box)
-            val n = u32(b, 4).toInt()
-            List(n) { u32(b, 8 + it * 12).toInt() to u32(b, 12 + it * 12).toInt() }
+            List(count(u32(b, 4), b.size - 8, 12)) { u32(b, 8 + it * 12).toInt() to u32(b, 12 + it * 12).toInt() }
         } ?: return emptyList()
 
         val sampleOffsets = mutableListOf<Long>()
         var sample = 0
         for (chunk in chunkOffsets.indices) {
+            if (sample >= sizes.size) break
             val entry = stsc.lastOrNull { it.first <= chunk + 1 } ?: break
             var off = chunkOffsets[chunk]
-            repeat(entry.second) {
+            repeat(entry.second.coerceIn(0, sizes.size - sample)) {
                 if (sample < sizes.size) {
                     sampleOffsets += off
                     off += sizes[sample]
@@ -161,7 +184,7 @@ object Mp4Chapters {
         var t = 0L
         for (i in sampleOffsets.indices) {
             if (i >= durations.size) break
-            val size = sizes[i].toInt()
+            val size = sizes[i].coerceAtMost(MAX_TITLE_BYTES).toInt()
             val title = if (size >= 2) {
                 val b = src.readFully(sampleOffsets[i], size)
                 val len = ((b[0].toInt() and 0xFF) shl 8) or (b[1].toInt() and 0xFF)
@@ -174,6 +197,10 @@ object Mp4Chapters {
         }
         return out
     }
+
+    private const val MAX_BODY_BYTES = 16L * 1024 * 1024
+    private const val MAX_SAMPLES = 10_000
+    private const val MAX_TITLE_BYTES = 4_096L
 
     private fun u32(b: ByteArray, p: Int): Long =
         ((b[p].toLong() and 0xFF) shl 24) or ((b[p + 1].toLong() and 0xFF) shl 16) or

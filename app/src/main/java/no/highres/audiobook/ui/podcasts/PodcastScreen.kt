@@ -1,5 +1,6 @@
 package no.highres.audiobook.ui.podcasts
 
+import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -38,6 +39,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import no.highres.audiobook.R
 import no.highres.audiobook.data.DownloadState
@@ -47,6 +49,7 @@ import no.highres.audiobook.podcast.IntroOutro
 import no.highres.audiobook.ui.LocalContainer
 import no.highres.audiobook.ui.components.CoverImage
 import no.highres.audiobook.ui.components.IconAction
+import no.highres.audiobook.ui.components.NotFound
 import no.highres.audiobook.ui.components.PlayButton
 import no.highres.audiobook.ui.components.RoundAction
 import no.highres.audiobook.ui.format.EpisodeDay
@@ -64,7 +67,9 @@ private enum class PodcastSheet { SETTINGS, EDIT, UNSUBSCRIBE }
 fun PodcastScreen(podcastId: String, onBack: () -> Unit, onOpenPlayer: () -> Unit) {
     val container = LocalContainer.current
     val scope = rememberCoroutineScope()
-    val podcast by remember(podcastId) { container.db.podcasts().observe(podcastId) }.collectAsState(initial = null)
+    // Null while loading; PodcastLookup(null) once the podcast is gone (for example just unfollowed).
+    val lookup by remember(podcastId) { container.db.podcasts().observe(podcastId).map { PodcastLookup(it) } }
+        .collectAsState(initial = null)
     val episodes by remember(podcastId) { container.db.podcasts().observeEpisodes(podcastId) }
         .collectAsState(initial = emptyList())
     val now by container.engine.state.collectAsState()
@@ -76,9 +81,18 @@ fun PodcastScreen(podcastId: String, onBack: () -> Unit, onOpenPlayer: () -> Uni
     var refreshFailed by remember(podcastId) { mutableStateOf(false) }
     LaunchedEffect(podcastId) { refreshFailed = !container.podcasts.refresh(podcastId) }
     // Episodes stay marked new while the page is open, so the listener sees which ones arrived.
-    DisposableEffect(podcastId) { onDispose { container.podcasts.markSeen(podcastId) } }
+    // A screen turn rebuilds the page but is not leaving it, so the dots stay.
+    val activity = LocalActivity.current
+    DisposableEffect(podcastId) {
+        onDispose { if (activity?.isChangingConfigurations != true) container.podcasts.markSeen(podcastId) }
+    }
 
-    val p = podcast ?: return
+    val found = lookup ?: return
+    val p = found.podcast
+    if (p == null) {
+        NotFound(stringResource(R.string.podcast_not_found), onBack)
+        return
+    }
     fun play(e: Episode) {
         scope.launch {
             if (now?.item?.id == e.id) {
@@ -136,7 +150,7 @@ fun PodcastScreen(podcastId: String, onBack: () -> Unit, onOpenPlayer: () -> Uni
                 queued = e.id in queued,
                 onOpen = { openEpisode = e.id },
                 onPlay = { play(e) },
-                onUpNext = { scope.launch { container.upNext.toggle(e.id) } }
+                onUpNext = { container.appScope.launch { container.upNext.toggle(e.id) } }
             )
         }
         item { Spacer(Modifier.padding(bottom = Space.s8)) }
@@ -325,3 +339,6 @@ internal fun dayText(ms: Long): String = when (val d = episodeDay(ms, System.cur
     is EpisodeDay.On -> d.text
     EpisodeDay.Unknown -> ""
 }
+
+/** Wraps the observed row so "still loading" (null) and "gone" (podcast == null) differ. */
+private class PodcastLookup(val podcast: Podcast?)

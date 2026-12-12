@@ -52,7 +52,8 @@
     <string name="already_in_library">This book is already in your library</string>
     <string name="import_failed">Import didn’t work</string>
     <string name="import_no_audio">No audio files found. Pick an M4B or MP3 file, or a folder that contains them.</string>
-    <string name="import_error">The files couldn’t be copied. Check that there is free space on the phone and try again.</string>
+    <string name="import_error">This book couldn’t be imported. The files may be damaged, or in a format the app can’t read.</string>
+    <string name="import_no_space">There isn’t enough free space on the phone for this book. Free up some space and try again.</string>
     <string name="confirm_details">Check the details</string>
 
     <!-- Book -->
@@ -75,6 +76,9 @@
     <string name="delete_title">Delete “%1$s”?</string>
     <string name="delete_body">The book, its position and bookmarks are removed from the app. If it was backed up, its audio stays in your Lydbøker folder in Google Drive until you delete it there.</string>
     <string name="book_not_found">This book is no longer in your library.</string>
+    <string name="podcast_not_found">You no longer follow this podcast.</string>
+    <string name="checking_drive">Checking Google Drive…</string>
+    <string name="download_failed">Couldn’t bring this book back from Google Drive. Tap Download to try again.</string>
     <string name="edit_book">Edit book</string>
     <string name="change_cover">Change cover</string>
     <string name="change_cover_hint">Pick an image from your phone</string>

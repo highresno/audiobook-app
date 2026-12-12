@@ -86,6 +86,13 @@ object LibrarySnapshotJson {
             ?.takeIf { it.version <= VERSION }
 
     /** Only books whose audio is fully in Drive can be restored. */
-    fun restorable(snapshot: LibrarySnapshot): List<SnapshotBook> =
-        snapshot.books.filter { b -> b.files.isNotEmpty() && b.files.all { it.driveFileId != null && it.md5 != null } }
+    fun restorable(snapshot: LibrarySnapshot): List<SnapshotBook> = snapshot.books.filter { b ->
+        isSafeId(b.id) && b.files.isNotEmpty() && b.files.all { it.driveFileId != null && it.md5 != null }
+    }
+
+    /** Ids become folder names on restore, so only plain ones are trusted: never "..", slashes or anything else. */
+    fun isSafeId(id: String): Boolean = id.isNotEmpty() && id.length <= MAX_ID_LENGTH && SAFE_ID.matches(id)
+
+    private val SAFE_ID = Regex("[A-Za-z0-9_-]+")
+    private const val MAX_ID_LENGTH = 128
 }

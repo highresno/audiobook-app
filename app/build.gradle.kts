@@ -59,6 +59,10 @@ android {
         compose = true
         buildConfig = true
     }
+    testOptions {
+        // Robolectric runs Room for real in MigrationTest.
+        unitTests.isIncludeAndroidResources = true
+    }
     lint {
         warningsAsErrors = false
         abortOnError = true
@@ -111,6 +115,7 @@ dependencies {
 
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
+    testImplementation(libs.robolectric)
 }
 
 ktlint {

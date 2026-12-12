@@ -19,7 +19,6 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -57,7 +56,6 @@ private val LIST_MAX = 460.dp
 @Composable
 fun UpNextSheet(onPlaying: () -> Unit, onDismiss: () -> Unit) {
     val container = LocalContainer.current
-    val scope = rememberCoroutineScope()
     val entries by remember { container.upNext.entries }.collectAsState(initial = null)
     Sheet(onDismiss, title = stringResource(R.string.up_next)) {
         val list = entries ?: return@Sheet
@@ -73,13 +71,13 @@ fun UpNextSheet(onPlaying: () -> Unit, onDismiss: () -> Unit) {
         QueueList(
             list,
             onPlay = { id ->
-                scope.launch {
+                container.appScope.launch {
                     container.upNext.remove(id)
                     if (container.engine.load(id, play = true)) onPlaying()
                 }
             },
-            onRemove = { id -> scope.launch { container.upNext.remove(id) } },
-            onMove = { from, to -> scope.launch { container.upNext.move(from, to) } }
+            onRemove = { id -> container.appScope.launch { container.upNext.remove(id) } },
+            onMove = { from, to -> container.appScope.launch { container.upNext.move(from, to) } }
         )
     }
 }

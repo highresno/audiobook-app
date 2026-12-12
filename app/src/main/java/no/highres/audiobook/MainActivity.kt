@@ -36,7 +36,8 @@ class MainActivity : ComponentActivity() {
         val container = (application as AudiobookApp).container
         // Once per launch, not again on every rotation or theme change.
         if (savedInstanceState == null) askForNotifications()
-        handleIntent(intent)
+        // A screen turn recreates the activity with the same intent: act on it only the first time.
+        if (savedInstanceState == null) handleIntent(intent)
         setContent {
             CompositionLocalProvider(LocalContainer provides container) {
                 AudiobookTheme {

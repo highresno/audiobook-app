@@ -1,10 +1,6 @@
 package no.highres.audiobook.ui.book
 
-import androidx.annotation.DrawableRes
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -14,8 +10,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -29,10 +23,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.flow.map
@@ -49,6 +41,7 @@ import no.highres.audiobook.ui.LocalContainer
 import no.highres.audiobook.ui.components.CoverImage
 import no.highres.audiobook.ui.components.IconAction
 import no.highres.audiobook.ui.components.ListRow
+import no.highres.audiobook.ui.components.NotFound
 import no.highres.audiobook.ui.components.PrimaryButton
 import no.highres.audiobook.ui.components.RoundAction
 import no.highres.audiobook.ui.components.Sheet
@@ -61,7 +54,6 @@ import no.highres.audiobook.ui.player.ChaptersSheet
 import no.highres.audiobook.ui.theme.Radius
 import no.highres.audiobook.ui.theme.Space
 import no.highres.audiobook.ui.theme.Theme
-import no.highres.audiobook.ui.theme.TouchTarget
 
 @Composable
 fun BookScreen(bookId: String, onBack: () -> Unit, onPlay: (String) -> Unit, onDeleted: () -> Unit) {
@@ -81,6 +73,7 @@ fun BookScreen(bookId: String, onBack: () -> Unit, onPlay: (String) -> Unit, onD
     var confirmDelete by rememberSaveable { mutableStateOf(false) }
     var confirmFreeUp by rememberSaveable { mutableStateOf(false) }
     var freeUpMessage by rememberSaveable { mutableStateOf<Int?>(null) }
+    var checkingDrive by remember { mutableStateOf(false) }
     val drive by container.settings.drive.collectAsState(initial = DriveSettings())
     val upload by remember(bookId) {
         container.drive.transferState(bookId)
@@ -88,6 +81,7 @@ fun BookScreen(bookId: String, onBack: () -> Unit, onPlay: (String) -> Unit, onD
     val download by remember(bookId) {
         container.drive.downloadState(bookId)
     }.collectAsState(initial = TransferState.None)
+    val downloadFailed by remember(bookId) { container.drive.downloadFailed(bookId) }.collectAsState(initial = false)
     val sizeBytes by produceState(0L, bookId, lookup?.book?.storage) {
         value = dao.files(bookId).sumOf { it.sizeBytes }
     }
@@ -95,7 +89,7 @@ fun BookScreen(bookId: String, onBack: () -> Unit, onPlay: (String) -> Unit, onD
     val found = lookup ?: return
     val b = found.book
     if (b == null) {
-        BookNotFound(onBack)
+        NotFound(stringResource(R.string.book_not_found), onBack)
         return
     }
     val c = Theme.colors
@@ -183,7 +177,7 @@ fun BookScreen(bookId: String, onBack: () -> Unit, onPlay: (String) -> Unit, onD
                             freed && (!drive.connected || drive.needsReconnect) ->
                                 freeUpMessage = R.string.drive_needs_reconnect
 
-                            freed -> scope.launch { container.drive.enqueueDownload(b.id) }
+                            freed -> container.appScope.launch { container.drive.enqueueDownload(b.id) }
 
                             b.status == BookStatus.FINISHED -> playAt(0)
 
@@ -199,7 +193,7 @@ fun BookScreen(bookId: String, onBack: () -> Unit, onPlay: (String) -> Unit, onD
                     RoundAction(
                         if (inUpNext) R.drawable.ic_playlist else R.drawable.ic_playlist_add,
                         stringResource(if (inUpNext) R.string.in_up_next else R.string.up_next)
-                    ) { scope.launch { container.upNext.toggle(b.id) } }
+                    ) { container.appScope.launch { container.upNext.toggle(b.id) } }
                     RoundAction(R.drawable.ic_pencil, stringResource(R.string.edit)) { showEdit = true }
                     if (b.storage == StorageState.BACKED_UP) {
                         RoundAction(
@@ -213,7 +207,7 @@ fun BookScreen(bookId: String, onBack: () -> Unit, onPlay: (String) -> Unit, onD
                             if (b.status == BookStatus.FINISHED) R.string.mark_unfinished else R.string.mark_finished
                         )
                     ) {
-                        scope.launch {
+                        container.appScope.launch {
                             val finished = b.status != BookStatus.FINISHED
                             val handled = container.engine.setFinished(b.id, finished)
                             if (!handled) container.editor.setFinished(b.id, finished)
@@ -224,8 +218,26 @@ fun BookScreen(bookId: String, onBack: () -> Unit, onPlay: (String) -> Unit, onD
         }
         item {
             StorageLine(b.storage, upload, download, drive.connected, onRetry = {
-                scope.launch { container.drive.retryUpload(b.id) }
+                container.appScope.launch { container.drive.retryUpload(b.id) }
             })
+            if (b.storage == StorageState.FREED && downloadFailed && freeUpMessage == null) {
+                Text(
+                    stringResource(R.string.download_failed),
+                    style = Theme.type.caption,
+                    color = c.danger,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = Space.s6, vertical = Space.s1)
+                )
+            }
+            if (checkingDrive) {
+                Text(
+                    stringResource(R.string.checking_drive),
+                    style = Theme.type.caption,
+                    color = c.textMuted,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = Space.s6, vertical = Space.s1)
+                )
+            }
             freeUpMessage?.let {
                 Text(
                     stringResource(it),
@@ -301,7 +313,9 @@ fun BookScreen(bookId: String, onBack: () -> Unit, onPlay: (String) -> Unit, onD
             )
             ListRow(stringResource(R.string.free_up_confirm), icon = R.drawable.ic_device_mobile, onClick = {
                 confirmFreeUp = false
-                scope.launch {
+                checkingDrive = true
+                freeUpMessage = null
+                container.appScope.launch {
                     val result = container.drive.freeUp(b.id) {
                         if (container.engine.state.value?.item?.id == b.id) container.engine.unload()
                     }
@@ -312,6 +326,7 @@ fun BookScreen(bookId: String, onBack: () -> Unit, onPlay: (String) -> Unit, onD
                         FreeUpResult.NEEDS_RECONNECT -> R.string.drive_needs_reconnect
                         FreeUpResult.OFFLINE -> R.string.free_up_offline
                     }
+                    checkingDrive = false
                 }
             })
             ListRow(stringResource(R.string.cancel), onClick = { confirmFreeUp = false })
@@ -327,10 +342,11 @@ fun BookScreen(bookId: String, onBack: () -> Unit, onPlay: (String) -> Unit, onD
             )
             ListRow(stringResource(R.string.delete_book), icon = R.drawable.ic_trash, titleColor = c.danger, onClick = {
                 confirmDelete = false
-                scope.launch {
+                container.appScope.launch {
                     if (container.engine.state.value?.item?.id == b.id) container.engine.unload()
                     container.drive.cancelTransfers(b.id)
                     container.editor.delete(b.id)
+                    container.upNext.removeGone()
                     onDeleted()
                 }
             })
@@ -411,19 +427,3 @@ private fun SectionHead(title: String, action: String? = null, onAction: () -> U
 
 /** Wraps the observed row so "still loading" (null) and "not found" (book == null) differ. */
 private class BookLookup(val book: Book?)
-
-@Composable
-private fun BookNotFound(onBack: () -> Unit) {
-    Column(Modifier.fillMaxSize()) {
-        Row(Modifier.padding(Space.s2)) {
-            IconAction(R.drawable.ic_chevron_left, stringResource(R.string.back), onBack)
-        }
-        Text(
-            stringResource(R.string.book_not_found),
-            style = Theme.type.body,
-            color = Theme.colors.textMuted,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.fillMaxWidth().padding(Space.s8)
-        )
-    }
-}

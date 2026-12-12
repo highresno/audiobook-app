@@ -63,6 +63,13 @@ interface QueueDao {
     @Query("DELETE FROM queue_items")
     suspend fun clear()
 
+    /** Drops rows whose book or episode is gone (deleted, or its podcast unfollowed). */
+    @Query(
+        "DELETE FROM queue_items WHERE itemId NOT IN (SELECT id FROM books) " +
+            "AND itemId NOT IN (SELECT id FROM episodes)"
+    )
+    suspend fun removeGone()
+
     @Insert
     suspend fun insertAll(items: List<QueueItem>)
 

@@ -16,6 +16,7 @@ class AudiobookApp : Application() {
         container.appScope.launch {
             container.podcasts.requeueDownloads()
             container.podcasts.ensurePeriodicRefresh()
+            container.upNext.removeGone()
         }
         if (container.updater.enabled) {
             UpdateWorker.schedule(this)
