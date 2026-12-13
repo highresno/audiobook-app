@@ -25,6 +25,10 @@ class NowPlayingWidget : AppWidgetProvider() {
         }
     }
 
+    override fun onDisabled(context: Context) {
+        (context.applicationContext as AudiobookApp).container.stopWidgetWatcher()
+    }
+
     override fun onReceive(context: Context, intent: Intent) {
         super.onReceive(context, intent)
         val action = intent.action

@@ -8,7 +8,10 @@ import android.os.Binder
 import android.os.ParcelFileDescriptor
 import java.io.File
 import java.io.FileNotFoundException
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import no.highres.audiobook.AudiobookApp
 import no.highres.audiobook.data.ImageShrink
@@ -50,36 +53,54 @@ class CoverProvider : ContentProvider() {
             when (kind) {
                 BOOK -> db.books().get(id)?.coverPath
                 PODCAST -> db.podcasts().get(id)?.customImagePath
-                PODCAST_ART -> db.podcasts().get(id)?.imageUrl?.let { url -> cachedArt(app.filesDir, id, url) }
+                PODCAST_ART -> db.podcasts().get(id)?.imageUrl?.let { url -> cachedArt(app, id, url) }
                 else -> null
             }
         }
     }
 
     /**
-     * The feed's own podcast image, fetched once and kept in the app's files: Android Auto shows browse artwork
-     * only from content links, never from the web. A new image address in the feed gets a new file.
+     * The feed's own podcast image, kept in the app's files: Android Auto shows browse artwork only from content
+     * links, never from the web. Only a copy already on the phone is served: this runs on a thread the car is
+     * waiting on, so a missing image is fetched in the background instead, and shows the next time the car asks.
+     * A new image address in the feed gets a new file.
      */
-    private fun cachedArt(filesDir: File, podcastId: String, url: String): String? {
+    private fun cachedArt(app: AudiobookApp, podcastId: String, url: String): String? {
         if (!url.startsWith("https://") && !url.startsWith("http://")) return null
-        val dir = File(filesDir, ART_DIR)
-        val file = File(dir, "$podcastId-${version(url)}.img")
+        val file = artFile(app.filesDir, podcastId, url)
         if (file.isFile && file.length() > 0) return file.path
+        if (fetching.add(podcastId)) {
+            app.container.appScope.launch(Dispatchers.IO) {
+                try {
+                    fetchArt(app.filesDir, podcastId, url)
+                } finally {
+                    fetching.remove(podcastId)
+                }
+            }
+        }
+        return null
+    }
+
+    private fun artFile(filesDir: File, podcastId: String, url: String) =
+        File(File(filesDir, ART_DIR), "$podcastId-${version(url)}.img")
+
+    private fun fetchArt(filesDir: File, podcastId: String, url: String) {
+        val file = artFile(filesDir, podcastId, url)
+        val dir = file.parentFile ?: return
         val request = Request.Builder().url(url).build()
         val bytes = runCatching {
             artClient.newCall(request).execute().use { response ->
-                if (!response.isSuccessful) return null
+                if (!response.isSuccessful) return
                 response.body.bytesCapped(MAX_ART_BYTES)
             }
-        }.getOrNull() ?: return null
+        }.getOrNull() ?: return
         dir.mkdirs()
         // Older images of this podcast are no longer linked from anywhere.
         dir.listFiles { f -> f.name.startsWith("$podcastId-") }?.forEach { it.delete() }
         val tmp = File(dir, file.name + ".tmp")
         tmp.writeBytes(bytes)
         ImageShrink.shrink(tmp)
-        if (!tmp.renameTo(file)) return null
-        return file.path
+        tmp.renameTo(file)
     }
 
     override fun getType(uri: Uri): String = "image/*"
@@ -117,6 +138,14 @@ class CoverProvider : ContentProvider() {
 
         private const val PODCAST_ART = "podcast-art"
         private const val ART_DIR = "auto-art"
+
+        /** Deletes the car's copy of a podcast's image, once the podcast is unsubscribed. */
+        fun forgetArt(filesDir: File, podcastId: String) {
+            File(filesDir, ART_DIR).listFiles { f -> f.name.startsWith("$podcastId-") }?.forEach { it.delete() }
+        }
+
+        /** Podcasts whose image is being fetched now, so the car asking twice fetches it once. */
+        private val fetching: MutableSet<String> = ConcurrentHashMap.newKeySet()
         private const val MAX_ART_BYTES = 15L * 1024 * 1024
 
         private val artClient by lazy {

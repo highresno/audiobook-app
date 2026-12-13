@@ -25,4 +25,9 @@ fun <T> Flow<T>.backupTriggers(debounceMs: Long, firstIsSaved: suspend (T) -> Bo
         .debounce(debounceMs)
 
 /** A fingerprint of a backup key that stays the same from one run of the app to the next. */
-fun backupFingerprint(key: Any?): String = key.toString().hashCode().toString()
+fun backupFingerprint(key: Any?): String {
+    // SHA-256 rather than a 32-bit hash: two different libraries with the same fingerprint would silently skip
+    // a backup that was needed.
+    val digest = java.security.MessageDigest.getInstance("SHA-256").digest(key.toString().toByteArray())
+    return digest.joinToString("") { "%02x".format(it) }
+}

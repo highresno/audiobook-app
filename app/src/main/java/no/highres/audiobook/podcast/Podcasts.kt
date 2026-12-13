@@ -28,6 +28,7 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
+import no.highres.audiobook.auto.CoverProvider
 import no.highres.audiobook.data.DownloadState
 import no.highres.audiobook.data.Episode
 import no.highres.audiobook.data.ImageShrink
@@ -251,6 +252,9 @@ class Podcasts(private val context: Context, private val dao: PodcastDao, privat
         )
         dao.delete(id)
         podcastDir(context, id).deleteRecursively()
+        // Nothing of it is left behind: the feed's "changed since" notes and the car's copy of its image.
+        validators.put(id, feed, null)
+        CoverProvider.forgetArt(context.filesDir, id)
     }
 
     fun download(episodeId: String) {

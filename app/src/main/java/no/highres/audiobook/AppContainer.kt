@@ -7,6 +7,7 @@ import androidx.core.content.edit
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -216,12 +217,21 @@ class AppContainer(val context: Context) {
     fun startWidgetWatcher() {
         if (widgetWatcherStarted) return
         widgetWatcherStarted = true
-        appScope.launch {
+        widgetWatcher = appScope.launch {
             combine(engine.state, settings.playback) { now, prefs -> now to prefs }
                 .map { (now, prefs) -> widgetInfo(now, prefs) }
                 .distinctUntilChanged()
                 .collect { WidgetRenderer.update(context, it) }
         }
+    }
+
+    private var widgetWatcher: Job? = null
+
+    /** The last widget was removed: nothing is left to redraw. */
+    fun stopWidgetWatcher() {
+        widgetWatcher?.cancel()
+        widgetWatcher = null
+        widgetWatcherStarted = false
     }
 
     private companion object {

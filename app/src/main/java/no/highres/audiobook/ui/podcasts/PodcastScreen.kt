@@ -40,6 +40,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import no.highres.audiobook.R
@@ -67,6 +70,7 @@ import no.highres.audiobook.ui.theme.Mark
 import no.highres.audiobook.ui.theme.Radius
 import no.highres.audiobook.ui.theme.Space
 import no.highres.audiobook.ui.theme.Theme
+import no.highres.audiobook.ui.theme.TouchTarget
 
 private enum class PodcastSheet { SETTINGS, EDIT, UNSUBSCRIBE }
 
@@ -79,8 +83,23 @@ fun PodcastScreen(podcastId: String, onBack: () -> Unit, onOpenPlayer: () -> Uni
     val lookup by remember(podcastId) { container.db.podcasts().observe(podcastId).map { PodcastLookup(it) } }
         .collectAsState(initial = null)
     // Null until the database answers, so "No episodes" never flashes while the page opens.
-    val loadedEpisodes by remember(podcastId) { container.db.podcasts().observeEpisodes(podcastId) }
-        .collectAsState(initial = null)
+    // While an episode plays its place is saved every few seconds, which re-reads this whole list. Rows show
+    // whole minutes (the loaded episode follows the player instead), so a save that changes nothing they show
+    // is dropped here and the list doesn't redraw.
+    val loadedEpisodes by remember(podcastId) {
+        container.db.podcasts().observeEpisodes(podcastId)
+            .map { list ->
+                list.map {
+                    it.copy(
+                        positionMs = it.positionMs / ROW_STEP_MS * ROW_STEP_MS,
+                        pausedAt = null,
+                        lastPlayedAt = null
+                    )
+                }
+            }
+            .distinctUntilChanged()
+            .flowOn(Dispatchers.Default)
+    }.collectAsState(initial = null)
     val oldestFirst = lookup?.podcast?.oldestFirst == true
     val episodes = loadedEpisodes.orEmpty().let { if (oldestFirst) it.asReversed() else it }
     // Only which episode is loaded, whether it plays and a coarse position: the engine ticks twice a second,
@@ -323,7 +342,7 @@ private fun EpisodeRow(
                 if (queued) R.drawable.ic_playlist else R.drawable.ic_playlist_add,
                 stringResource(if (queued) R.string.remove_from_up_next else R.string.add_to_up_next),
                 onUpNext,
-                size = EPISODE_ACTION_ICON,
+                size = IconSize.md,
                 tint = if (queued) c.accent else c.textMuted
             )
             PlayButton(
@@ -346,7 +365,7 @@ private fun DownloadMark(e: Episode) {
             R.drawable.ic_download,
             stringResource(R.string.download_episode),
             { container.podcasts.download(e.id) },
-            size = EPISODE_ACTION_ICON,
+            size = IconSize.md,
             tint = c.textMuted
         )
 
@@ -354,7 +373,12 @@ private fun DownloadMark(e: Episode) {
             val progress by remember(e.id) { container.podcasts.downloadProgress(e.id) }.collectAsState(initial = null)
             val label = progress?.let { stringResource(R.string.downloading_progress, (it * 100).toInt()) }
                 ?: stringResource(R.string.waiting_to_download_episode)
-            Box(Modifier.size(48.dp).semantics { contentDescription = label }, contentAlignment = Alignment.Center) {
+            Box(
+                Modifier.size(TouchTarget).semantics {
+                    contentDescription = label
+                },
+                contentAlignment = Alignment.Center
+            ) {
                 val f = progress
                 if (f == null) {
                     CircularProgressIndicator(
@@ -374,7 +398,7 @@ private fun DownloadMark(e: Episode) {
             }
         }
 
-        DownloadState.DONE -> Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+        DownloadState.DONE -> Box(Modifier.size(TouchTarget), contentAlignment = Alignment.Center) {
             Icon(
                 painterResource(R.drawable.ic_circle_check),
                 stringResource(R.string.downloaded),
@@ -399,5 +423,5 @@ private const val PAGE_REFRESH_MIN_MS = 5 * 60_000L
 /** Wraps the observed row so "still loading" (null) and "gone" (podcast == null) differ. */
 private class PodcastLookup(val podcast: Podcast?)
 
-/** The episode row's small action icons: a step quieter than the play button next to them. */
-private val EPISODE_ACTION_ICON = 18.dp
+/** Rows show time left in minutes, so their saved places only need to change a minute at a time. */
+private const val ROW_STEP_MS = 60_000L
