@@ -201,6 +201,11 @@ fun EditBookSheet(
                     onPick = { m ->
                         name = m.title
                         if (m.author.isNotBlank()) author = m.author
+                        // A series the match found fills the fields below, where it can be changed or cleared.
+                        m.series?.let { found ->
+                            series = found
+                            number = m.seriesIndex?.let { formatIndex(it) }.orEmpty()
+                        }
                         takeCover(m)
                     }
                 )
@@ -346,6 +351,16 @@ private fun OnlineMatches(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
+                    m.series?.let { found ->
+                        Text(
+                            m.seriesIndex?.let { stringResource(R.string.series_book, found, formatIndex(it)) }
+                                ?: found,
+                            style = Theme.type.caption,
+                            color = c.textMuted,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
             }
         }

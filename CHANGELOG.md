@@ -7,6 +7,7 @@ Every change to the app, newest first. Each improvement round links its full aud
 Audit: [docs/audits/round-16-2026-12-13.md](docs/audits/round-16-2026-12-13.md)
 
 ### Added
+- Book details found online now also suggest the series and its number when the shop writes them in the title ("The Way of Kings: The Stormlight Archive, Book 1", "Leviathan Wakes (The Expanse, #1)", "Discworld Book 3 - Equal Rites"). The match shows the series under its title; picking it fills Title, Series and Number, which you can still change. The title keeps only the book's own name.
 - The sleep timer sheet has the prototype's two switches: "Shake for 10 more minutes" and "Fade out". With shake off, a jog or a bumpy bus can no longer keep a book going; with fade off, the timer stops without lowering the volume (B13, U2).
 
 ### Fixed

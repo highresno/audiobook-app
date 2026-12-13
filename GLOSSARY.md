@@ -24,6 +24,7 @@ One row per concept. Code names are generic and stable. UI names can change.
 | Continue | `continueItem` | ui/library/ | The hero card for the last played book. |
 | Import audiobook | `importer` | importer/ | Pick M4B or MP3 folder, copy, read tags, confirm metadata. `ImportService` keeps the app alive while it copies. |
 | Metadata match | `metadataMatch` | metadata/ | Proposal from Google Books, iTunes or Open Library. |
+| Series guess | `SeriesGuess` | metadata/SeriesGuess.kt | A series and number read out of a catalogue title ("Title: Series, Book 2"); offered with a metadata match. |
 | Cover | `cover` | | Custom image wins over fetched image. "Search the web" (`MetadataSearch.covers`) finds covers in Google Books, Apple Books and Open Library; a folder's own cover.jpg (`FolderCover`) fills in when the audio has none. |
 | In Drive | `StorageState.FREED` | data/Book.kt | A book whose audio is only in Google Drive. Tiles say "In Drive". `StorageState.hasAudio` is false for it and for a book still downloading. |
 | Player | `player` | ui/player/ | Full-screen player. |

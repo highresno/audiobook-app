@@ -27,7 +27,7 @@ object MetadataParsers {
             val cover = (links?.get("extraLarge") ?: links?.get("large") ?: links?.get("thumbnail")).str()
                 ?.replace("http://", "https://")
                 ?.replace("&edge=curl", "")
-            MetadataMatch(
+            MetadataMatch.of(
                 title,
                 authors,
                 cover,
@@ -43,7 +43,7 @@ object MetadataParsers {
             val o = r.obj() ?: return@mapNotNull null
             val title = (o["collectionName"] ?: o["trackName"]).str() ?: return@mapNotNull null
             val cover = o["artworkUrl100"].str()?.replace("100x100", "600x600")
-            MetadataMatch(
+            MetadataMatch.of(
                 title,
                 o["artistName"].str().orEmpty(),
                 cover,
@@ -60,7 +60,7 @@ object MetadataParsers {
             val title = o["title"].str() ?: return@mapNotNull null
             val authors = o["author_name"].arr()?.mapNotNull { it.str() }.orEmpty().take(2).joinToString(", ")
             val coverId = (o["cover_i"] as? JsonPrimitive)?.intOrNull
-            MetadataMatch(
+            MetadataMatch.of(
                 title,
                 authors,
                 coverId?.let { "https://covers.openlibrary.org/b/id/$it-L.jpg" },
