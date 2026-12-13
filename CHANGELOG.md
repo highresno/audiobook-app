@@ -2,6 +2,46 @@
 
 Every change to the app, newest first. Each improvement round links its full audit report in `docs/audits/`.
 
+## Round 19 — 2026-12-13
+
+Audit: [docs/audits/round-19-2026-12-13.md](docs/audits/round-19-2026-12-13.md)
+
+### Fixed
+- Hotfix: a library backup written by an older app version (without an install id) is now merged like another phone's backup instead of being replaced, so that phone's books are kept (B7). Tested by `LibraryMergeTest`.
+- Hotfix: deleting a book or unfollowing a podcast while a backup runs can no longer lose the note that keeps it from coming back. The lists of deleted and carried-over items are changed under one lock and written to a temporary file first, so a crash never leaves half a file (B4). Tested by `RemovalsTest`.
+- Back now closes the full player first, never a library search or author list hidden behind it (B1).
+- Podcast and episode artwork shows in Android Auto's lists. The car only loads pictures the app hands it as files, so the feed's image is fetched once and kept on the phone (B2).
+- A cover picked from the camera roll is saved the right way up, also when the photo is small (B3). Tested by `ImageShrinkTest`.
+- Removing an item from Up next while it is reordered or while the next item starts can no longer bring it back (B5).
+- Another app can no longer make playback start by pretending to be the Assistant: only a sender Android can vouch for starts sound; anyone else just opens the player with the match ready (B6).
+- Listen again and Play from the start no longer play the old spot for a moment before jumping (B8).
+- A file name inside an imported folder can no longer choose the copy's file ending; anything that isn't a known audio ending is saved as ".mp3" (B10). Tested by `ImportFilterTest`.
+- The book page says "Will try again shortly" while a transfer waits after an error, and "Waiting for Wi-Fi" only when it really waits for a network (B11).
+- Library backup in Drive now includes shake to extend, fade out and "Remove played downloads". Older backups without them keep the defaults (audit §4.4).
+- Drive, metadata search, podcast search and update checks stop at once when you leave the screen, instead of finishing a network call nobody waits for (B13).
+- A code comment about the fade length now says 10 seconds, as the app does (B12).
+
+### Changed
+- The book page shows at most one note under the storage line: a failed download, then "Checking Google Drive…", then why a book was kept. They no longer stack up (UX 5).
+- TalkBack says "Loading" on the Play button while a stream connects, and reads the skip buttons once ("Skip back 15 seconds") instead of the label and then "-15" (UX 10, UX 11).
+- Holding a row in Up next near the top or bottom of the list scrolls it, so a long queue can be reordered end to end (UX 12). Tested by `QueueOrderTest`.
+- Fixed sizes now come from theme tokens: line widths, the sheet grab handle, the new-episode dot, the weekly chart and list heights in sheets. Every scrolling list in a sheet is now the same height (460 dp; chapters were 520, bookmarks 420) (UX 8).
+
+### Rejected
+- Showing only the chapter name in the player's chapter pill (UX 1): the prototype's pill shows the chapter with its time, and the prototype is the frozen spec.
+- One section-heading style (UX 2): the book page's headings follow the prototype's group headings and the You tab's quiet labels follow its group labels. They are two different things in the prototype.
+- Dropping an import entry point (UX 3): the header "+", the ghost tile and the empty-library button are all in the prototype.
+- The 3 dp padding inside segmented controls stays: it is the kit's own segmented padding, not a spacing step.
+
+### Deferred
+- The last chapter dropped at import when its start is past the length the file reports (round 18 B9): keeping it would let a chapter jump seek past the end before the file is measured, which can end the book and mark it finished. A safe fix needs chapter marks kept aside until the real length is known.
+- Lock screen and car timeline per file (B9), If-Match on the Drive library write (B14), tests for the workers and DriveSync, the narrator field, and the rest of the UI list (Continue book shown twice, podcast "1×", Play rules, mini player progress, undo toast for jumps).
+- Up next holding chapters, and "All" hiding finished books, stay as before (frozen spec; finished books stay hidden as decided earlier).
+
+### Needs Magnus's decision
+- Podcast listening state in the backup (ADR 0005, still proposed).
+- Shipping the R8 build (stays on the debug build type until you say yes).
+
 ## Round 18 — 2026-12-13
 
 Audit: [docs/audits/round-18-2026-12-13.md](docs/audits/round-18-2026-12-13.md)
