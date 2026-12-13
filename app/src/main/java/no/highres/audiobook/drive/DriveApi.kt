@@ -10,6 +10,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.serialization.json.JsonPrimitive
 import no.highres.audiobook.net.Http
+import no.highres.audiobook.net.await
 import no.highres.audiobook.podcast.PartialDownload
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -233,11 +234,11 @@ class DriveApi(
      */
     private suspend fun execute(builder: Request.Builder): Response {
         val first = token()
-        val r = http.newCall(builder.header("Authorization", "Bearer $first").build()).execute()
+        val r = http.newCall(builder.header("Authorization", "Bearer $first").build()).await()
         if (r.code != 401) return r
         r.close()
         invalidate(first)
-        return http.newCall(builder.header("Authorization", "Bearer ${token()}").build()).execute()
+        return http.newCall(builder.header("Authorization", "Bearer ${token()}").build()).await()
     }
 
     private suspend fun call(builder: Request.Builder): String = execute(builder).use { r ->

@@ -50,8 +50,14 @@ sealed interface TransferState {
 
     data object Waiting : TransferState
 
+    /** Waiting to try again after a failed try (a server error, a dropped connection), not for Wi-Fi. */
+    data object Retrying : TransferState
+
     data class Running(val fraction: Float) : TransferState
 }
+
+/** Not moving and not backing off after an error: what "Waiting for Wi-Fi" may describe. */
+fun TransferState.waitsForNetwork(): Boolean = this !is TransferState.Running && this !is TransferState.Retrying
 
 /** State of a "Connect Google Drive" attempt, shared by every screen that offers it. */
 sealed interface ConnectState {
@@ -347,8 +353,9 @@ class DriveSync(
 
     private fun pick(infos: List<WorkInfo>): TransferState {
         val info = infos.firstOrNull { !it.state.isFinished } ?: return TransferState.None
-        return when (info.state) {
-            WorkInfo.State.RUNNING -> TransferState.Running(info.progress.getFloat(KEY_PROGRESS, 0f))
+        return when {
+            info.state == WorkInfo.State.RUNNING -> TransferState.Running(info.progress.getFloat(KEY_PROGRESS, 0f))
+            info.state == WorkInfo.State.ENQUEUED && info.runAttemptCount > 0 -> TransferState.Retrying
             else -> TransferState.Waiting
         }
     }
@@ -426,30 +433,28 @@ class DriveSync(
      * book imported again, or the podcast followed again).
      */
     private fun liveRemovals(snapshot: LibrarySnapshot): List<SnapshotRemoval> {
-        val loaded = removals.load()
         val bookIds = snapshot.books.map { it.id }.toSet()
         val bookKeys = snapshot.books.map { it.sourceKey }.filter { it.isNotEmpty() }.toSet()
         val podcastIds = snapshot.podcasts.map { it.id }.toSet()
         val feeds = snapshot.podcasts.map { it.feedUrl }.toSet()
-        val live = Removals.prune(loaded, snapshot.savedAt).filter { r ->
-            when (r.kind) {
-                SnapshotRemoval.BOOK -> r.id !in bookIds && (r.key.isEmpty() || r.key !in bookKeys)
-                SnapshotRemoval.PODCAST -> r.id !in podcastIds && r.key !in feeds
-                else -> false
+        // One locked step: a delete that lands while this runs keeps its removal.
+        return removals.update { loaded ->
+            Removals.prune(loaded, snapshot.savedAt).filter { r ->
+                when (r.kind) {
+                    SnapshotRemoval.BOOK -> r.id !in bookIds && (r.key.isEmpty() || r.key !in bookKeys)
+                    SnapshotRemoval.PODCAST -> r.id !in podcastIds && r.key !in feeds
+                    else -> false
+                }
             }
         }
-        if (live.size != loaded.size) removals.keepOnly(live)
-        return live
     }
 
     /** Builds what goes into library.json. */
     suspend fun snapshot(): LibrarySnapshot {
         val books = db.books().all()
         val ids = books.map { it.id }.toSet()
-        val loaded = carriedBooks.load()
         val keys = books.map { it.sourceKey }.filter { it.isNotEmpty() }.toSet()
-        val carried = LibrarySnapshotJson.stillCarried(loaded, ids, keys)
-        if (carried.size != loaded.size) carriedBooks.save(carried)
+        val carried = carriedBooks.update { loaded -> LibrarySnapshotJson.stillCarried(loaded, ids, keys) }
         val built = LibrarySnapshot(
             savedAt = System.currentTimeMillis(),
             installId = installId(),
@@ -484,11 +489,14 @@ class DriveSync(
             },
             settings = settings.playbackNow().let { p ->
                 SnapshotSettings(
-                    p.skipBackSec,
-                    p.skipForwardSec,
-                    p.smartRewind,
-                    p.theme.name,
-                    settings.driveNow().wifiOnly
+                    skipBackSec = p.skipBackSec,
+                    skipForwardSec = p.skipForwardSec,
+                    smartRewind = p.smartRewind,
+                    theme = p.theme.name,
+                    wifiOnly = settings.driveNow().wifiOnly,
+                    shakeToExtend = p.shakeToExtend,
+                    fadeOut = p.fadeOut,
+                    removePlayedAfterDays = settings.removePlayedAfterDays.first()
                 )
             },
             podcasts = db.podcasts().all().map { p ->
@@ -592,8 +600,16 @@ class DriveSync(
         snapshot.settings?.let { st ->
             val theme = runCatching { ThemeMode.valueOf(st.theme) }.getOrDefault(ThemeMode.SYSTEM)
             settings.restorePlayback(
-                PlaybackPrefs(st.skipBackSec, st.skipForwardSec, st.smartRewind, theme),
-                st.wifiOnly
+                PlaybackPrefs(
+                    skipBackSec = st.skipBackSec,
+                    skipForwardSec = st.skipForwardSec,
+                    smartRewind = st.smartRewind,
+                    theme = theme,
+                    shakeToExtend = st.shakeToExtend,
+                    fadeOut = st.fadeOut
+                ),
+                st.wifiOnly,
+                st.removePlayedAfterDays
             )
         }
         return count

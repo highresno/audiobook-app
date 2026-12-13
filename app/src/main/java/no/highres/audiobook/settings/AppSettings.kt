@@ -17,6 +17,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
 import no.highres.audiobook.drive.DriveProblem
+import no.highres.audiobook.podcast.PlayedDownloads
 
 // A damaged settings file starts over empty instead of crashing every start; the library itself is in Room and
 // library.json, so only preferences are lost.
@@ -58,7 +59,7 @@ data class PlaybackPrefs(
     val theme: ThemeMode = ThemeMode.SYSTEM,
     /** Shaking the phone while a sleep timer runs adds ten minutes. */
     val shakeToExtend: Boolean = true,
-    /** The sleep timer lowers the volume over its last minute instead of stopping abruptly. */
+    /** The sleep timer lowers the volume over its last 10 seconds instead of stopping abruptly. */
     val fadeOut: Boolean = true
 ) {
     /** Skip lengths moved to the nearest choice Settings offers (a hand-edited backup can hold anything). */
@@ -135,14 +136,20 @@ class AppSettings(private val context: Context) {
     suspend fun setRemovePlayedAfterDays(days: Int) = context.store.edit { it[Keys.removePlayedAfterDays] = days }
 
     /** Puts back what library.json held, on a fresh install's first connect. */
-    suspend fun restorePlayback(restored: PlaybackPrefs, wifiOnly: Boolean) = context.store.edit {
-        val prefs = restored.withinChoices()
-        it[Keys.skipBackSec] = prefs.skipBackSec
-        it[Keys.skipForwardSec] = prefs.skipForwardSec
-        it[Keys.smartRewind] = prefs.smartRewind
-        it[Keys.theme] = prefs.theme.name
-        it[Keys.wifiOnly] = wifiOnly
-    }
+    suspend fun restorePlayback(restored: PlaybackPrefs, wifiOnly: Boolean, removePlayedAfterDays: Int = 0) =
+        context.store.edit {
+            val prefs = restored.withinChoices()
+            it[Keys.skipBackSec] = prefs.skipBackSec
+            it[Keys.skipForwardSec] = prefs.skipForwardSec
+            it[Keys.smartRewind] = prefs.smartRewind
+            it[Keys.theme] = prefs.theme.name
+            it[Keys.shakeToExtend] = prefs.shakeToExtend
+            it[Keys.fadeOut] = prefs.fadeOut
+            it[Keys.wifiOnly] = wifiOnly
+            // Only the choices Settings offers; anything else in a hand-edited backup means never.
+            it[Keys.removePlayedAfterDays] =
+                removePlayedAfterDays.takeIf { d -> d in PlayedDownloads.CHOICES_DAYS } ?: 0
+        }
 
     val resumeDevices: Flow<List<ResumeDevice>> = context.store.data.map { decodeDevices(it[Keys.resumeDevices]) }
         .distinctUntilChanged()

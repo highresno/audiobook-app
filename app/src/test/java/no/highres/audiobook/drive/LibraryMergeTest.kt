@@ -38,9 +38,11 @@ class LibraryMergeTest {
     }
 
     @Test
-    fun fileFromBeforeInstallsWereRecordedIsReplaced() {
+    fun fileFromBeforeInstallsWereRecordedIsMergedAsAnotherPhones() {
+        // An old phone on a build from before install ids: its books must not vanish from Drive.
         val mine = snap("me", book("a"))
-        assertSame(mine, LibraryMerge.merge(mine, snap(null, book("old"))))
+        val merged = LibraryMerge.merge(mine, snap(null, book("a"), book("old")))
+        assertEquals(listOf("a", "old"), merged.books.map { it.id })
     }
 
     @Test

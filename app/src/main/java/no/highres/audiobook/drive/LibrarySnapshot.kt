@@ -41,7 +41,11 @@ data class SnapshotSettings(
     val skipForwardSec: Int = 30,
     val smartRewind: Boolean = true,
     val theme: String = "SYSTEM",
-    val wifiOnly: Boolean = true
+    val wifiOnly: Boolean = true,
+    val shakeToExtend: Boolean = true,
+    val fadeOut: Boolean = true,
+    /** Days after which played podcast downloads are removed; 0 is never. */
+    val removePlayedAfterDays: Int = 0
 )
 
 @Serializable

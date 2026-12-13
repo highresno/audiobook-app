@@ -36,6 +36,7 @@ import no.highres.audiobook.data.StorageState
 import no.highres.audiobook.drive.DriveProblem
 import no.highres.audiobook.drive.FreeUpResult
 import no.highres.audiobook.drive.TransferState
+import no.highres.audiobook.drive.waitsForNetwork
 import no.highres.audiobook.player.chapterAt
 import no.highres.audiobook.settings.DriveSettings
 import no.highres.audiobook.ui.LIVE_STEP_MS
@@ -122,7 +123,7 @@ fun BookScreen(bookId: String, onBack: () -> Unit, onPlay: (String, Boolean) -> 
     val started = b.status == BookStatus.IN_PROGRESS
     val playingThis = l?.playing == true
     // Downloads follow the Wi-Fi rule; say so instead of a bare "Waiting".
-    val waitingForWifi = b.storage == StorageState.DOWNLOADING && download !is TransferState.Running && drive.wifiOnly
+    val waitingForWifi = b.storage == StorageState.DOWNLOADING && download.waitsForNetwork() && drive.wifiOnly
 
     val hasAudio = b.storage.hasAudio
 
@@ -256,31 +257,22 @@ fun BookScreen(bookId: String, onBack: () -> Unit, onPlay: (String, Boolean) -> 
                 onRetry = { container.appScope.launch { container.drive.retryUpload(b.id) } },
                 onUseMobileData = { container.appScope.launch { container.drive.downloadOnMobileData(b.id) } }
             )
-            if (b.storage == StorageState.FREED && downloadFailed && freeUpMessage == null) {
-                Text(
-                    stringResource(R.string.download_failed),
-                    style = Theme.type.caption,
+            // One calm line under the storage line: the most useful note wins, so notes never stack up.
+            val note: Pair<Int, Boolean>? = when {
+                b.storage == StorageState.FREED && downloadFailed && freeUpMessage == null ->
                     // Calm: nothing is lost, the copy is still in Drive. Red is kept for what destroys something.
-                    color = c.warning,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = Space.s6, vertical = Space.s1)
-                )
+                    R.string.download_failed to true
+
+                checkingDrive -> R.string.checking_drive to false
+
+                // Why the book was kept is information, not an error: the book is safe on the phone.
+                else -> freeUpMessage?.let { it to false }
             }
-            if (checkingDrive) {
+            note?.let { (text, warn) ->
                 Text(
-                    stringResource(R.string.checking_drive),
+                    stringResource(text),
                     style = Theme.type.caption,
-                    color = c.textMuted,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = Space.s6, vertical = Space.s1)
-                )
-            }
-            freeUpMessage?.let {
-                Text(
-                    stringResource(it),
-                    style = Theme.type.caption,
-                    // Why the book was kept is information, not an error: the book is safe on the phone.
-                    color = c.textMuted,
+                    color = if (warn) c.warning else c.textMuted,
                     textAlign = TextAlign.Center,
                     modifier = Modifier.fillMaxWidth().padding(horizontal = Space.s6, vertical = Space.s1)
                 )
@@ -445,7 +437,7 @@ private fun StorageLine(
     onUseMobileData: () -> Unit
 ) {
     val c = Theme.colors
-    if (storage == StorageState.DOWNLOADING && download !is TransferState.Running && wifiOnly) {
+    if (storage == StorageState.DOWNLOADING && download.waitsForNetwork() && wifiOnly) {
         Row(
             Modifier.fillMaxWidth().padding(top = Space.s4),
             horizontalArrangement = Arrangement.Center,
@@ -497,6 +489,7 @@ private fun StorageLine(
 
         StorageState.DOWNLOADING -> R.drawable.ic_cloud_download to when (download) {
             is TransferState.Running -> stringResource(R.string.downloading_pct, (download.fraction * 100).toInt())
+            TransferState.Retrying -> stringResource(R.string.transfer_retrying)
             else -> stringResource(R.string.waiting_to_download)
         }
 
@@ -505,6 +498,9 @@ private fun StorageLine(
 
             upload is TransferState.Running ->
                 R.drawable.ic_cloud_upload to stringResource(R.string.uploading_pct, (upload.fraction * 100).toInt())
+
+            upload is TransferState.Retrying ->
+                R.drawable.ic_cloud_upload to stringResource(R.string.transfer_retrying)
 
             upload is TransferState.Waiting -> R.drawable.ic_cloud_upload to stringResource(
                 if (wifiOnly) R.string.waiting_for_wifi_upload else R.string.waiting_to_upload

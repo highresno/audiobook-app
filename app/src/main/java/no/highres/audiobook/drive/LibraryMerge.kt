@@ -28,12 +28,13 @@ object LibraryMerge {
 
     /**
      * What to upload when [existing] is the library.json now in Drive and [mine] is this phone's snapshot.
-     * A file this install wrote, or one from before installs were recorded, is simply replaced.
+     * A file this install wrote is simply replaced. One from before installs were recorded counts as another
+     * phone's: an old phone still on an older build must not lose its books from Drive. (If it is this phone's own
+     * older file, it holds nothing this phone hasn't kept or deliberately removed, so merging changes nothing.)
      */
     fun merge(mine: LibrarySnapshot, existing: LibrarySnapshot?): LibrarySnapshot {
         if (existing == null) return mine
-        val theirId = existing.installId
-        if (theirId == null || theirId == mine.installId) return mine
+        if (existing.installId != null && existing.installId == mine.installId) return mine
         val gone = Removals.Index(mine.removed)
         val ids = mine.books.map { it.id }.toSet()
         val keys = mine.books.map { it.sourceKey }.filter { it.isNotEmpty() }.toSet()

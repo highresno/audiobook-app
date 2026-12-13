@@ -16,21 +16,24 @@ class Removals(private val file: File) {
         save(prune(load().filterNot { it.kind == removal.kind && it.id == removal.id } + removal, removal.at))
     }
 
-    /** Drops removals of things that are back on the phone (imported or followed again) and old ones. */
-    fun keepOnly(list: List<SnapshotRemoval>) = synchronized(LOCK) { save(list) }
+    /**
+     * Reads, changes and writes the list in one step under the lock, so a removal added meanwhile (a delete while a
+     * backup prunes old ones) is never written over. Returns the list as saved.
+     */
+    fun update(transform: (List<SnapshotRemoval>) -> List<SnapshotRemoval>): List<SnapshotRemoval> =
+        synchronized(LOCK) {
+            val before = load()
+            val after = transform(before)
+            if (after != before) save(after)
+            after
+        }
 
     private fun save(list: List<SnapshotRemoval>) {
         if (list.isEmpty()) {
             file.delete()
             return
         }
-        file.parentFile?.mkdirs()
-        val tmp = File(file.parentFile, file.name + ".tmp")
-        tmp.writeText(LibrarySnapshotJson.encodeRemovals(list))
-        if (!tmp.renameTo(file)) {
-            file.writeText(tmp.readText())
-            tmp.delete()
-        }
+        AtomicText.write(file, LibrarySnapshotJson.encodeRemovals(list))
     }
 
     /** Looks up whether a book or podcast is named in a removal list, by id or by source key / feed address. */

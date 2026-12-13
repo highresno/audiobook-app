@@ -155,6 +155,7 @@ class AppContainer(val context: Context) {
                 // The You tab's choices go into library.json too.
                 .combine(settings.playback) { library, prefs -> library to prefs }
                 .combine(settings.drive.map { it.wifiOnly }.distinctUntilChanged()) { a, wifi -> a to wifi }
+                .combine(settings.removePlayedAfterDays) { a, days -> a to days }
                 .backupTriggers(BACKUP_DEBOUNCE_MS) { backupFingerprint(it) == lastBackupFingerprint() }
                 .collect {
                     if (settings.driveNow().connected) drive.scheduleBackup()
