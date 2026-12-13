@@ -18,7 +18,8 @@ import okhttp3.Request
 
 /**
  * Looks a book up in Google Books, Apple Books (iTunes Search) and Open Library, in that order of trust.
- * Each source fails quietly; the caller always gets a list, possibly empty.
+ * Each source fails quietly. When none of them could be reached at all (offline), [Unreachable] is thrown, so
+ * the screen can say "can't search right now" instead of "no matches".
  */
 class MetadataSearch(
     private val http: OkHttpClient = defaultClient(),
@@ -33,7 +34,10 @@ class MetadataSearch(
             async { lookUp(itunesUrl(q), MetadataParsers::itunes) },
             async { lookUp(openLibraryUrl(title, author), MetadataParsers::openLibrary) }
         ).awaitAll()
-        sources.flatten().distinctBy { "${it.title.lowercase()}|${it.author.lowercase()}|${it.coverUrl}" }
+        if (sources.all { it == null }) throw Unreachable()
+        sources.filterNotNull().flatten().distinctBy {
+            "${it.title.lowercase()}|${it.author.lowercase()}|${it.coverUrl}"
+        }
     }
 
     /**
@@ -51,7 +55,8 @@ class MetadataSearch(
             async { lookUp(itunesUrl(q, "ebook", n), MetadataParsers::itunes, n) },
             async { lookUp(openLibraryFreeUrl(q), MetadataParsers::openLibrary, n) }
         ).awaitAll()
-        CoverResults.merge(sources)
+        if (sources.all { it == null }) throw Unreachable()
+        CoverResults.merge(sources.filterNotNull())
     }
 
     /** Downloads image bytes, or null. */
@@ -63,13 +68,19 @@ class MetadataSearch(
         }.getOrNull()
     }
 
-    /** One source: an error page or a body that isn't the JSON we expect gives no matches, never a crash. */
+    /** No source answered at all: the phone is offline or the services are down. */
+    class Unreachable : java.io.IOException("No book details service could be reached")
+
+    /**
+     * One source: an error page or a body that isn't the JSON we expect gives no matches, never a crash.
+     * Null when the source could not be reached or answered with an error.
+     */
     private suspend fun lookUp(
         url: String,
         parse: (String) -> List<MetadataMatch>,
         limit: Int = MAX_PER_SOURCE
-    ): List<MetadataMatch> {
-        val body = fetch(url) ?: return emptyList()
+    ): List<MetadataMatch>? {
+        val body = fetch(url) ?: return null
         return runCatching { parse(body) }.getOrDefault(emptyList()).take(limit)
     }
 

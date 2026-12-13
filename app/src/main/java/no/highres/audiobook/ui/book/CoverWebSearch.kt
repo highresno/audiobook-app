@@ -35,6 +35,7 @@ import coil3.compose.AsyncImage
 import kotlinx.coroutines.launch
 import no.highres.audiobook.R
 import no.highres.audiobook.metadata.MetadataMatch
+import no.highres.audiobook.metadata.MetadataSearch
 import no.highres.audiobook.ui.LocalContainer
 import no.highres.audiobook.ui.components.SearchField
 import no.highres.audiobook.ui.components.TextAction
@@ -59,12 +60,17 @@ fun CoverWebSearch(
     var query by rememberSaveable { mutableStateOf(initialQuery.trim()) }
     var results by remember { mutableStateOf<List<MetadataMatch>?>(null) }
     var searching by remember { mutableStateOf(false) }
+    var offline by remember { mutableStateOf(false) }
     fun search() {
         if (query.isBlank() || searching) return
         searching = true
         scope.launch {
             try {
                 results = container.metadata.covers(query)
+                offline = false
+            } catch (_: MetadataSearch.Unreachable) {
+                results = emptyList()
+                offline = true
             } finally {
                 searching = false
             }
@@ -91,7 +97,7 @@ fun CoverWebSearch(
         )
 
         shown != null && shown.isEmpty() && !searching -> Text(
-            stringResource(R.string.cover_search_empty),
+            stringResource(if (offline) R.string.search_offline else R.string.cover_search_empty),
             style = Theme.type.caption,
             color = c.textMuted
         )

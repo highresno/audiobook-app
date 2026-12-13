@@ -50,6 +50,7 @@ import no.highres.audiobook.R
 import no.highres.audiobook.data.Book
 import no.highres.audiobook.data.PendingImage
 import no.highres.audiobook.metadata.MetadataMatch
+import no.highres.audiobook.metadata.MetadataSearch
 import no.highres.audiobook.ui.LocalContainer
 import no.highres.audiobook.ui.components.CoverImage
 import no.highres.audiobook.ui.components.PrimaryButton
@@ -108,12 +109,17 @@ fun EditBookSheet(
     }
     var matches by remember { mutableStateOf<List<MetadataMatch>?>(null) }
     var searching by remember { mutableStateOf(false) }
+    var offline by remember { mutableStateOf(false) }
     var applying by remember { mutableStateOf<MetadataMatch?>(null) }
     fun search() {
         searching = true
         scope.launch {
             try {
                 matches = container.metadata.search(name, author)
+                offline = false
+            } catch (_: MetadataSearch.Unreachable) {
+                matches = emptyList()
+                offline = true
             } finally {
                 searching = false
             }
@@ -196,6 +202,7 @@ fun EditBookSheet(
                 }
                 OnlineMatches(
                     matches = matches,
+                    offline = offline,
                     searching = searching,
                     applying = applying,
                     onSearch = ::search,
@@ -287,6 +294,7 @@ private fun pendingCoverModel(pending: String): Any = File(pending)
 @Composable
 private fun OnlineMatches(
     matches: List<MetadataMatch>?,
+    offline: Boolean,
     searching: Boolean,
     applying: MetadataMatch?,
     onSearch: () -> Unit,
@@ -314,7 +322,7 @@ private fun OnlineMatches(
         )
 
         matches.isEmpty() && !searching -> Text(
-            stringResource(R.string.no_matches),
+            stringResource(if (offline) R.string.search_offline else R.string.no_matches),
             style = Theme.type.caption,
             color = c.textMuted
         )
