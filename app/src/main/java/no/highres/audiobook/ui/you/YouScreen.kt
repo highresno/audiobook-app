@@ -1,22 +1,24 @@
 package no.highres.audiobook.ui.you
 
-import android.text.format.DateUtils
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -31,37 +33,33 @@ import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
-import kotlinx.coroutines.launch
 import no.highres.audiobook.R
-import no.highres.audiobook.drive.ConnectState
-import no.highres.audiobook.drive.DriveProblem
-import no.highres.audiobook.settings.DriveSettings
 import no.highres.audiobook.stats.Stats
 import no.highres.audiobook.ui.LocalContainer
 import no.highres.audiobook.ui.components.Group
+import no.highres.audiobook.ui.components.IconAction
 import no.highres.audiobook.ui.components.ListRow
-import no.highres.audiobook.ui.components.Sheet
-import no.highres.audiobook.ui.components.ToggleRow
-import no.highres.audiobook.ui.drive.connectFailedText
-import no.highres.audiobook.ui.drive.rememberDriveConnector
+import no.highres.audiobook.ui.theme.IconSize
 import no.highres.audiobook.ui.theme.Space
 import no.highres.audiobook.ui.theme.Theme
 
 @Composable
-fun YouScreen(onOpenPlayer: () -> Unit) {
+fun YouScreen(onOpenPlayer: () -> Unit, onOpenSettings: () -> Unit) {
     val container = LocalContainer.current
-    val drive by container.settings.drive.collectAsState(initial = DriveSettings())
-    val connector = rememberDriveConnector()
-    val scope = rememberCoroutineScope()
     val c = Theme.colors
-    var confirmDisconnect by rememberSaveable { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-        Text(
-            stringResource(R.string.tab_you),
-            style = Theme.type.titleLg,
-            color = c.text,
-            modifier = Modifier.padding(horizontal = Space.s5, vertical = Space.s4)
-        )
+        Row(
+            Modifier.fillMaxWidth().padding(start = Space.s5, end = Space.s2, top = Space.s2, bottom = Space.s2),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                stringResource(R.string.tab_you),
+                style = Theme.type.titleLg,
+                color = c.text,
+                modifier = Modifier.weight(1f).padding(vertical = Space.s2).semantics { heading() }
+            )
+            IconAction(R.drawable.ic_settings, stringResource(R.string.settings), onOpenSettings, tint = c.textMuted)
+        }
         val since = remember { System.currentTimeMillis() - STATS_DAYS * DAY_MS }
         // Recomputed when listening is saved and when the day changes, so "today" is never yesterday.
         val stats by remember {
@@ -76,131 +74,28 @@ fun YouScreen(onOpenPlayer: () -> Unit) {
             SectionTitle(stringResource(R.string.history))
             Group { HistoryRows(history, showTitle = true, onWentBack = onOpenPlayer) }
         }
-        SectionTitle(stringResource(R.string.google_drive))
-        Group {
-            when {
-                !drive.connected || drive.needsReconnect -> ListRow(
-                    title = stringResource(
-                        when {
-                            connector.state is ConnectState.Working -> R.string.connecting
-                            drive.needsReconnect -> R.string.reconnect
-                            else -> R.string.connect_drive
-                        }
-                    ),
-                    subtitle = stringResource(
-                        if (drive.needsReconnect) R.string.drive_needs_reconnect else R.string.drive_not_connected
-                    ),
-                    icon = R.drawable.ic_brand_google_drive,
-                    highlighted = true,
-                    onClick = connector.connect
+        DriveStatusSection()
+        // One calm way into everything that is set once and rarely changed.
+        Group(Modifier.padding(top = Space.s8)) {
+            ListRow(
+                title = stringResource(R.string.settings),
+                subtitle = stringResource(R.string.settings_entry_hint),
+                icon = R.drawable.ic_settings,
+                onClick = onOpenSettings
+            ) {
+                Icon(
+                    painterResource(R.drawable.ic_chevron_right),
+                    null,
+                    tint = c.textMuted,
+                    modifier = Modifier.size(IconSize.sm)
                 )
-
-                else -> {
-                    ListRow(
-                        title = stringResource(R.string.drive_connected),
-                        subtitle = drive.lastBackupAt?.let {
-                            stringResource(
-                                R.string.last_backup,
-                                DateUtils.getRelativeTimeSpanString(it).toString()
-                            )
-                        } ?: stringResource(R.string.no_backup_yet),
-                        icon = R.drawable.ic_cloud_check
-                    )
-                    drive.problem?.let { problem ->
-                        // Calm warning colour, never red: nothing is lost, the books stay on the phone.
-                        ListRow(
-                            title = stringResource(
-                                if (problem == DriveProblem.FULL) R.string.drive_full else R.string.drive_no_access
-                            ),
-                            subtitle = stringResource(
-                                if (problem ==
-                                    DriveProblem.FULL
-                                ) {
-                                    R.string.drive_full_hint
-                                } else {
-                                    R.string.drive_no_access_hint
-                                }
-                            ),
-                            icon = R.drawable.ic_alert_triangle,
-                            titleColor = c.warning,
-                            onClick = { container.appScope.launch { container.drive.retryFailedUploads() } }
-                        ) {
-                            Text(stringResource(R.string.retry), style = Theme.type.label, color = c.accent)
-                        }
-                    }
-                    val backingUp by remember { container.drive.backupRunning() }.collectAsState(initial = false)
-                    ListRow(
-                        title = stringResource(if (backingUp) R.string.backing_up else R.string.back_up_now),
-                        icon = R.drawable.ic_refresh,
-                        onClick = if (backingUp) null else ({ container.drive.scheduleBackup(now = true) })
-                    )
-                    ListRow(
-                        title = stringResource(R.string.disconnect_drive),
-                        icon = R.drawable.ic_cloud_off,
-                        titleColor = c.textMuted,
-                        onClick = { confirmDisconnect = true }
-                    )
-                }
-            }
-            ToggleRow(
-                title = stringResource(R.string.wifi_only),
-                hint = stringResource(R.string.wifi_only_hint),
-                checked = drive.wifiOnly,
-                icon = R.drawable.ic_wifi
-            ) { v -> scope.launch { container.drive.setWifiOnly(v) } }
-        }
-        if (confirmDisconnect) {
-            Sheet(onDismiss = { confirmDisconnect = false }, title = stringResource(R.string.disconnect_drive_title)) {
-                Text(
-                    stringResource(R.string.disconnect_drive_body),
-                    style = Theme.type.body,
-                    color = c.textMuted,
-                    modifier = Modifier.padding(horizontal = Space.s5, vertical = Space.s2)
-                )
-                ListRow(
-                    stringResource(R.string.disconnect),
-                    icon = R.drawable.ic_cloud_off,
-                    titleColor = c.danger,
-                    onClick = {
-                        confirmDisconnect = false
-                        container.appScope.launch { container.drive.disconnect() }
-                    }
-                )
-                ListRow(stringResource(R.string.cancel), onClick = { confirmDisconnect = false })
             }
         }
-        (connector.state as? ConnectState.Done)?.takeIf { it.restored > 0 }?.let {
-            Text(
-                pluralStringResource(R.plurals.restored_books, it.restored, it.restored),
-                style = Theme.type.caption,
-                color = c.textMuted,
-                modifier = Modifier.padding(horizontal = Space.s5, vertical = Space.s2)
-            )
-        }
-        (connector.state as? ConnectState.Failed)?.let {
-            Text(
-                stringResource(connectFailedText(it.reason)),
-                style = Theme.type.caption,
-                // A failed connect can simply be tried again: a calm note, not an alarm.
-                color = c.warning,
-                modifier = Modifier.padding(horizontal = Space.s5, vertical = Space.s2)
-            )
-        }
-        Text(
-            stringResource(R.string.drive_scope_hint),
-            style = Theme.type.caption,
-            color = c.textMuted,
-            modifier = Modifier.padding(horizontal = Space.s5, vertical = Space.s3)
-        )
-        PlaybackSection()
-        PodcastsSection()
-        ResumeSection()
-        AppearanceSection()
-        UpdatesSection()
+        Spacer(Modifier.height(Space.s8))
     }
 }
 
-/** A section heading on the You tab, with room above it. */
+/** A section heading on the You tab and in Settings, with room above it. */
 @Composable
 internal fun SectionTitle(text: String) {
     Text(

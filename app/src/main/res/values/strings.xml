@@ -343,7 +343,6 @@
     <string name="skip_forward_setting">Skip forward</string>
     <string name="smart_rewind">Smart rewind</string>
     <string name="smart_rewind_hint">3 s after a short pause, up to 30 s after a night</string>
-    <string name="resume_when_connected">Resume when connected</string>
     <string name="resume_device_hint">Resumes your last book</string>
     <string name="add_device">Add device</string>
     <string name="add_device_hint">Your car or earbuds. Playback continues when they connect.</string>
@@ -381,4 +380,10 @@
     <string name="toast_marked_unfinished">Marked as not finished</string>
     <string name="toast_marked_played">Marked as played</string>
     <string name="toast_marked_unplayed">Marked as unplayed</string>
+    <string name="settings">Settings</string>
+    <string name="settings_entry_hint">Playback, Drive, devices and more</string>
+    <string name="devices">Devices</string>
+    <string name="about">About</string>
+    <string name="android_auto">Android Auto</string>
+    <string name="android_auto_hint">Library, podcasts and Up next in your car</string>
 </resources>

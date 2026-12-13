@@ -31,7 +31,7 @@ import no.highres.audiobook.ui.theme.Theme
 import no.highres.audiobook.update.UpdateChannel
 import no.highres.audiobook.update.UpdateState
 
-/** App version, update status and channel, at the bottom of the You tab. */
+/** App version, update status and channel, in Settings. */
 @Composable
 fun UpdatesSection() {
     val updater = LocalContainer.current.updater

@@ -7,6 +7,8 @@ Every change to the app, newest first. Each improvement round links its full aud
 Audit: [docs/audits/round-14-2026-12-13.md](docs/audits/round-14-2026-12-13.md)
 
 ### Changed
+- Settings have their own page. The You tab now holds your stats, History and the Google Drive status (with any problem and Retry), and a gear in its header, or the Settings row under Drive, opens Settings: Playback, Appearance, Google Drive, Podcasts, Devices (resume when connected), Updates and About. "Resume when connected" is now the Devices group (§5.3).
+- The full player can be dragged down to close, as on iOS: it follows the finger, closes past a quarter of the screen or on a quick flick, and otherwise springs back. The chevron still closes it (§5.2).
 - Going into a book or podcast and back returns to the same place in the Library or Podcasts list, and switching tabs keeps each tab where it was, instead of jumping to the top (M4).
 - Android Auto shows Books and Podcasts as a grid of covers, and Continue and Up next as rows (§5.9).
 - Undo and other notes at the bottom of the screen stay up longer for anyone who asked Android for more time to act (Accessibility > Time to take action) (§5.8).

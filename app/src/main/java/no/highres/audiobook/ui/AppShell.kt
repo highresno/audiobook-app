@@ -71,6 +71,7 @@ import no.highres.audiobook.ui.podcasts.PodcastsScreen
 import no.highres.audiobook.ui.theme.Motion
 import no.highres.audiobook.ui.theme.Space
 import no.highres.audiobook.ui.theme.Theme
+import no.highres.audiobook.ui.you.SettingsScreen
 import no.highres.audiobook.ui.you.YouScreen
 
 private const val NOTE_MS = 3_000L
@@ -96,6 +97,7 @@ fun AppShell() {
     var tab by rememberSaveable { mutableStateOf(Tab.Library) }
     var openBook by rememberSaveable { mutableStateOf<String?>(null) }
     var openPodcast by rememberSaveable { mutableStateOf<String?>(null) }
+    var openSettings by rememberSaveable { mutableStateOf(false) }
     var playerOpen by rememberSaveable { mutableStateOf(false) }
     var bottomBarPx by remember { mutableIntStateOf(0) }
     var importChooser by rememberSaveable { mutableStateOf(false) }
@@ -189,6 +191,7 @@ fun AppShell() {
             playerOpen && hasItem -> playerOpen = false
             openBook != null -> openBook = null
             tab == Tab.Podcasts && openPodcast != null -> openPodcast = null
+            tab == Tab.You && openSettings -> openSettings = false
             else -> tab = Tab.Library
         }
     }
@@ -221,7 +224,10 @@ fun AppShell() {
                                 selected = if (openBook != null) t == Tab.Library else t == tab,
                                 onClick = {
                                     // Tapping the tab you are on goes back to its top, as on iOS.
-                                    if (t == tab) openPodcast = null
+                                    if (t == tab) {
+                                        openPodcast = null
+                                        openSettings = false
+                                    }
                                     tab = t
                                     openBook = null
                                 },
@@ -243,6 +249,7 @@ fun AppShell() {
             val screen: Screen = when {
                 openBook != null -> Screen.BookPage(openBook.orEmpty())
                 tab == Tab.Podcasts && openPodcast != null -> Screen.PodcastPage(openPodcast.orEmpty())
+                tab == Tab.You && openSettings -> Screen.SettingsPage
                 else -> Screen.TabRoot(tab)
             }
             AnimatedContent(
@@ -276,6 +283,8 @@ fun AppShell() {
                             onOpenPlayer = { playerOpen = true }
                         )
 
+                        Screen.SettingsPage -> SettingsScreen(onBack = { openSettings = false })
+
                         is Screen.TabRoot -> when (shown.tab) {
                             Tab.Library -> LibraryScreen(
                                 onImport = { importChooser = true },
@@ -288,7 +297,10 @@ fun AppShell() {
                                 onOpenPlayer = { playerOpen = true }
                             )
 
-                            else -> YouScreen(onOpenPlayer = { playerOpen = true })
+                            else -> YouScreen(
+                                onOpenPlayer = { playerOpen = true },
+                                onOpenSettings = { openSettings = true }
+                            )
                         }
                     }
                 }
@@ -400,6 +412,11 @@ private sealed interface Screen {
     data class PodcastPage(val id: String) : Screen {
         override val depth = 1
         override val key get() = "podcast:$id"
+    }
+
+    data object SettingsPage : Screen {
+        override val depth = 1
+        override val key get() = "settings"
     }
 }
 

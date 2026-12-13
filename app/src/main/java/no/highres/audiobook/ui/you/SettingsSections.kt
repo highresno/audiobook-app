@@ -54,7 +54,7 @@ import no.highres.audiobook.ui.theme.TouchTarget
 private val SKIP_BACK_CHOICES = listOf(10, 15, 30)
 private val SKIP_FORWARD_CHOICES = listOf(15, 30, 60)
 
-/** The You tab's Playback group: skip intervals and smart rewind. */
+/** Settings' Playback group: skip intervals and smart rewind. */
 @Composable
 fun PlaybackSection() {
     val container = LocalContainer.current
@@ -90,7 +90,7 @@ private fun PlaybackRows(prefs: PlaybackPrefs, settings: AppSettings, scope: Cor
     ) { on -> scope.launch { settings.setSmartRewind(on) } }
 }
 
-/** The You tab's Podcasts group: when played episodes' downloads leave the phone. */
+/** Settings' Podcasts group: when played episodes' downloads leave the phone. */
 @Composable
 fun PodcastsSection() {
     val container = LocalContainer.current
@@ -136,7 +136,7 @@ fun PodcastsSection() {
     }
 }
 
-/** The You tab's Appearance group: System, Light or Dark. */
+/** Settings' Appearance group: System, Light or Dark. */
 @Composable
 fun AppearanceSection() {
     val container = LocalContainer.current
@@ -169,7 +169,10 @@ fun AppearanceSection() {
     }
 }
 
-/** "Resume when connected": chosen cars and earbuds, each with a switch, and Add device. Android 13 and later. */
+/**
+ * Settings' Devices group ("Resume when connected"): chosen cars and earbuds, each with a switch, and Add device.
+ * Android 13 and later.
+ */
 @Composable
 fun ResumeSection() {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
@@ -193,7 +196,7 @@ private fun ResumeDevices() {
         if (info != null) container.appScope.launch { autoResume.added(info, fallbackName) }
     }
     var removing by remember { mutableStateOf(false) }
-    SectionTitle(stringResource(R.string.resume_when_connected))
+    SectionTitle(stringResource(R.string.devices))
     Group {
         devices.forEach { d ->
             ToggleRow(

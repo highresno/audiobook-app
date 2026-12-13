@@ -5,9 +5,14 @@ import android.media.MediaRouter2
 import android.os.Build
 import androidx.annotation.RequiresApi
 import androidx.annotation.StringRes
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,6 +23,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -32,9 +38,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -44,7 +52,9 @@ import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
@@ -56,7 +66,10 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import kotlin.math.roundToInt
+import kotlinx.coroutines.launch
 import no.highres.audiobook.PlayerRequest
 import no.highres.audiobook.R
 import no.highres.audiobook.player.NowPlaying
@@ -74,6 +87,7 @@ import no.highres.audiobook.ui.format.timeLeftMs
 import no.highres.audiobook.ui.podcasts.EditPodcastSheet
 import no.highres.audiobook.ui.podcasts.dayText
 import no.highres.audiobook.ui.theme.IconSize
+import no.highres.audiobook.ui.theme.Motion
 import no.highres.audiobook.ui.theme.Radius
 import no.highres.audiobook.ui.theme.Space
 import no.highres.audiobook.ui.theme.Theme
@@ -118,7 +132,33 @@ fun PlayerScreen(now: NowPlaying, onClose: () -> Unit) {
     val fraction = if (lengthUnknown) 0f else dragging ?: (inChapter.toFloat() / length)
     val shownPos = if (lengthUnknown) now.positionMs else (fraction * length).toLong()
 
-    Box(Modifier.fillMaxSize().background(c.bg)) {
+    // Drag the player down to close it, as on iOS: it follows the finger and closes past a quarter of the screen
+    // or on a quick flick; otherwise it springs back. The chevron does the same for TalkBack and one tap.
+    val dragDown = remember { Animatable(0f) }
+    val dragScope = rememberCoroutineScope()
+    var heightPx by remember { mutableIntStateOf(0) }
+    val flingPx = with(LocalDensity.current) { CLOSE_FLING_DP.dp.toPx() }
+    Box(
+        Modifier
+            .fillMaxSize()
+            .onSizeChanged { heightPx = it.height }
+            .draggable(
+                orientation = Orientation.Vertical,
+                state = rememberDraggableState { delta ->
+                    dragScope.launch { dragDown.snapTo((dragDown.value + delta).coerceAtLeast(0f)) }
+                },
+                onDragStopped = { velocity ->
+                    if (dragDown.value > heightPx * CLOSE_FRACTION || velocity > flingPx) {
+                        onClose()
+                    } else {
+                        dragDown.animateTo(0f, tween(Motion.STANDARD))
+                    }
+                }
+            )
+            // After the drag handler, so the finger's movement is measured on the still screen, not the moving player.
+            .offset { IntOffset(0, dragDown.value.roundToInt()) }
+            .background(c.bg)
+    ) {
         AmbientGlow(now.item.artwork, now.item.title, Modifier.align(Alignment.TopCenter))
         Column(
             Modifier
@@ -400,6 +440,12 @@ private fun AmbientGlow(artwork: String?, title: String, modifier: Modifier = Mo
         corner = Radius.xl
     )
 }
+
+/** Dragged further down than this share of the screen, the player closes when let go. */
+private const val CLOSE_FRACTION = 0.25f
+
+/** A downward flick faster than this (dp per second) closes the player however short the drag. */
+private const val CLOSE_FLING_DP = 1200
 
 private const val GLOW_WIDTH = 0.95f
 private const val GLOW_ALPHA_DARK = 0.45f

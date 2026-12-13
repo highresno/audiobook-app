@@ -30,8 +30,9 @@ Reusable Compose building blocks. Check here before creating a new one. Add a ro
 | NotFound | ui/components/NotFound.kt | A page whose book or podcast is gone: one muted line and Back, never a blank screen. |
 | StatsSection | ui/you/StatsSection.kt | The You tab's last-7-days number, week bars and four figures. |
 | HistoryRows / HistorySheet | ui/you/HistoryList.kt | History lines with Go back: on the You tab (all items) and as the player's History sheet (the item playing). |
-| PlaybackSection / AppearanceSection / ResumeSection | ui/you/SettingsSections.kt | The You tab's Playback, Appearance and Resume when connected groups. `SegmentedRow` inside is a label with a few choices on the right. |
-| SectionTitle | ui/you/YouScreen.kt | A group heading on the You tab, with room above it. |
+| PlaybackSection / AppearanceSection / PodcastsSection / ResumeSection | ui/you/SettingsSections.kt | Settings' Playback, Appearance, Podcasts and Devices (Resume when connected) groups. `SegmentedRow` inside is a label with a few choices on the right. |
+| SectionTitle | ui/you/YouScreen.kt | A group heading on the You tab and in Settings, with room above it. |
+| DriveStatusSection / DriveSettingsSection | ui/you/DriveSection.kt | Google Drive on You (status, last backup, a problem with Retry) and in Settings (the same plus Back up now, Disconnect, Wi-Fi only). |
 | Now playing widget | widget/WidgetRenderer.kt, res/layout/widget_now_playing.xml | The home-screen widget's `RemoteViews`. Colours are `widget_*` in `values` and `values-night`, mirroring the theme tokens, because widgets can't use Compose. |
 | Toast / Toaster / ToastHost | ui/components/Toast.kt | The prototype's quiet pill note after an action, with Undo where the action can be taken back. Show one with `container.toasts.show(Toast(...))`. A toast made inside an open sheet sets `inSheet = true` and the sheet places its own `ToastHost(inSheet = true)`, because sheets cover the screen's host. |
 | StableOrder | ui/library/StableOrder.kt | Keeps a list's order still while its screen is open (the library grid, sorted by last played). |
