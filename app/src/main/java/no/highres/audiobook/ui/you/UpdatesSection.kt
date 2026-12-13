@@ -153,6 +153,12 @@ fun UpdatesSection() {
             ) { on ->
                 scope.launch { updater.setChannel(if (on) UpdateChannel.Experimental else UpdateChannel.Stable) }
             }
+            ToggleRow(
+                title = stringResource(R.string.update_auto_install),
+                hint = stringResource(R.string.update_auto_install_hint),
+                checked = prefs.autoInstall,
+                icon = R.drawable.ic_download
+            ) { on -> updater.setAutoInstall(on) }
         }
     }
 }

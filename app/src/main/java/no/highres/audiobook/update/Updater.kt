@@ -215,9 +215,20 @@ class Updater(
             if (isMetered()) return true
             if (!download(update)) return false
         }
-        if (!foreground && !isBusy()) install()
+        when {
+            settings.updatesNow().autoInstall -> if (!foreground && !isBusy()) install()
+
+            // The default: the update waits for one tap on Install. Say once per version that it is ready.
+            !foreground && notifiedVersion != update.release.versionCode -> {
+                notifiedVersion = update.release.versionCode
+                UpdateNotification.showReady(context, update.release.versionName)
+            }
+        }
         return true
     }
+
+    /** The version the "ready" notification was shown for, so the hourly run doesn't repeat it. */
+    @Volatile private var notifiedVersion: Int? = null
 
     private var backgroundInstall: Job? = null
 
@@ -228,6 +239,7 @@ class Updater(
     fun onBackground() {
         backgroundInstall?.cancel()
         backgroundInstall = scope.launch {
+            if (!settings.updatesNow().autoInstall) return@launch
             delay(BACKGROUND_INSTALL_DELAY_MS)
             if (!foreground && _state.value is UpdateState.Ready && !isBusy()) install()
         }
@@ -273,6 +285,7 @@ class Updater(
                     (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) PendingIntent.FLAG_MUTABLE else 0)
                 session.commit(PendingIntent.getBroadcast(context, id, intent, flags).intentSender)
             }
+            watchInstall(update)
         } catch (e: CancellationException) {
             _state.value = UpdateState.Ready(update)
             throw e
@@ -280,6 +293,25 @@ class Updater(
             // Android refused to open an install session: keep the download and let the user try again.
             _state.value = UpdateState.Ready(update)
         }
+    }
+
+    private var installWatch: Job? = null
+
+    /**
+     * Android normally answers within seconds, and a successful install restarts the app. If no answer comes
+     * (the result was lost), the Install button comes back instead of saying "Installing" for ever.
+     */
+    private fun watchInstall(update: AvailableUpdate) {
+        installWatch?.cancel()
+        installWatch = scope.launch {
+            delay(INSTALL_ANSWER_TIMEOUT_MS)
+            if ((_state.value as? UpdateState.Installing)?.update == update) _state.value = UpdateState.Ready(update)
+        }
+    }
+
+    /** Turns installing without a tap on or off (Settings → Updates). */
+    fun setAutoInstall(on: Boolean) {
+        scope.launch { settings.setUpdateAutoInstall(on) }
     }
 
     /** Android needs the user to tap Update. Show it now if the app is open, otherwise notify. */
@@ -330,6 +362,9 @@ class Updater(
     private companion object {
         /** How long the app must stay off screen before a waiting update installs. */
         const val BACKGROUND_INSTALL_DELAY_MS = 5 * 60_000L
+
+        /** How long to wait for Android's answer to an install before offering Install again. */
+        const val INSTALL_ANSWER_TIMEOUT_MS = 3 * 60_000L
 
         const val MIN_CHECK_GAP_MS = 10 * 60 * 1000L
         const val BUFFER = 64 * 1024

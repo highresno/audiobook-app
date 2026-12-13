@@ -9,7 +9,9 @@ import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import java.io.IOException
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -45,7 +47,9 @@ data class UpdateSettings(
     val channel: String? = null,
     val lastCheckAt: Long? = null,
     /** A version Android refused to install; the hourly check skips it. */
-    val skipVersion: Int? = null
+    val skipVersion: Int? = null,
+    /** Install a downloaded update without a tap. Off by default: an update waits for one tap on Install. */
+    val autoInstall: Boolean = false
 )
 
 /** How the app looks: follow the phone, or always light or dark. */
@@ -87,11 +91,13 @@ class AppSettings(private val context: Context) {
         val wifiOnly = booleanPreferencesKey("drive_wifi_only")
         val rootFolderId = stringPreferencesKey("drive_root_folder_id")
         val lastBackupAt = stringPreferencesKey("drive_last_backup_at")
+        val lastCopyCheckAt = stringPreferencesKey("drive_last_copy_check_at")
         val libraryRestored = booleanPreferencesKey("drive_library_restored")
         val driveProblem = stringPreferencesKey("drive_problem")
         val updateChannel = stringPreferencesKey("update_channel")
         val updateCheckedAt = stringPreferencesKey("update_checked_at")
         val updateSkipVersion = stringPreferencesKey("update_skip_version")
+        val updateAutoInstall = booleanPreferencesKey("update_auto_install")
         val skipBackSec = intPreferencesKey("skip_back_sec")
         val skipForwardSec = intPreferencesKey("skip_forward_sec")
         val smartRewind = booleanPreferencesKey("smart_rewind")
@@ -102,9 +108,14 @@ class AppSettings(private val context: Context) {
         val removePlayedAfterDays = intPreferencesKey("remove_played_downloads_days")
     }
 
-    val drive: Flow<DriveSettings> = context.store.data.map { it.toDrive() }
+    /** The stored preferences. A read error (a full or failing disk) gives the defaults instead of a crash. */
+    private val data: Flow<Preferences> = context.store.data.catch { e ->
+        if (e is IOException) emit(emptyPreferences()) else throw e
+    }
 
-    val playback: Flow<PlaybackPrefs> = context.store.data.map {
+    val drive: Flow<DriveSettings> = data.map { it.toDrive() }
+
+    val playback: Flow<PlaybackPrefs> = data.map {
         PlaybackPrefs(
             skipBackSec = it[Keys.skipBackSec] ?: 15,
             skipForwardSec = it[Keys.skipForwardSec] ?: 30,
@@ -131,7 +142,7 @@ class AppSettings(private val context: Context) {
 
     /** Days after which a played episode's download is removed; 0 keeps downloads until removed by hand. */
     val removePlayedAfterDays: Flow<Int> =
-        context.store.data.map { it[Keys.removePlayedAfterDays] ?: 0 }.distinctUntilChanged()
+        data.map { it[Keys.removePlayedAfterDays] ?: 0 }.distinctUntilChanged()
 
     suspend fun setRemovePlayedAfterDays(days: Int) = context.store.edit { it[Keys.removePlayedAfterDays] = days }
 
@@ -151,7 +162,7 @@ class AppSettings(private val context: Context) {
                 removePlayedAfterDays.takeIf { d -> d in PlayedDownloads.CHOICES_DAYS } ?: 0
         }
 
-    val resumeDevices: Flow<List<ResumeDevice>> = context.store.data.map { decodeDevices(it[Keys.resumeDevices]) }
+    val resumeDevices: Flow<List<ResumeDevice>> = data.map { decodeDevices(it[Keys.resumeDevices]) }
         .distinctUntilChanged()
 
     suspend fun resumeDevicesNow(): List<ResumeDevice> = resumeDevices.first()
@@ -179,19 +190,22 @@ class AppSettings(private val context: Context) {
 
     suspend fun driveNow(): DriveSettings = drive.first()
 
-    val updates: Flow<UpdateSettings> = context.store.data.map {
+    val updates: Flow<UpdateSettings> = data.map {
         UpdateSettings(
             channel = it[Keys.updateChannel],
             lastCheckAt = it[Keys.updateCheckedAt]?.toLongOrNull(),
-            skipVersion = it[Keys.updateSkipVersion]?.toIntOrNull()
+            skipVersion = it[Keys.updateSkipVersion]?.toIntOrNull(),
+            autoInstall = it[Keys.updateAutoInstall] ?: false
         )
-    }
+    }.distinctUntilChanged()
 
     suspend fun updatesNow(): UpdateSettings = updates.first()
 
     suspend fun setUpdateChannel(id: String) = context.store.edit { it[Keys.updateChannel] = id }
 
     suspend fun setUpdateCheckedAt(at: Long) = context.store.edit { it[Keys.updateCheckedAt] = at.toString() }
+
+    suspend fun setUpdateAutoInstall(on: Boolean) = context.store.edit { it[Keys.updateAutoInstall] = on }
 
     suspend fun setUpdateSkipVersion(code: Int) = context.store.edit { it[Keys.updateSkipVersion] = code.toString() }
 
@@ -232,6 +246,11 @@ class AppSettings(private val context: Context) {
     suspend fun setWifiOnly(value: Boolean) = context.store.edit { it[Keys.wifiOnly] = value }
 
     suspend fun setLastBackupAt(at: Long) = context.store.edit { it[Keys.lastBackupAt] = at.toString() }
+
+    /** When the backup last checked that every backed-up book's files are still in Drive. */
+    suspend fun lastCopyCheckAt(): Long? = data.first()[Keys.lastCopyCheckAt]?.toLongOrNull()
+
+    suspend fun setLastCopyCheckAt(at: Long) = context.store.edit { it[Keys.lastCopyCheckAt] = at.toString() }
 
     /** Keeps [Keys.libraryRestored], so connecting again never restores books deleted meanwhile. */
     suspend fun disconnect() = context.store.edit {

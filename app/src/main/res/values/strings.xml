@@ -108,6 +108,7 @@
     <string name="search">Search</string>
     <string name="searching">Searching…</string>
     <string name="no_matches">No matches. Check the title and author, then search again.</string>
+    <string name="search_offline">Can’t search right now. Check your connection and try again.</string>
     <string name="field_title">Title</string>
     <string name="field_author">Author</string>
     <string name="field_series">Series</string>
@@ -227,6 +228,8 @@
     <string name="update_ready">Version %1$s is ready. Tap to install.</string>
     <string name="update_installing">Installing version %1$s</string>
     <string name="update_badge">Update available</string>
+    <string name="update_auto_install">Install updates automatically</string>
+    <string name="update_auto_install_hint">When off, a downloaded update waits for one tap on Install</string>
     <string name="update_failed">Update failed. Tap to try again.</string>
     <string name="allow_updates">Allow app updates</string>
     <string name="allow_updates_hint">Let this app install its own new versions</string>

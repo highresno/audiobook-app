@@ -12,7 +12,7 @@ import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CancellationException
 import no.highres.audiobook.AudiobookApp
 
-/** Checks for a new build every hour and installs it when the app is idle. */
+/** Checks for a new build every hour and downloads it; it installs on a tap, or by itself if the user chose that. */
 class UpdateWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
         val updater = (applicationContext as AudiobookApp).container.updater
