@@ -30,6 +30,7 @@ import androidx.media3.extractor.DefaultExtractorsFactory
 import androidx.media3.extractor.mp3.Mp3Extractor
 import androidx.media3.session.MediaSession
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -441,6 +442,8 @@ class PlaybackEngine(
 
     private suspend fun loadLocked(id: String, play: Boolean): Boolean {
         loadGeneration++
+        // A seek of the engine's own that never reported back must not hide the next real jump from History.
+        placingSeek = false
         if (item?.id == id) {
             if (play) playFromAnywhere()
             return true
@@ -656,6 +659,7 @@ class PlaybackEngine(
 
     private fun unloadLocked() {
         loadGeneration++
+        placingSeek = false
         if (player.isPlaying) player.pause()
         saveNow()
         player.stop()
@@ -815,6 +819,14 @@ class PlaybackEngine(
                         fresh.artwork != current.artwork
                     ) {
                         refreshSessionMetadata(fresh)
+                    }
+                    // Speed or Skip silence changed outside the player (a podcast's sheet, a restore): apply it now,
+                    // not only at the next load. A change made through the player is already in effect.
+                    if (fresh.speed != current.speed && player.playbackParameters.speed != fresh.speed) {
+                        player.playbackParameters = PlaybackParameters(fresh.speed.coerceIn(0.5f, 3f))
+                    }
+                    if (fresh.skipSilence != current.skipSilence && player.skipSilenceEnabled != fresh.skipSilence) {
+                        player.skipSilenceEnabled = fresh.skipSilence
                     }
                     item = fresh.copy(
                         voiceBoost = current.voiceBoost,
@@ -1075,9 +1087,13 @@ class PlaybackEngine(
         }.getOrNull()
     }
 
+    /** Place writes happen one at a time, in the order they were made: a pause then a seek can't land reversed. */
+    private val saveLock = Mutex()
+
     private fun saveNow() {
         val write = placeToSave() ?: return
-        scope.launch { write() }
+        // Undispatched: the write joins the lock's queue now, in call order, before this function returns.
+        scope.launch(start = CoroutineStart.UNDISPATCHED) { saveLock.withLock { write() } }
     }
 
     /**
@@ -1085,7 +1101,8 @@ class PlaybackEngine(
      * its tap is handled: a skip saved later by the tick could be lost.
      */
     suspend fun saveNowAndWait() {
-        placeToSave()?.invoke()
+        val write = placeToSave() ?: return
+        saveLock.withLock { write() }
     }
 
     /** Records the place in memory and returns the database write for it, or null when there is nothing to save. */
