@@ -33,6 +33,8 @@ import no.highres.audiobook.data.Episode
 import no.highres.audiobook.data.ImageShrink
 import no.highres.audiobook.data.Podcast
 import no.highres.audiobook.data.PodcastDao
+import no.highres.audiobook.drive.Removals
+import no.highres.audiobook.drive.SnapshotRemoval
 import no.highres.audiobook.net.Http
 import no.highres.audiobook.net.MAX_FEED_BYTES
 import no.highres.audiobook.net.TooLargeException
@@ -240,6 +242,11 @@ class Podcasts(private val context: Context, private val dao: PodcastDao, privat
         val work = WorkManager.getInstance(context)
         dao.episodeIds(id).forEach { work.cancelUniqueWork(downloadName(it)) }
         beforeDelete()
+        // Remembered in library.json, so another phone's backup never follows it again.
+        val feed = dao.get(id)?.feedUrl.orEmpty()
+        Removals.of(context.filesDir).add(
+            SnapshotRemoval(SnapshotRemoval.PODCAST, id, feed, System.currentTimeMillis())
+        )
         dao.delete(id)
         podcastDir(context, id).deleteRecursively()
     }

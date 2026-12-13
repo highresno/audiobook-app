@@ -191,6 +191,8 @@
     <string name="drive_full_hint">Free some space in Google Drive, then retry. Your books stay on this phone.</string>
     <string name="drive_no_access">Google Drive refused the upload</string>
     <string name="drive_no_access_hint">Check that the Lydbøker folder in Drive is still yours, then retry.</string>
+    <string name="drive_library_unreadable">Can’t read the library backup in Drive</string>
+    <string name="drive_library_unreadable_hint">Backups are paused so nothing in Drive is replaced. Your books are safe on this phone.</string>
     <string name="retry">Retry</string>
     <string name="uploading_pct">Uploading to Drive %1$d%%</string>
     <string name="waiting_to_upload">Waiting to upload</string>

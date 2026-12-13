@@ -18,8 +18,22 @@ data class LibrarySnapshot(
     /** The You tab's choices. Missing in files from before they were backed up. */
     val settings: SnapshotSettings? = null,
     /** Which install wrote this file (a random id per install). Null in files from before it was recorded. */
-    val installId: String? = null
+    val installId: String? = null,
+    /**
+     * Books and podcasts deliberately deleted or unsubscribed on a phone, kept for a while so a merge with another
+     * phone's library.json never brings them back. Older app versions ignore this list.
+     */
+    val removed: List<SnapshotRemoval> = emptyList()
 )
+
+/** One deleted book or unsubscribed podcast. [key] is the book's source key or the podcast's feed address. */
+@Serializable
+data class SnapshotRemoval(val kind: String, val id: String, val key: String = "", val at: Long) {
+    companion object {
+        const val BOOK = "book"
+        const val PODCAST = "podcast"
+    }
+}
 
 @Serializable
 data class SnapshotSettings(
@@ -146,11 +160,32 @@ object LibrarySnapshotJson {
         knownSourceKeys: Set<String>
     ): List<SnapshotBook> = carried.filter { !isOnPhone(it, knownIds, knownSourceKeys) }.distinctBy { it.id }
 
+    /**
+     * [snapshot] without the books and podcasts its own removal list names. A restore never brings back something
+     * that was deleted on purpose, even when an older phone wrote it back into the file.
+     */
+    fun live(snapshot: LibrarySnapshot): LibrarySnapshot {
+        if (snapshot.removed.isEmpty()) return snapshot
+        val gone = Removals.Index(snapshot.removed)
+        return snapshot.copy(
+            books = snapshot.books.filter { !gone.book(it.id, it.sourceKey) },
+            podcasts = snapshot.podcasts.filter { !gone.podcast(it.id, it.feedUrl) }
+        )
+    }
+
     private fun isOnPhone(b: SnapshotBook, knownIds: Set<String>, knownSourceKeys: Set<String>): Boolean =
         b.id in knownIds || (b.sourceKey.isNotEmpty() && b.sourceKey in knownSourceKeys)
 
     fun encodeBooks(books: List<SnapshotBook>): String =
         json.encodeToString(ListSerializer(SnapshotBook.serializer()), books)
+
+    fun encodeRemovals(list: List<SnapshotRemoval>): String =
+        json.encodeToString(ListSerializer(SnapshotRemoval.serializer()), list)
+
+    fun decodeRemovals(text: String): List<SnapshotRemoval> =
+        runCatching {
+            json.decodeFromString(ListSerializer(SnapshotRemoval.serializer()), text)
+        }.getOrDefault(emptyList())
 
     fun decodeBooks(text: String): List<SnapshotBook> =
         runCatching { json.decodeFromString(ListSerializer(SnapshotBook.serializer()), text) }.getOrDefault(emptyList())

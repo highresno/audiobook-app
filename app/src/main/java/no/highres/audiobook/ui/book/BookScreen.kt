@@ -479,7 +479,7 @@ private fun StorageLine(
                     when (problem) {
                         DriveProblem.FULL -> R.string.drive_full
                         DriveProblem.NO_PERMISSION -> R.string.drive_no_access
-                        null -> R.string.upload_failed
+                        DriveProblem.UNREADABLE_LIBRARY, null -> R.string.upload_failed
                     }
                 ),
                 style = Theme.type.caption,

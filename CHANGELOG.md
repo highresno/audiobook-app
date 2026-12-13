@@ -2,6 +2,14 @@
 
 Every change to the app, newest first. Each improvement round links its full audit report in `docs/audits/`.
 
+## Round 18 — 2026-12-13
+
+Audit: [docs/audits/round-18-2026-12-13.md](docs/audits/round-18-2026-12-13.md)
+
+### Fixed
+- Hotfix: a library backup in Google Drive that this phone can't read (damaged, or cut off) is never replaced any more. Before, the backup quietly overwrote it with only this phone's books, so another phone's books could be lost. Backups now pause and the Google Drive row says "Can’t read the library backup in Drive", in the calm warning colour; Retry, or the next change, tries again (B1, a regression from round 17). Tested by `LibraryMergeTest`.
+- Hotfix: a book you delete or a podcast you unsubscribe from is remembered in `library.json` for 180 days, so merging with another phone's backup never brings it back, and a restore on a new phone skips it too. Importing the same book or following the podcast again clears the note. Older app versions ignore the list (B2). Tested by `LibraryMergeTest`.
+
 ## Round 17 — 2026-12-13
 
 Audit: [docs/audits/round-17-2026-12-13.md](docs/audits/round-17-2026-12-13.md)

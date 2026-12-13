@@ -139,7 +139,7 @@ class DriveSync(
         // must still not be taken for a first connect.
         val marker = File(context.filesDir, RESTORED_MARKER)
         val firstConnect = !before.libraryRestored && before.rootFolderId == null && !marker.exists()
-        val restored = if (firstConnect && snapshot != null) restoreMissing(snapshot) else 0
+        val restored = if (firstConnect && snapshot != null) restoreMissing(LibrarySnapshotJson.live(snapshot)) else 0
         settings.setConnected(root.id)
         runCatching { marker.createNewFile() }
         requeuePending()
@@ -418,6 +418,30 @@ class DriveSync(
             }
     }
 
+    /** Books deleted and podcasts unsubscribed here, so a merge with another phone never brings them back. */
+    private val removals = Removals.of(context.filesDir)
+
+    /**
+     * The removals still worth writing: not too old, and not about something that is back on the phone (the same
+     * book imported again, or the podcast followed again).
+     */
+    private fun liveRemovals(snapshot: LibrarySnapshot): List<SnapshotRemoval> {
+        val loaded = removals.load()
+        val bookIds = snapshot.books.map { it.id }.toSet()
+        val bookKeys = snapshot.books.map { it.sourceKey }.filter { it.isNotEmpty() }.toSet()
+        val podcastIds = snapshot.podcasts.map { it.id }.toSet()
+        val feeds = snapshot.podcasts.map { it.feedUrl }.toSet()
+        val live = Removals.prune(loaded, snapshot.savedAt).filter { r ->
+            when (r.kind) {
+                SnapshotRemoval.BOOK -> r.id !in bookIds && (r.key.isEmpty() || r.key !in bookKeys)
+                SnapshotRemoval.PODCAST -> r.id !in podcastIds && r.key !in feeds
+                else -> false
+            }
+        }
+        if (live.size != loaded.size) removals.keepOnly(live)
+        return live
+    }
+
     /** Builds what goes into library.json. */
     suspend fun snapshot(): LibrarySnapshot {
         val books = db.books().all()
@@ -426,7 +450,7 @@ class DriveSync(
         val keys = books.map { it.sourceKey }.filter { it.isNotEmpty() }.toSet()
         val carried = LibrarySnapshotJson.stillCarried(loaded, ids, keys)
         if (carried.size != loaded.size) carriedBooks.save(carried)
-        return LibrarySnapshot(
+        val built = LibrarySnapshot(
             savedAt = System.currentTimeMillis(),
             installId = installId(),
             books = carried + books.map { b ->
@@ -486,6 +510,7 @@ class DriveSync(
                 )
             }
         )
+        return built.copy(removed = liveRemovals(built))
     }
 
     /** library.json from Drive, or null when there is none yet. Throws when it can't be read. */

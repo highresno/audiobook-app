@@ -135,11 +135,19 @@ private fun DriveStatusRows(drive: DriveSettings, connector: DriveConnector) {
         icon = R.drawable.ic_cloud_check
     )
     drive.problem?.let { problem ->
-        val full = problem == DriveProblem.FULL
+        val (title, hint) = when (problem) {
+            DriveProblem.FULL -> R.string.drive_full to R.string.drive_full_hint
+
+            DriveProblem.NO_PERMISSION -> R.string.drive_no_access to R.string.drive_no_access_hint
+
+            DriveProblem.UNREADABLE_LIBRARY ->
+                R.string.drive_library_unreadable to
+                    R.string.drive_library_unreadable_hint
+        }
         // Calm warning colour, never red: nothing is lost, the books stay on the phone.
         ListRow(
-            title = stringResource(if (full) R.string.drive_full else R.string.drive_no_access),
-            subtitle = stringResource(if (full) R.string.drive_full_hint else R.string.drive_no_access_hint),
+            title = stringResource(title),
+            subtitle = stringResource(hint),
             icon = R.drawable.ic_alert_triangle,
             titleColor = c.warning,
             onClick = { container.appScope.launch { container.drive.retryFailedUploads() } }

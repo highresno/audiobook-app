@@ -4,6 +4,8 @@ import android.content.Context
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import no.highres.audiobook.drive.Removals
+import no.highres.audiobook.drive.SnapshotRemoval
 import no.highres.audiobook.importer.BookImporter
 
 /** Changes the user makes to a book outside playback: details, cover, finished, delete. */
@@ -36,6 +38,11 @@ class BookEditor(private val context: Context, private val books: BookDao) {
     }
 
     suspend fun delete(id: String) = withContext(Dispatchers.IO) {
+        val b = books.get(id)
+        // Remembered in library.json, so another phone's backup never brings the book back.
+        Removals.of(context.filesDir).add(
+            SnapshotRemoval(SnapshotRemoval.BOOK, id, b?.sourceKey.orEmpty(), System.currentTimeMillis())
+        )
         books.delete(id)
         BookImporter.bookDir(context, id).deleteRecursively()
     }

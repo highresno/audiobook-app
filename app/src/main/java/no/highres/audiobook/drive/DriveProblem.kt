@@ -16,7 +16,13 @@ enum class DriveProblem {
     FULL,
 
     /** Drive refuses this app access to the file or folder (for example the folder was shared away). */
-    NO_PERMISSION;
+    NO_PERMISSION,
+
+    /**
+     * library.json is in Drive but can't be read (damaged, or written in a way this version doesn't understand).
+     * Backups pause instead of replacing it, so nothing another phone wrote is lost.
+     */
+    UNREADABLE_LIBRARY;
 
     companion object {
         private val json = Json { ignoreUnknownKeys = true }

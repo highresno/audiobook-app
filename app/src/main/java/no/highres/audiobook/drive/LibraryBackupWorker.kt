@@ -60,20 +60,32 @@ class LibraryBackupWorker(context: Context, params: WorkerParameters) : Coroutin
             }
             val existing = api.findFile(DriveSync.LIBRARY_FILE, rootId)
             val current = existing?.let { api.downloadText(it.id) }
-            // A library.json from a newer version of the app is never overwritten by this older one.
-            if (current != null && LibrarySnapshotJson.isNewer(current)) {
-                Log.w(TAG, "library.json was written by a newer app version; not overwriting it")
-                return Result.success()
-            }
-            // Another phone may have written it last: its books and podcasts that this phone lacks are kept.
             val mine = container.drive.snapshot()
-            val merged = LibraryMerge.merge(mine, current?.let { LibrarySnapshotJson.decode(it) })
+            val merged = when (val plan = LibraryMerge.plan(current, mine)) {
+                // A library.json from a newer version of the app is never overwritten by this older one.
+                LibraryMerge.Plan.KeepNewer -> {
+                    Log.w(TAG, "library.json was written by a newer app version; not overwriting it")
+                    return Result.success()
+                }
+
+                // There but unreadable: it may hold another phone's books, so it is never replaced. Say so calmly
+                // and stop; Retry, or the next library change, tries again.
+                LibraryMerge.Plan.Unreadable -> {
+                    Log.w(TAG, "library.json in Drive can't be read; not overwriting it")
+                    container.settings.setDriveProblem(DriveProblem.UNREADABLE_LIBRARY)
+                    return Result.failure()
+                }
+
+                // Another phone may have written it last: its books and podcasts that this phone lacks are kept.
+                is LibraryMerge.Plan.Write -> plan.snapshot
+            }
             if (merged.books.size != mine.books.size || merged.podcasts.size != mine.podcasts.size) {
                 Log.w(TAG, "library.json was written by another install; keeping its extra books and podcasts")
             }
             val text = LibrarySnapshotJson.encode(merged)
             api.putSmallFile(existing?.id, DriveSync.LIBRARY_FILE, rootId, "application/json", text.toByteArray())
             container.settings.setLastBackupAt(System.currentTimeMillis())
+            if (settings.problem == DriveProblem.UNREADABLE_LIBRARY) container.settings.setDriveProblem(null)
             // A change that arrived while this ran has already queued a follow-up backup (DriveSync.scheduleBackup).
             if (imagesLeft && runAttemptCount < MAX_ATTEMPTS) Result.retry() else Result.success()
         } catch (_: DriveAuthException) {
