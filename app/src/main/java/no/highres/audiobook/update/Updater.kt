@@ -25,6 +25,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import no.highres.audiobook.BuildConfig
 import no.highres.audiobook.net.Http
+import no.highres.audiobook.net.await
 import no.highres.audiobook.settings.AppSettings
 import okhttp3.Request
 
@@ -117,7 +118,7 @@ class Updater(
             .url("https://api.github.com/repos/${BuildConfig.UPDATE_REPO}/releases?per_page=40")
             .header("Accept", "application/vnd.github+json")
             .build()
-        val text = http.newCall(request).execute().use { r ->
+        val text = http.newCall(request).await().use { r ->
             if (!r.isSuccessful) throw IOException("GitHub answered ${r.code}")
             r.body.string()
         }
@@ -145,7 +146,7 @@ class Updater(
         try {
             val digest = MessageDigest.getInstance("SHA-256")
             val request = Request.Builder().url(update.release.apkUrl).build()
-            http.newCall(request).execute().use { r ->
+            http.newCall(request).await().use { r ->
                 if (!r.isSuccessful) throw IOException("Download answered ${r.code}")
                 val total = update.release.apkSize.takeIf { it > 0 } ?: r.body.contentLength()
                 r.body.byteStream().use { input ->

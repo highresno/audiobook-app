@@ -273,10 +273,9 @@ fun AppShell() {
                             onPlay = { id, fromStart ->
                                 // Open the player only on this book, never on whatever else is loaded.
                                 scope.launch {
-                                    if (container.engine.load(id, play = true)) {
-                                        if (fromStart) container.engine.seekTo(0)
-                                        playerOpen = true
-                                    }
+                                    val engine = container.engine
+                                    val started = if (fromStart) engine.playFromStart(id) else engine.load(id, true)
+                                    if (started) playerOpen = true
                                 }
                             },
                             onDeleted = { openBook = null }

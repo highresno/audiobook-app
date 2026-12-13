@@ -20,7 +20,8 @@ class UpNext(private val dao: QueueDao) {
     private suspend fun addLocked(itemId: String) =
         dao.insert(QueueItem(itemId = itemId, position = dao.lastPosition() + 1))
 
-    suspend fun remove(itemId: String) = dao.remove(itemId)
+    // Under the lock too: a remove landing between a move's read and write would otherwise be undone by it.
+    suspend fun remove(itemId: String) = lock.withLock { dao.remove(itemId) }
 
     /** Undo of a remove: [itemId] goes back to place [index] in the list the sheet shows. */
     suspend fun putBack(itemId: String, index: Int) = lock.withLock {
@@ -35,7 +36,7 @@ class UpNext(private val dao: QueueDao) {
     }
 
     /** Clean-up for when a book is deleted or a podcast unfollowed. */
-    suspend fun removeGone() = dao.removeGone()
+    suspend fun removeGone() = lock.withLock { dao.removeGone() }
 
     /** Adds the item, or takes it out if it is already queued. */
     suspend fun toggle(itemId: String) = lock.withLock {
@@ -57,12 +58,16 @@ class UpNext(private val dao: QueueDao) {
      * Returns false when nothing could be played.
      */
     suspend fun playNext(endedId: String? = null, tryPlay: suspend (String) -> Boolean): Boolean {
-        dao.removeGone()
-        val (candidates, done) = QueueOrder.afterEnd(dao.ids(), endedId)
-        done.forEach { dao.remove(it) }
+        // The queue is read and trimmed under the lock; starting playback is not, so a slow load never holds it.
+        val candidates = lock.withLock {
+            dao.removeGone()
+            val (candidates, done) = QueueOrder.afterEnd(dao.ids(), endedId)
+            done.forEach { dao.remove(it) }
+            candidates
+        }
         for (id in candidates) {
             if (tryPlay(id)) {
-                dao.remove(id)
+                lock.withLock { dao.remove(id) }
                 return true
             }
         }

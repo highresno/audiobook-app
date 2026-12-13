@@ -1,5 +1,6 @@
 package no.highres.audiobook.importer
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -31,5 +32,13 @@ class ImportFilterTest {
         assertTrue(ImportFilter.isHidden("__MACOSX"))
         assertTrue(ImportFilter.isHidden(".Trashes"))
         assertFalse(ImportFilter.isHidden("CD 1"))
+    }
+
+    @Test
+    fun aFileNameCanNeverSteerTheCopyPath() {
+        assertEquals("m4b", ImportFilter.safeExtension("Book.M4B"))
+        assertEquals("mp3", ImportFilter.safeExtension("x./../../f"))
+        assertEquals("mp3", ImportFilter.safeExtension("no extension"))
+        assertEquals("mp3", ImportFilter.safeExtension("evil.mp3/../../x"))
     }
 }

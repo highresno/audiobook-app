@@ -129,7 +129,7 @@ class MainActivity : ComponentActivity() {
             ACTION_OPEN_SLEEP -> container.playerRequest.value = PlayerRequest.SLEEP_TIMER
 
             MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH ->
-                playFromSearch(intent.getStringExtra(SearchManager.QUERY), play = fromAssistant())
+                playFromSearch(intent.getStringExtra(SearchManager.QUERY), play = fromAssistant(intent))
         }
         if (!UpdateNotification.isOwnInstallIntent(this, intent)) return
         val updater = (application as AudiobookApp).container.updater
@@ -145,7 +145,14 @@ class MainActivity : ComponentActivity() {
      * Whether the voice search came from the assistant or the system. Any app can send this request; only those
      * start sound on their own, anyone else just opens the player with the match ready to play.
      */
-    private fun fromAssistant(): Boolean {
+    private fun fromAssistant(intent: Intent): Boolean {
+        // Android 14+ can name the sender for certain, when the sender shares who it is.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            launchedFromPackage?.let { return it == packageName || it in TrustedCallers.KNOWN }
+        }
+        // A referrer the sender put in the intent itself can say anything, so it never counts. Without one,
+        // Android fills in the real sender.
+        if (intent.hasExtra(Intent.EXTRA_REFERRER) || intent.hasExtra(Intent.EXTRA_REFERRER_NAME)) return false
         val from = referrer?.takeIf { it.scheme == "android-app" }?.host ?: return false
         return from == packageName || from in TrustedCallers.KNOWN
     }

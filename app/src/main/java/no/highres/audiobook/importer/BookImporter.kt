@@ -93,7 +93,7 @@ class BookImporter(private val context: Context, private val books: BookDao) {
                 val total = picked.sumOf { it.size }.coerceAtLeast(1)
                 var copied = 0L
                 val local = picked.mapIndexed { i, p ->
-                    val ext = p.name.substringAfterLast('.', "").lowercase().ifEmpty { "mp3" }
+                    val ext = ImportFilter.safeExtension(p.name)
                     val target = File(dir, "%03d.%s".format(i, ext))
                     val stream = resolver.openInputStream(p.uri)
                         ?: throw java.io.IOException("The file provider gave nothing for ${p.name}")

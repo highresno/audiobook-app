@@ -10,6 +10,7 @@ import kotlinx.coroutines.withContext
 import no.highres.audiobook.net.Http
 import no.highres.audiobook.net.MAX_IMAGE_BYTES
 import no.highres.audiobook.net.MAX_JSON_BYTES
+import no.highres.audiobook.net.await
 import no.highres.audiobook.net.bytesCapped
 import no.highres.audiobook.net.stringCapped
 import okhttp3.OkHttpClient
@@ -56,7 +57,7 @@ class MetadataSearch(
     /** Downloads image bytes, or null. */
     suspend fun download(url: String): ByteArray? = withContext(Dispatchers.IO) {
         runCatching {
-            imageHttp.newCall(Request.Builder().url(url).build()).execute().use { r ->
+            imageHttp.newCall(Request.Builder().url(url).build()).await().use { r ->
                 if (r.isSuccessful) r.body.bytesCapped(MAX_IMAGE_BYTES) else null
             }
         }.getOrNull()
@@ -74,7 +75,7 @@ class MetadataSearch(
 
     private suspend fun fetch(url: String): String? = withContext(Dispatchers.IO) {
         runCatching {
-            http.newCall(Request.Builder().url(url).build()).execute().use { r ->
+            http.newCall(Request.Builder().url(url).build()).await().use { r ->
                 if (r.isSuccessful) r.body.stringCapped(MAX_JSON_BYTES) else null
             }
         }.getOrNull()

@@ -9,6 +9,13 @@ object ImportFilter {
 
     fun hasAudioExtension(name: String) = name.substringAfterLast('.', "").lowercase() in AUDIO_EXTENSIONS
 
+    /**
+     * The extension the copy on the phone gets: the name's own when it is a known audio one, else "mp3". A name
+     * from the file provider can hold anything, and must never steer the copy out of the book's folder.
+     */
+    fun safeExtension(name: String): String =
+        name.substringAfterLast('.', "").lowercase().takeIf { it in AUDIO_EXTENSIONS } ?: "mp3"
+
     /** Hidden files and folders (".Trashes", "._01.mp3", ".trashed-…") and Mac archive leftovers are skipped. */
     fun isHidden(name: String) = name.startsWith(".") || name == "__MACOSX"
 

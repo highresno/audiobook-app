@@ -12,6 +12,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
 import no.highres.audiobook.net.MAX_JSON_BYTES
+import no.highres.audiobook.net.await
 import no.highres.audiobook.net.stringCapped
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -33,7 +34,7 @@ class PodcastSearch(private val http: OkHttpClient) {
         if (q.isEmpty()) return@withContext emptyList()
         val url = "https://itunes.apple.com/search?media=podcast&entity=podcast&limit=25&term=" +
             URLEncoder.encode(q, "UTF-8")
-        http.newCall(Request.Builder().url(url).build()).execute().use { r ->
+        http.newCall(Request.Builder().url(url).build()).await().use { r ->
             if (!r.isSuccessful) throw IOException("Search failed: ${r.code}")
             parse(r.body.stringCapped(MAX_JSON_BYTES))
         }

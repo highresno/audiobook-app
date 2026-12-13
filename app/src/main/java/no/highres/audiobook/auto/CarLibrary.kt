@@ -153,7 +153,7 @@ class CarLibrary(private val context: Context, private val db: AppDatabase, priv
         mediaId,
         title = e.title,
         subtitle = p.shownTitle,
-        artwork = e.imageUrl?.takeIf { p.customImagePath == null }?.let(Uri::parse) ?: podcastArtwork(p),
+        artwork = podcastArtwork(p),
         entry = episodeEntry(e, p),
         episode = true
     )
@@ -229,10 +229,13 @@ class CarLibrary(private val context: Context, private val db: AppDatabase, priv
         }
     }
 
-    /** A custom image chosen on the phone is a file, served by [CoverProvider]; the feed's art is a web link. */
+    /**
+     * Always a [CoverProvider] link: the car ignores web addresses. A custom image chosen on the phone is a file;
+     * the feed's image is fetched and kept the first time the car asks. Episodes show their podcast's image.
+     */
     private fun podcastArtwork(p: Podcast): Uri? = when {
         p.customImagePath != null -> CoverProvider.podcastUri(p.id, p.customImagePath)
-        else -> p.imageUrl?.let(Uri::parse)
+        else -> p.imageUrl?.let { CoverProvider.podcastArtUri(p.id, it) }
     }
 
     private fun tabTitle(id: String): Int = when (id) {

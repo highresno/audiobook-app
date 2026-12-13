@@ -464,6 +464,17 @@ class PlaybackEngine(
     }
 
     /**
+     * Listen again / Play from the start: [id] placed at its start before any sound, so the old spot is never heard
+     * for a moment first. Returns false when the item has no audio on the phone.
+     */
+    suspend fun playFromStart(id: String): Boolean = loadLock.withLock {
+        if (!loadLocked(id, play = false)) return@withLock false
+        seekTo(0)
+        if (!listening && !player.isPlaying) playFromAnywhere()
+        true
+    }
+
+    /**
      * History's Go back: [itemId] at [positionMs], loaded first if another item is playing. Returns false when the
      * item has no audio on the phone, so nothing else moves.
      */

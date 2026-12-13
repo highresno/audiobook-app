@@ -8,12 +8,18 @@ import android.os.Binder
 import android.os.ParcelFileDescriptor
 import java.io.File
 import java.io.FileNotFoundException
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.runBlocking
 import no.highres.audiobook.AudiobookApp
+import no.highres.audiobook.data.ImageShrink
+import no.highres.audiobook.net.Http
+import no.highres.audiobook.net.bytesCapped
+import okhttp3.Request
 
 /**
- * Lends book covers and custom podcast images to Android Auto, which can't read the app's files. Read-only, and
- * by book or podcast id only (never by path), so nothing else in the app's storage can be reached through it.
+ * Lends book covers and podcast images to Android Auto, which can't read the app's files or load web images.
+ * Read-only, and by book or podcast id only (never by path), so nothing else in the app's storage can be reached
+ * through it.
  */
 class CoverProvider : ContentProvider() {
     override fun onCreate(): Boolean = true
@@ -44,9 +50,36 @@ class CoverProvider : ContentProvider() {
             when (kind) {
                 BOOK -> db.books().get(id)?.coverPath
                 PODCAST -> db.podcasts().get(id)?.customImagePath
+                PODCAST_ART -> db.podcasts().get(id)?.imageUrl?.let { url -> cachedArt(app.filesDir, id, url) }
                 else -> null
             }
         }
+    }
+
+    /**
+     * The feed's own podcast image, fetched once and kept in the app's files: Android Auto shows browse artwork
+     * only from content links, never from the web. A new image address in the feed gets a new file.
+     */
+    private fun cachedArt(filesDir: File, podcastId: String, url: String): String? {
+        if (!url.startsWith("https://") && !url.startsWith("http://")) return null
+        val dir = File(filesDir, ART_DIR)
+        val file = File(dir, "$podcastId-${version(url)}.img")
+        if (file.isFile && file.length() > 0) return file.path
+        val request = Request.Builder().url(url).build()
+        val bytes = runCatching {
+            artClient.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) return null
+                response.body.bytesCapped(MAX_ART_BYTES)
+            }
+        }.getOrNull() ?: return null
+        dir.mkdirs()
+        // Older images of this podcast are no longer linked from anywhere.
+        dir.listFiles { f -> f.name.startsWith("$podcastId-") }?.forEach { it.delete() }
+        val tmp = File(dir, file.name + ".tmp")
+        tmp.writeBytes(bytes)
+        ImageShrink.shrink(tmp)
+        if (!tmp.renameTo(file)) return null
+        return file.path
     }
 
     override fun getType(uri: Uri): String = "image/*"
@@ -77,6 +110,21 @@ class CoverProvider : ContentProvider() {
 
         fun podcastUri(podcastId: String, file: String): Uri =
             base().appendPath(PODCAST).appendPath(podcastId).appendQueryParameter("v", version(file)).build()
+
+        /** The feed's image of [podcastId], fetched from [imageUrl] the first time the car asks for it. */
+        fun podcastArtUri(podcastId: String, imageUrl: String): Uri =
+            base().appendPath(PODCAST_ART).appendPath(podcastId).appendQueryParameter("v", version(imageUrl)).build()
+
+        private const val PODCAST_ART = "podcast-art"
+        private const val ART_DIR = "auto-art"
+        private const val MAX_ART_BYTES = 15L * 1024 * 1024
+
+        private val artClient by lazy {
+            Http.base.newBuilder()
+                .connectTimeout(10, TimeUnit.SECONDS)
+                .readTimeout(20, TimeUnit.SECONDS)
+                .build()
+        }
 
         private fun version(file: String) = Integer.toHexString(file.hashCode())
 
