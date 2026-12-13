@@ -2,6 +2,43 @@
 
 Every change to the app, newest first. Each improvement round links its full audit report in `docs/audits/`.
 
+## Round 16 — 2026-12-13
+
+Audit: [docs/audits/round-16-2026-12-13.md](docs/audits/round-16-2026-12-13.md)
+
+### Added
+- The sleep timer sheet has the prototype's two switches: "Shake for 10 more minutes" and "Fade out". With shake off, a jog or a bumpy bus can no longer keep a book going; with fade off, the timer stops without lowering the volume (B13, U2).
+
+### Fixed
+- "Free up space" no longer loops forever when a book's file changed on the phone after it was backed up. The app now saves the file's new checksum before uploading it again, so the new copy really goes up, and says the change is on the phone, not in Drive (B1). Tested by the free-up rule tests.
+- Only the app's own "Update ready" notification can start an update install. Before, any app could open the main screen with the install action and trigger an install and restart (B8).
+- An update whose checksum GitHub doesn't list is refused instead of trusted (B8).
+- Android Auto's lists refresh while the car screen is open: a new book, a finished one, a followed podcast or an Up next change shows at once instead of after reconnecting (B2).
+- On Android 10-12, the system's "resume" media card shows the last book or episode instead of the first folder of the car menu (B3).
+- A skip from the home-screen widget while the app was closed is saved before Android is told the tap is handled, so it can no longer be lost (B4).
+- The first skip after the app was started by earbuds, the widget or the car uses your own skip lengths, and the notification shows them from the start, instead of the default 15/30 s (B5).
+- Podcast feeds are only downloaded again when they changed: each refresh asks the host "changed since?" with the feed's ETag and date, and a "not changed" answer costs a few hundred bytes instead of 1-5 MB, four times a day per podcast (B6).
+- An app update now also waits for a running episode download and for the library backup to Drive, not only for book transfers and imports (B7).
+- The Wi-Fi wake lock is only held while streaming; books and downloaded episodes keep just the processor awake (B9).
+- A Wi-Fi login page or a host's error page is never saved as an episode: a text or HTML answer fails the download (it retries) instead of leaving a file the player can't read (B10).
+- The mini player's progress line can't draw past its end during a seek, and now uses the shared progress line (B11, U5).
+- "Mark not finished" on a book you listened to the end takes it out of "finished this year" too. The listening time stays in the stats (B12).
+- An import that can't fit on the phone says so before copying, instead of failing after minutes. A file the phone's file picker can't open gives a clear error instead of a crash path (B14).
+- The memory of recent bookmark adds (used so a turned phone doesn't add a bookmark twice) is limited to the last 32 instead of growing for as long as the app runs.
+- Lint `UseKtx` warnings fixed (preferences edits and image scaling use the AndroidX helpers).
+
+### Changed
+- [ADR 0005](docs/decisions/0005-episode-state-in-backup.md) (still Proposed): the round 16 audit found a hole in the plan. An older app ignores unknown keys when reading `library.json` but drops them when writing, so the episode state would be erased by the next backup from a phone that hasn't updated. The ADR now offers two fixes and recommends bumping the backup format version, so an older app refuses to overwrite the file instead of damaging it.
+
+### Rejected
+- B6's "background refresh on unmetered networks only": with "changed since?" a refresh of an unchanged feed is tiny, and new episodes should still arrive when you are out. Manual and background refresh keep working on mobile data.
+- U3, U8, U10 and the remaining U1 toasts ("Rewound 12 s", "Skipped intro"): Undo toasts exist since round 11 for remove from Up next, delete bookmark and mark finished; more notes would add noise without a clear gain.
+
+### Deferred
+- B15 (reconnecting Drive with another Google account), B16 (stream vs download seeking), B17 (measuring all file lengths at import).
+- Splitting `PlaybackEngine` and `DriveSync` into smaller classes; worker, service and DAO tests.
+- Needs Magnus's decision: ADR 0005 (episode state in the backup), the type scale, the two-line player title, the SPEC's player bottom row, auto-resume on Android 12, "Also delete from Google Drive", shipping the shrunk (R8) build.
+
 ## Round 15 — 2026-12-13
 
 Audit: [docs/audits/round-15-2026-12-13.md](docs/audits/round-15-2026-12-13.md)

@@ -149,7 +149,8 @@ fun AudioSettingsSheet(
 
 @Composable
 fun SleepSheet(now: NowPlaying, onDismiss: () -> Unit) {
-    val engine = LocalContainer.current.engine
+    val container = LocalContainer.current
+    val engine = container.engine
     val c = Theme.colors
     Sheet(onDismiss, title = stringResource(R.string.sleep_timer)) {
         if (now.sleepMode != SleepTimerMode.Off) {
@@ -194,19 +195,20 @@ fun SleepSheet(now: NowPlaying, onDismiss: () -> Unit) {
                 onDismiss()
             }
         )
-        Row(
-            Modifier.padding(horizontal = Space.s5, vertical = Space.s3),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(Space.s2)
-        ) {
-            Icon(
-                painterResource(R.drawable.ic_device_mobile_vibration),
-                null,
-                tint = c.textMuted,
-                modifier = Modifier.heightIn(max = 18.dp)
-            )
-            Text(stringResource(R.string.sleep_hint), style = Theme.type.caption, color = c.textMuted)
-        }
+        // As in the prototype: the two sleep habits as switches, so a jog or a bumpy bus can't keep a book going.
+        val prefs by container.playbackPrefs.collectAsState()
+        ToggleRow(
+            stringResource(R.string.sleep_shake),
+            stringResource(R.string.sleep_shake_hint),
+            checked = prefs.shakeToExtend,
+            icon = R.drawable.ic_device_mobile_vibration
+        ) { on -> container.appScope.launch { container.settings.setShakeToExtend(on) } }
+        ToggleRow(
+            stringResource(R.string.sleep_fade),
+            stringResource(R.string.sleep_fade_hint),
+            checked = prefs.fadeOut,
+            icon = R.drawable.ic_volume
+        ) { on -> container.appScope.launch { container.settings.setFadeOut(on) } }
     }
 }
 

@@ -243,8 +243,18 @@ class PlaybackEngine(
         return MediaSession.MediaItemsWithStartPosition(items, player.currentMediaItemIndex, player.currentPosition)
     }
 
-    /** Skip intervals and smart rewind, kept up to date from the You tab. */
+    /** Skip intervals, smart rewind and the sleep timer's shake and fade, kept up to date from Settings. */
     var settings: PlaybackSettings = initialSettings
+        set(value) {
+            field = value
+            // Turned off while a timer runs: stop listening for shakes, and bring a fading volume back up.
+            if (!value.shake) {
+                shake.stop()
+            } else if (sleepMode != SleepTimerMode.Off && player.isPlaying) {
+                shake.start()
+            }
+            if (!value.fade) player.volume = 1f
+        }
 
     private val _state = MutableStateFlow<NowPlaying?>(null)
     val state: StateFlow<NowPlaying?> = _state.asStateFlow()
@@ -546,7 +556,13 @@ class PlaybackEngine(
         sleepMode = mode
         if (mode !is SleepTimerMode.Minutes) sleepChoiceMinutes = null
         player.volume = 1f
-        if (mode != SleepTimerMode.Off && (listening || player.isPlaying)) shake.start() else shake.stop()
+        if (mode != SleepTimerMode.Off && settings.shake &&
+            (listening || player.isPlaying)
+        ) {
+            shake.start()
+        } else {
+            shake.stop()
+        }
         publish()
     }
 
@@ -712,6 +728,8 @@ class PlaybackEngine(
     }
 
     private fun apply(p: Prepared) {
+        // A Wi-Fi lock is only needed while streaming; a book or downloaded episode keeps just the CPU awake.
+        player.setWakeMode(if (p.streams) C.WAKE_MODE_NETWORK else C.WAKE_MODE_LOCAL)
         // A sleep timer set before picking something else keeps going: minutes keep counting, and "end of
         // chapter" moves to the chapter (or episode) the new item starts in. Before, it was silently turned off.
         val keepMinutes = sleepMode as? SleepTimerMode.Minutes
@@ -931,7 +949,7 @@ class PlaybackEngine(
         applySmartRewind()
         item?.let { sessions.start(it.id, position()) }
         if (pendingStartMs != null && pendingPlayingSince == null) pendingPlayingSince = SystemClock.elapsedRealtime()
-        if (sleepMode != SleepTimerMode.Off) shake.start()
+        if (sleepMode != SleepTimerMode.Off && settings.shake) shake.start()
         lastTickAt = SystemClock.elapsedRealtime()
         ticker?.cancel()
         ticker = scope.launch {
@@ -973,7 +991,7 @@ class PlaybackEngine(
         val it = item
         var stoppedBySleep = false
         if (remaining != null) {
-            player.volume = SleepTimerLogic.volume(remaining)
+            player.volume = if (settings.fade) SleepTimerLogic.volume(remaining) else 1f
             if (SleepTimerLogic.shouldStop(remaining)) {
                 // "End of chapter" on a book's last chapter stops a moment before the very end: that is finishing.
                 val total = knownDuration()
@@ -1027,18 +1045,32 @@ class PlaybackEngine(
     }
 
     private fun saveNow() {
-        val it = item ?: return
-        if (player.mediaItemCount == 0 || pendingStartMs != null) return
+        val write = placeToSave() ?: return
+        scope.launch { write() }
+    }
+
+    /**
+     * Saves the place and returns only once it is written. For the widget, whose process may be stopped as soon as
+     * its tap is handled: a skip saved later by the tick could be lost.
+     */
+    suspend fun saveNowAndWait() {
+        placeToSave()?.invoke()
+    }
+
+    /** Records the place in memory and returns the database write for it, or null when there is nothing to save. */
+    private fun placeToSave(): (suspend () -> Unit)? {
+        val it = item ?: return null
+        if (player.mediaItemCount == 0 || pendingStartMs != null) return null
         val pos = position()
         lastSavedAt = SystemClock.elapsedRealtime()
         item = it.copy(positionMs = pos)
         // Only listening counts as "played": a load, a chapter tap or History's Go back while paused keeps the
         // place but must not move the item to the top of Continue or mark a new book In progress.
         val played = playedSinceLoad
-        scope.launch {
+        sessions.checkpoint(pos)
+        return {
             if (played) store.savePosition(it, pos, System.currentTimeMillis()) else store.setPosition(it, pos)
         }
-        sessions.checkpoint(pos)
     }
 
     private fun saveAudio() {

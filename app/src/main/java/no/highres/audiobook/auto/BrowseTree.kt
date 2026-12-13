@@ -10,6 +10,9 @@ object BrowseIds {
     const val BOOKS = "books"
     const val PODCASTS = "podcasts"
 
+    /** The one-row root that Android 10-12's media resumption card asks for (`isRecent`). */
+    const val RECENT = "recent"
+
     /** The car's tabs, in order. */
     val TABS = listOf(CONTINUE, UP_NEXT, BOOKS, PODCASTS)
 

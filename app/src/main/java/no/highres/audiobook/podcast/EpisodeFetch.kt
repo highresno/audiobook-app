@@ -44,6 +44,10 @@ class EpisodeFetch(private val http: OkHttpClient, private val userAgent: String
             val haveNow = if (asked) have else 0L
             var finished = false
             http.newCall(request).execute().use { r ->
+                // A Wi-Fi login page or a host's error page arrives as "200 text/html": never save it as audio.
+                if (r.isSuccessful && looksLikePage(r.header("Content-Type"))) {
+                    throw IOException("The host sent a web page, not audio")
+                }
                 val outcome = PartialDownload.outcome(
                     code = r.code,
                     asked = asked,
@@ -131,8 +135,14 @@ class EpisodeFetch(private val http: OkHttpClient, private val userAgent: String
         if (!verifying) throw IOException("Download did not finish")
     }
 
-    private companion object {
-        const val BUFFER = 64 * 1024
-        const val MAX_ROUNDS = 4
+    companion object {
+        private const val BUFFER = 64 * 1024
+        private const val MAX_ROUNDS = 4
+
+        /** True for a text or HTML answer, which is never an episode. A missing type is given the benefit of doubt. */
+        fun looksLikePage(contentType: String?): Boolean {
+            val type = contentType?.substringBefore(';')?.trim()?.lowercase() ?: return false
+            return type.startsWith("text/") || type.startsWith("application/xhtml")
+        }
     }
 }

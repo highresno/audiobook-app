@@ -16,7 +16,13 @@ import androidx.media3.session.SessionError
 import com.google.common.collect.ImmutableList
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
+import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.guava.future
 import kotlinx.coroutines.launch
 import no.highres.audiobook.AppContainer
@@ -25,6 +31,7 @@ import no.highres.audiobook.MainActivity
 import no.highres.audiobook.R
 import no.highres.audiobook.auto.BrowseIds
 import no.highres.audiobook.auto.CarLibrary
+import no.highres.audiobook.auto.CarRefresh
 import no.highres.audiobook.auto.TrustedCallers
 
 /**
@@ -35,6 +42,7 @@ import no.highres.audiobook.auto.TrustedCallers
 class PlaybackService : MediaLibraryService() {
     private var session: MediaLibrarySession? = null
     private var buttonsJob: Job? = null
+    private var carRefreshJob: Job? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -48,13 +56,43 @@ class PlaybackService : MediaLibraryService() {
         val library = CarLibrary(this, container.db, container.upNext)
         session = MediaLibrarySession.Builder(this, container.engine.sessionPlayer, Callback(container, library))
             .setSessionActivity(open)
-            .setMediaButtonPreferences(skipButtons(PlaybackSettings()))
+            .setMediaButtonPreferences(skipButtons(container.engine.settings))
             .build()
         // The notification, lock screen and car show the listener's own skip lengths, not "previous/next track".
         buttonsJob = container.appScope.launch {
             container.settings.playback.collect { prefs ->
                 session?.setMediaButtonPreferences(skipButtons(PlaybackSettings.from(prefs)))
             }
+        }
+        carRefreshJob = container.appScope.launch { refreshCarLists(container, library) }
+    }
+
+    /**
+     * Media3 doesn't tell a connected car that a list changed: a new book, a finished one, a downloaded episode or
+     * an Up next change only showed after reconnecting. Each change is sent once things settle for a moment.
+     */
+    @kotlin.OptIn(FlowPreview::class)
+    private suspend fun refreshCarLists(container: AppContainer, library: CarLibrary) = coroutineScope {
+        fun notify(vararg parents: String) {
+            val s = session ?: return
+            launch {
+                for (parent in parents) s.notifyChildrenChanged(parent, library.children(parent).size, null)
+            }
+        }
+        launch {
+            container.db.books().observeAll().map { CarRefresh.bookRows(it) }.distinctUntilChanged()
+                .drop(1).debounce(CAR_REFRESH_DEBOUNCE_MS)
+                .collect { notify(BrowseIds.CONTINUE, BrowseIds.BOOKS, BrowseIds.UP_NEXT) }
+        }
+        launch {
+            container.db.podcasts().observeAll().distinctUntilChanged()
+                .drop(1).debounce(CAR_REFRESH_DEBOUNCE_MS)
+                .collect { notify(BrowseIds.PODCASTS, BrowseIds.CONTINUE) }
+        }
+        launch {
+            container.upNext.ids.distinctUntilChanged()
+                .drop(1).debounce(CAR_REFRESH_DEBOUNCE_MS)
+                .collect { notify(BrowseIds.UP_NEXT) }
         }
     }
 
@@ -152,10 +190,14 @@ class PlaybackService : MediaLibraryService() {
             browser: MediaSession.ControllerInfo,
             params: LibraryParams?
         ): ListenableFuture<LibraryResult<MediaItem>> = Futures.immediateFuture(
-            if (mayBrowse(browser)) {
-                LibraryResult.ofItem(library.root(), params)
-            } else {
-                denied<MediaItem>()
+            when {
+                !mayBrowse(browser) -> denied<MediaItem>()
+
+                // Android 10-12 build their "resume" card from this root's first child: the last item.
+                params?.isRecent == true ->
+                    LibraryResult.ofItem(library.recentRoot(), LibraryParams.Builder().setRecent(true).build())
+
+                else -> LibraryResult.ofItem(library.root(), params)
             }
         )
 
@@ -168,7 +210,11 @@ class PlaybackService : MediaLibraryService() {
             params: LibraryParams?
         ): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> = container.appScope.future {
             if (!mayBrowse(browser)) return@future denied<ImmutableList<MediaItem>>()
-            val all = library.children(parentId)
+            val all = if (parentId == BrowseIds.RECENT) {
+                library.recent(engine.loadedId() ?: container.listening.lastPlayableId())
+            } else {
+                library.children(parentId)
+            }
             LibraryResult.ofItemList(all.page(page, pageSize), params)
         }
 
@@ -247,9 +293,15 @@ class PlaybackService : MediaLibraryService() {
         if (player == null || !player.playWhenReady || player.mediaItemCount == 0) stopSelf()
     }
 
+    private companion object {
+        const val CAR_REFRESH_DEBOUNCE_MS = 1_500L
+    }
+
     override fun onDestroy() {
         buttonsJob?.cancel()
         buttonsJob = null
+        carRefreshJob?.cancel()
+        carRefreshJob = null
         // The player belongs to the engine and lives as long as the process.
         session?.release()
         session = null

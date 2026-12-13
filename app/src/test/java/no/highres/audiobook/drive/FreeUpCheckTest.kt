@@ -37,4 +37,13 @@ class FreeUpCheckTest {
         assertFalse(FreeUpCheck.copyMatches(good, 1000L, null))
         assertFalse(FreeUpCheck.copyMatches(good, 1000L, ""))
     }
+
+    @Test
+    fun `a phone file that changed since upload must be uploaded again first`() {
+        assertTrue(FreeUpCheck.changedOnPhone(md5, "00000000000000000000000000000000"))
+        assertFalse(FreeUpCheck.changedOnPhone(md5, md5.uppercase()))
+        // Nothing to compare with: the copy check decides.
+        assertFalse(FreeUpCheck.changedOnPhone(null, md5))
+        assertFalse(FreeUpCheck.changedOnPhone(md5, null))
+    }
 }

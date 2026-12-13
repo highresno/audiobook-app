@@ -55,7 +55,11 @@ data class PlaybackPrefs(
     val skipBackSec: Int = 15,
     val skipForwardSec: Int = 30,
     val smartRewind: Boolean = true,
-    val theme: ThemeMode = ThemeMode.SYSTEM
+    val theme: ThemeMode = ThemeMode.SYSTEM,
+    /** Shaking the phone while a sleep timer runs adds ten minutes. */
+    val shakeToExtend: Boolean = true,
+    /** The sleep timer lowers the volume over its last minute instead of stopping abruptly. */
+    val fadeOut: Boolean = true
 ) {
     /** Skip lengths moved to the nearest choice Settings offers (a hand-edited backup can hold anything). */
     fun withinChoices(): PlaybackPrefs = copy(
@@ -90,6 +94,8 @@ class AppSettings(private val context: Context) {
         val skipBackSec = intPreferencesKey("skip_back_sec")
         val skipForwardSec = intPreferencesKey("skip_forward_sec")
         val smartRewind = booleanPreferencesKey("smart_rewind")
+        val shakeToExtend = booleanPreferencesKey("sleep_shake")
+        val fadeOut = booleanPreferencesKey("sleep_fade")
         val theme = stringPreferencesKey("theme")
         val resumeDevices = stringPreferencesKey("resume_devices")
         val removePlayedAfterDays = intPreferencesKey("remove_played_downloads_days")
@@ -102,7 +108,9 @@ class AppSettings(private val context: Context) {
             skipBackSec = it[Keys.skipBackSec] ?: 15,
             skipForwardSec = it[Keys.skipForwardSec] ?: 30,
             smartRewind = it[Keys.smartRewind] ?: true,
-            theme = it[Keys.theme]?.let { t -> runCatching { ThemeMode.valueOf(t) }.getOrNull() } ?: ThemeMode.SYSTEM
+            theme = it[Keys.theme]?.let { t -> runCatching { ThemeMode.valueOf(t) }.getOrNull() } ?: ThemeMode.SYSTEM,
+            shakeToExtend = it[Keys.shakeToExtend] ?: true,
+            fadeOut = it[Keys.fadeOut] ?: true
         )
     }.distinctUntilChanged()
 
@@ -113,6 +121,10 @@ class AppSettings(private val context: Context) {
     suspend fun setSkipForward(sec: Int) = context.store.edit { it[Keys.skipForwardSec] = sec }
 
     suspend fun setSmartRewind(on: Boolean) = context.store.edit { it[Keys.smartRewind] = on }
+
+    suspend fun setShakeToExtend(on: Boolean) = context.store.edit { it[Keys.shakeToExtend] = on }
+
+    suspend fun setFadeOut(on: Boolean) = context.store.edit { it[Keys.fadeOut] = on }
 
     suspend fun setTheme(mode: ThemeMode) = context.store.edit { it[Keys.theme] = mode.name }
 

@@ -27,7 +27,11 @@ class Bookmarks(private val db: AppDatabase) {
         db.bookmarks().observe(itemId)
     }
 
-    private val adding = HashMap<String, Deferred<Long>>()
+    /** Recent sheets' adds only: a sheet asks again within seconds (a turn of the phone), never hours later. */
+    private val adding = object : LinkedHashMap<String, Deferred<Long>>() {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Deferred<Long>>?): Boolean =
+            size > MAX_REMEMBERED_ADDS
+    }
 
     /**
      * Adds a bookmark at [positionMs] once per [token], however often it is asked for: the "Bookmark added" sheet
@@ -59,5 +63,9 @@ class Bookmarks(private val db: AppDatabase) {
 
     suspend fun delete(id: Long, isEpisode: Boolean) {
         if (isEpisode) db.episodeBookmarks().delete(id) else db.bookmarks().delete(id)
+    }
+
+    private companion object {
+        const val MAX_REMEMBERED_ADDS = 32
     }
 }

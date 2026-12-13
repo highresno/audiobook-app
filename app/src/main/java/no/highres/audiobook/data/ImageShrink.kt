@@ -5,6 +5,8 @@ import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
 import android.util.Log
+import androidx.core.graphics.createBitmap
+import androidx.core.graphics.scale
 import java.io.File
 import kotlin.math.max
 import kotlin.math.roundToInt
@@ -55,10 +57,10 @@ object ImageShrink {
             val scaled = if (tw == decoded.width && th == decoded.height) {
                 decoded
             } else {
-                Bitmap.createScaledBitmap(decoded, tw, th, true)
+                decoded.scale(tw, th)
             }
             // JPEG has no transparency: a see-through PNG gets a white background instead of a black one.
-            val opaque = Bitmap.createBitmap(scaled.width, scaled.height, Bitmap.Config.ARGB_8888)
+            val opaque = createBitmap(scaled.width, scaled.height)
             Canvas(opaque).apply {
                 drawColor(Color.WHITE)
                 drawBitmap(scaled, 0f, 0f, null)

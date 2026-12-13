@@ -6,9 +6,19 @@ import no.highres.audiobook.settings.PlaybackPrefs
 data class PlaybackSettings(
     val skipBackMs: Long = 15_000L,
     val skipForwardMs: Long = 30_000L,
-    val smartRewind: Boolean = true
+    val smartRewind: Boolean = true,
+    /** Shake the phone for ten more minutes while a sleep timer runs. */
+    val shake: Boolean = true,
+    /** Lower the volume over the sleep timer's last minute. */
+    val fade: Boolean = true
 ) {
     companion object {
-        fun from(p: PlaybackPrefs) = PlaybackSettings(p.skipBackSec * 1000L, p.skipForwardSec * 1000L, p.smartRewind)
+        fun from(p: PlaybackPrefs) = PlaybackSettings(
+            p.skipBackSec * 1000L,
+            p.skipForwardSec * 1000L,
+            p.smartRewind,
+            shake = p.shakeToExtend,
+            fade = p.fadeOut
+        )
     }
 }

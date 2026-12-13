@@ -80,6 +80,7 @@ import no.highres.audiobook.ui.components.CoverImage
 import no.highres.audiobook.ui.components.GrabHandle
 import no.highres.audiobook.ui.components.IconAction
 import no.highres.audiobook.ui.components.PlayButton
+import no.highres.audiobook.ui.components.ProgressLine
 import no.highres.audiobook.ui.components.RoundTextButton
 import no.highres.audiobook.ui.components.rememberSlowBuffering
 import no.highres.audiobook.ui.format.clock
@@ -559,14 +560,11 @@ fun MiniPlayer(now: NowPlaying, onOpen: () -> Unit) {
                 trackColor = c.border
             )
         } else {
-            Box(Modifier.fillMaxWidth().height(2.dp).background(c.border)) {
-                Box(
-                    Modifier
-                        .fillMaxWidth(if (now.durationMs > 0) now.positionMs.toFloat() / now.durationMs else 0f)
-                        .height(2.dp)
-                        .background(c.accent)
-                )
-            }
+            ProgressLine(
+                fraction = if (now.durationMs > 0) now.positionMs.toFloat() / now.durationMs else 0f,
+                active = true,
+                height = 2.dp
+            )
         }
     }
 }

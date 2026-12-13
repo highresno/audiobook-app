@@ -37,6 +37,9 @@ sealed interface ImportOutcome {
     data class AlreadyInLibrary(val bookId: String) : ImportOutcome
 
     data object NoAudio : ImportOutcome
+
+    /** The phone hasn't room for the files (checked before copying, so nothing is half-copied for minutes). */
+    data object NotEnoughSpace : ImportOutcome
 }
 
 /** Copies picked audio into app storage, reads tags and chapters, and stores a new [Book]. */
@@ -70,6 +73,10 @@ class BookImporter(private val context: Context, private val books: BookDao) {
             val key = sourceKey(picked)
             books.findBySource(key)?.let { return@withContext ImportOutcome.AlreadyInLibrary(it.id) }
 
+            // Sizes a provider doesn't know count as 0, so this only stops imports that surely can't fit.
+            val needed = picked.sumOf { it.size.coerceAtLeast(0) } + SPACE_MARGIN_BYTES
+            if (context.filesDir.usableSpace < needed) return@withContext ImportOutcome.NotEnoughSpace
+
             val id = UUID.randomUUID().toString()
             val dir = bookDir(context, id).apply { mkdirs() }
             try {
@@ -78,7 +85,9 @@ class BookImporter(private val context: Context, private val books: BookDao) {
                 val local = picked.mapIndexed { i, p ->
                     val ext = p.name.substringAfterLast('.', "mp3").lowercase()
                     val target = File(dir, "%03d.%s".format(i, ext))
-                    resolver.openInputStream(p.uri)!!.use { input ->
+                    val stream = resolver.openInputStream(p.uri)
+                        ?: throw java.io.IOException("The file provider gave nothing for ${p.name}")
+                    stream.use { input ->
                         target.outputStream().use { out ->
                             val buf = ByteArray(256 * 1024)
                             while (true) {
@@ -332,6 +341,9 @@ class BookImporter(private val context: Context, private val books: BookDao) {
 
         /** A book folder with no book row older than this is a leftover from an import that never finished. */
         private const val LEFTOVER_AGE_MS = 10 * 60_000L
+
+        /** Room kept free after an import, for covers, the database and the system. */
+        private const val SPACE_MARGIN_BYTES = 100L * 1024 * 1024
 
         /** A folder image larger than this is not a cover (a scan or a poster); the generated cover is used. */
         private const val MAX_COVER_BYTES = 15L * 1024 * 1024

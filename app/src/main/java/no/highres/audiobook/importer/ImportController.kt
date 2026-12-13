@@ -54,6 +54,8 @@ class ImportController(
                     is ImportOutcome.AlreadyInLibrary -> ImportState.Done(outcome.bookId, existing = true)
 
                     ImportOutcome.NoAudio -> ImportState.Failed(ImportState.Reason.NO_AUDIO)
+
+                    ImportOutcome.NotEnoughSpace -> ImportState.Failed(ImportState.Reason.NO_SPACE)
                 }
             } catch (e: CancellationException) {
                 throw e

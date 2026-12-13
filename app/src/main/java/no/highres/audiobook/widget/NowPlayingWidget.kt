@@ -43,6 +43,8 @@ class NowPlayingWidget : AppWidgetProvider() {
                 val id = container.listening.lastPlayableId()
                 if (id != null && engine.load(id, play = false)) {
                     if (back) engine.skipBack() else engine.skipForward()
+                    // Written before the receiver finishes, or Android may stop the app first and lose the skip.
+                    engine.saveNowAndWait()
                 }
             } finally {
                 pending.finish()

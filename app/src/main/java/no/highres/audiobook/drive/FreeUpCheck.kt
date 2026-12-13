@@ -11,4 +11,11 @@ object FreeUpCheck {
      */
     fun copyMatches(remote: DriveFile?, localSize: Long, localMd5: String?): Boolean =
         remote != null && !remote.trashed && remote.size == localSize && Md5.matches(localMd5, remote.md5)
+
+    /**
+     * True when the phone's file is no longer what was uploaded: its fresh checksum [localMd5] differs from the one
+     * stored at upload time, [storedMd5]. Such a file has to be uploaded again before it can be freed.
+     */
+    fun changedOnPhone(storedMd5: String?, localMd5: String?): Boolean =
+        storedMd5 != null && localMd5 != null && !Md5.matches(storedMd5, localMd5)
 }

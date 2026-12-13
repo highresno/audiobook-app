@@ -3,6 +3,7 @@ package no.highres.audiobook
 import android.content.Context
 import android.os.Build
 import android.util.Log
+import androidx.core.content.edit
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -16,6 +17,8 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 import no.highres.audiobook.data.AppDatabase
 import no.highres.audiobook.data.BookEditor
 import no.highres.audiobook.data.Bookmarks
@@ -91,7 +94,7 @@ class AppContainer(val context: Context) {
             context,
             listening,
             appScope,
-            PlaybackSettings(),
+            initialPlaybackSettings(),
             upNext,
             SessionRecorder(db.sessions(), appScope),
             // A pause sends the place you stopped to the Drive backup a few minutes later.
@@ -102,9 +105,21 @@ class AppContainer(val context: Context) {
         }
     }
     val engine: PlaybackEngine by engineLazy
+
+    /**
+     * The listener's skip lengths and smart rewind, read before the engine exists. A headset, widget or car can
+     * start the app and skip at once; without this the first skip used the default lengths. Capped so a slow
+     * settings file never holds up the start for long.
+     */
+    private fun initialPlaybackSettings(): PlaybackSettings {
+        val prefs = runBlocking(Dispatchers.IO) {
+            withTimeoutOrNull(INITIAL_SETTINGS_WAIT_MS) { settings.playback.first() }
+        }
+        return prefs?.let { PlaybackSettings.from(it) } ?: PlaybackSettings()
+    }
     val updater: Updater by lazy {
         // Never restart the app for an update while listening or just paused, in the car, or during an import,
-        // a Drive connect or a book transfer.
+        // a Drive connect, a book transfer, a library backup or an episode download.
         Updater(context, settings, appScope) {
             val e = if (engineLazy.isInitialized()) engine else null
             val idle = UpdateTiming.mayRestart(
@@ -114,7 +129,9 @@ class AppContainer(val context: Context) {
                 carConnected = e?.carConnected == true,
                 workRunning = imports.isRunning() ||
                     drive.connectState.value is ConnectState.Working ||
-                    drive.transferRunning()
+                    drive.transferRunning() ||
+                    drive.backupRunning().first() ||
+                    podcasts.downloadRunning()
             )
             !idle
         }
@@ -149,7 +166,7 @@ class AppContainer(val context: Context) {
     private fun lastBackupFingerprint(): String? = backupState.getString(KEY_BACKUP_FINGERPRINT, null)
 
     private fun rememberBackupFingerprint(value: String) {
-        backupState.edit().putString(KEY_BACKUP_FINGERPRINT, value).apply()
+        backupState.edit { putString(KEY_BACKUP_FINGERPRINT, value) }
     }
 
     /** Set by the widget's taps (open the player, or its sleep timer); the app shell acts on it and clears it. */
@@ -202,6 +219,7 @@ class AppContainer(val context: Context) {
 
     private companion object {
         const val BACKUP_DEBOUNCE_MS = 2_000L
+        const val INITIAL_SETTINGS_WAIT_MS = 300L
         const val KEY_BACKUP_FINGERPRINT = "library_fingerprint"
         const val TAG = "Audiobook"
     }

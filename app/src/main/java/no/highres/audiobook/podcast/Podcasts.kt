@@ -20,6 +20,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -46,7 +47,12 @@ enum class FeedProblem { NOT_A_FEED, NETWORK }
 class FeedException(val problem: FeedProblem, cause: Throwable? = null) : IOException(problem.name, cause)
 
 /** A fetched feed that is not followed yet, shown before Follow. */
-data class FeedPreview(val feedUrl: String, val feed: Feed)
+data class FeedPreview(
+    val feedUrl: String,
+    val feed: Feed,
+    /** The host's version marks for this copy, so the next refresh can ask "changed since?". */
+    val validators: FeedValidators.Saved? = null
+)
 
 /**
  * Following podcasts: search, fetch and refresh feeds, follow and unsubscribe, names and images, and manual
@@ -59,31 +65,49 @@ class Podcasts(private val context: Context, private val dao: PodcastDao, privat
         .build()
     val search = PodcastSearch(http)
     private val refreshLock = Mutex()
+    private val validators = FeedValidators(context)
     private var lastRefreshAllAt = 0L
 
     /** Fetches and reads a feed. Throws [FeedException]. */
-    suspend fun fetch(link: String): FeedPreview = withContext(Dispatchers.IO) {
-        val url = PodcastIds.normaliseUrl(link) ?: throw FeedException(FeedProblem.NOT_A_FEED)
-        val request = runCatching { Request.Builder().url(url).header("User-Agent", USER_AGENT).build() }
-            .getOrElse { throw FeedException(FeedProblem.NOT_A_FEED, it) }
-        val bytes = try {
-            // One dead host can't hold a refresh for minutes. Only feeds get this limit, not episode downloads.
-            val call = http.newCall(request).apply { timeout().timeout(FEED_CALL_TIMEOUT_SEC, TimeUnit.SECONDS) }
-            call.await().use { r ->
-                if (r.code == 404 || r.code == 410) throw FeedException(FeedProblem.NOT_A_FEED)
-                if (!r.isSuccessful) throw FeedException(FeedProblem.NETWORK)
-                r.body.bytesCapped(MAX_FEED_BYTES)
+    suspend fun fetch(link: String): FeedPreview = fetchFeed(link, null)
+        ?: throw FeedException(FeedProblem.NETWORK)
+
+    /**
+     * Fetches a feed, asking the host to answer "not changed" (304) when it still has the version described by
+     * [known]. Returns null for such an answer. Most feeds are 1-5 MB, fetched four times a day for each podcast.
+     */
+    private suspend fun fetchFeed(link: String, known: FeedValidators.Saved?): FeedPreview? =
+        withContext(Dispatchers.IO) {
+            val url = PodcastIds.normaliseUrl(link) ?: throw FeedException(FeedProblem.NOT_A_FEED)
+            val request = runCatching {
+                Request.Builder().url(url).header("User-Agent", USER_AGENT)
+                    .apply {
+                        known?.etag?.let { header("If-None-Match", it) }
+                        known?.lastModified?.let { header("If-Modified-Since", it) }
+                    }
+                    .build()
+            }.getOrElse { throw FeedException(FeedProblem.NOT_A_FEED, it) }
+            var fresh: FeedValidators.Saved? = null
+            val bytes = try {
+                // One dead host can't hold a refresh for minutes. Only feeds get this limit, not episode downloads.
+                val call = http.newCall(request).apply { timeout().timeout(FEED_CALL_TIMEOUT_SEC, TimeUnit.SECONDS) }
+                call.await().use { r ->
+                    if (r.code == 304 && known != null) return@withContext null
+                    if (r.code == 404 || r.code == 410) throw FeedException(FeedProblem.NOT_A_FEED)
+                    if (!r.isSuccessful) throw FeedException(FeedProblem.NETWORK)
+                    fresh = FeedValidators.Saved(r.header("ETag"), r.header("Last-Modified"))
+                    r.body.bytesCapped(MAX_FEED_BYTES)
+                }
+            } catch (e: FeedException) {
+                throw e
+            } catch (e: TooLargeException) {
+                throw FeedException(FeedProblem.NOT_A_FEED, e)
+            } catch (e: IOException) {
+                throw FeedException(FeedProblem.NETWORK, e)
             }
-        } catch (e: FeedException) {
-            throw e
-        } catch (e: TooLargeException) {
-            throw FeedException(FeedProblem.NOT_A_FEED, e)
-        } catch (e: IOException) {
-            throw FeedException(FeedProblem.NETWORK, e)
+            val feed = FeedParser.parse(bytes) ?: throw FeedException(FeedProblem.NOT_A_FEED)
+            FeedPreview(url, feed, fresh)
         }
-        val feed = FeedParser.parse(bytes) ?: throw FeedException(FeedProblem.NOT_A_FEED)
-        FeedPreview(url, feed)
-    }
 
     /** Follows a feed (or returns the one already followed). Existing episodes don't count as new. */
     suspend fun follow(preview: FeedPreview, fallbackImage: String? = null): String {
@@ -114,9 +138,15 @@ class Podcasts(private val context: Context, private val dao: PodcastDao, privat
     /** Brings a podcast's episode list up to date. New episodes are marked new. Fails quietly when offline. */
     suspend fun refresh(id: String): Boolean {
         val p = dao.get(id) ?: return false
-        val preview = runCatching { fetch(p.feedUrl) }.getOrElse {
+        val saved = validators.get(id, p.feedUrl)
+        val preview = runCatching { fetchFeed(p.feedUrl, saved) }.getOrElse {
             Log.i(TAG, "Refresh of ${p.feedUrl} failed: ${it.message}")
             return false
+        }
+        if (preview == null) {
+            // Not changed since the last refresh: nothing to read, only the time of the check moves.
+            dao.updateFromFeed(id, p.title, p.author, p.description, p.imageUrl, System.currentTimeMillis())
+            return true
         }
         val f = preview.feed
         dao.updateFromFeed(id, f.title, f.author, f.description, f.imageUrl ?: p.imageUrl, System.currentTimeMillis())
@@ -132,6 +162,9 @@ class Podcasts(private val context: Context, private val dao: PodcastDao, privat
                 old.map { it.toEpisode(id, isNew = false) },
                 fresh.map { it.toEpisode(id, isNew = known.isNotEmpty()) }
             )
+        }.onSuccess {
+            // Kept only once the episodes are stored, so a "not changed" answer never hides episodes never saved.
+            validators.put(id, p.feedUrl, preview.validators)
         }.onFailure { Log.i(TAG, "Episodes of an unfollowed podcast were dropped: ${it.message}") }
         return true
     }
@@ -210,12 +243,18 @@ class Podcasts(private val context: Context, private val dao: PodcastDao, privat
                         .build()
                 )
                 .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
+                .addTag(DOWNLOAD_TAG)
                 .build()
             WorkManager.getInstance(
                 context
             ).enqueueUniqueWork(downloadName(episodeId), ExistingWorkPolicy.KEEP, request)
         }
     }
+
+    /** True while an episode download is running, so an app update can wait for it. */
+    suspend fun downloadRunning(): Boolean =
+        WorkManager.getInstance(context).getWorkInfosByTagFlow(DOWNLOAD_TAG).first()
+            .any { it.state == WorkInfo.State.RUNNING }
 
     /** Cancels a download, or deletes a downloaded episode from the phone (it streams again). */
     suspend fun removeDownload(episodeId: String) = withContext(Dispatchers.IO) {
@@ -269,6 +308,7 @@ class Podcasts(private val context: Context, private val dao: PodcastDao, privat
 
     companion object {
         private const val TAG = "Podcasts"
+        private const val DOWNLOAD_TAG = "episode-download"
         const val USER_AGENT = "Audiobook/1.0 (Android; podcast player)"
         const val KEY_EPISODE_ID = "episodeId"
         const val KEY_PROGRESS = "progress"

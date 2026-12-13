@@ -76,6 +76,17 @@ interface ListenSessionDao {
     )
     suspend fun deleteLastMark(itemId: String, reason: SessionEnd)
 
+    /**
+     * For an item finished by listening to its end: its newest [reason] row becomes [to], so the listening time
+     * stays but the book no longer counts as finished. Returns 0 when that newest row is a hand mark (no listening),
+     * which [deleteLastMark] removes instead.
+     */
+    @Query(
+        "UPDATE listen_sessions SET endReason = :to WHERE id = (SELECT id FROM listen_sessions WHERE " +
+            "itemId = :itemId AND endReason = :reason ORDER BY endedAt DESC LIMIT 1) AND startedAt < endedAt"
+    )
+    suspend fun reopenLastListened(itemId: String, reason: SessionEnd, to: SessionEnd): Int
+
     @Query("DELETE FROM listen_sessions WHERE startedAt < :before")
     suspend fun deleteBefore(before: Long)
 }

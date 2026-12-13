@@ -118,4 +118,30 @@ class EpisodeFetchTest {
         assertEquals("bytes=$have-", resume.getHeader("Range"))
         assertEquals("\"v1\"", resume.getHeader("If-Range"))
     }
+
+    @Test
+    fun `a web page instead of audio is never saved as the episode`() = runTest {
+        repeat(4) {
+            server.enqueue(
+                MockResponse().setBody(
+                    "<html>Log in to Wi-Fi</html>"
+                ).setHeader("Content-Type", "text/html; charset=utf-8")
+            )
+        }
+        try {
+            fetch.download(url, part, meta)
+            fail("A web page must not count as a download")
+        } catch (_: IOException) {
+        }
+        assertTrue(!part.exists() || part.length() == 0L)
+    }
+
+    @Test
+    fun `only text and html content types count as a page`() {
+        assertTrue(EpisodeFetch.looksLikePage("text/html; charset=utf-8"))
+        assertTrue(EpisodeFetch.looksLikePage("application/xhtml+xml"))
+        assertTrue(!EpisodeFetch.looksLikePage("audio/mpeg"))
+        assertTrue(!EpisodeFetch.looksLikePage("application/octet-stream"))
+        assertTrue(!EpisodeFetch.looksLikePage(null))
+    }
 }

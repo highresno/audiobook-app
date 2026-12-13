@@ -72,7 +72,12 @@ class SessionRecorder(
 
     /** A book marked not finished again (or the Undo of "Mark finished") no longer counts as finished. */
     fun unfinishedByHand(item: String) {
-        scope.launch { dao.deleteLastMark(item, SessionEnd.FINISHED) }
+        scope.launch {
+            // Finished by listening to the end: keep the listening, drop the "finished". Otherwise remove the mark.
+            if (dao.reopenLastListened(item, SessionEnd.FINISHED, SessionEnd.PAUSED) == 0) {
+                dao.deleteLastMark(item, SessionEnd.FINISHED)
+            }
+        }
     }
 
     /** A book marked finished from a menu counts as finished in the stats, like one listened to the end. */

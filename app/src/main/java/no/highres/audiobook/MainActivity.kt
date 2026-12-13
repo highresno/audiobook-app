@@ -130,7 +130,7 @@ class MainActivity : ComponentActivity() {
             MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH ->
                 playFromSearch(intent.getStringExtra(SearchManager.QUERY))
         }
-        if (intent?.action != UpdateNotification.ACTION_INSTALL) return
+        if (!UpdateNotification.isOwnInstallIntent(this, intent)) return
         val updater = (application as AudiobookApp).container.updater
         updater.foreground = true
         UpdateNotification.clear(this)

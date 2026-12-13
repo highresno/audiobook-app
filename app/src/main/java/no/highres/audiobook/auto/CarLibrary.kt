@@ -25,6 +25,12 @@ import no.highres.audiobook.player.UpNext
 class CarLibrary(private val context: Context, private val db: AppDatabase, private val upNext: UpNext) {
     fun root(): MediaItem = folder(BrowseIds.ROOT, context.getString(R.string.app_name))
 
+    /** The root for Android 10-12's resumption card: its only child is the last item, [lastItemId]. */
+    fun recentRoot(): MediaItem = folder(BrowseIds.RECENT, context.getString(R.string.app_name))
+
+    suspend fun recent(lastItemId: String?): List<MediaItem> =
+        listOfNotNull(lastItemId?.let { item(BrowseIds.item(it)) })
+
     suspend fun children(parentId: String): List<MediaItem> {
         BrowseIds.podcastIdOf(parentId)?.let { return episodesOf(it) }
         return when (parentId) {

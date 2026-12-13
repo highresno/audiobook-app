@@ -396,6 +396,7 @@ fun BookScreen(bookId: String, onBack: () -> Unit, onPlay: (String, Boolean) -> 
                     freeUpMessage = when (result) {
                         FreeUpResult.FREED -> null
                         FreeUpResult.NOT_BACKED_UP -> R.string.free_up_not_backed_up
+                        FreeUpResult.CHANGED_ON_PHONE -> R.string.free_up_changed_on_phone
                         FreeUpResult.CHANGED_IN_DRIVE -> R.string.free_up_changed
                         FreeUpResult.NEEDS_RECONNECT -> R.string.drive_needs_reconnect
                         FreeUpResult.OFFLINE -> R.string.free_up_offline

@@ -10,6 +10,7 @@ import android.content.pm.PackageManager
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
+import androidx.core.content.edit
 import no.highres.audiobook.MainActivity
 import no.highres.audiobook.R
 
@@ -18,6 +19,25 @@ object UpdateNotification {
     private const val CHANNEL = "app-updates"
     private const val ID = 4100
     const val ACTION_INSTALL = "no.highres.audiobook.action.INSTALL_UPDATE"
+    private const val EXTRA_TOKEN = "no.highres.audiobook.extra.UPDATE_TOKEN"
+    private const val PREFS = "update-notification"
+    private const val KEY_TOKEN = "token"
+
+    /**
+     * A random secret kept in the app's own storage. Only the notification's intent carries it, so another app that
+     * starts the main screen with [ACTION_INSTALL] can't make it install an update.
+     */
+    private fun token(context: Context): String {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        prefs.getString(KEY_TOKEN, null)?.let { return it }
+        val fresh = java.util.UUID.randomUUID().toString()
+        prefs.edit { putString(KEY_TOKEN, fresh) }
+        return fresh
+    }
+
+    /** True only for the intent this app's own "Update ready" notification sent. */
+    fun isOwnInstallIntent(context: Context, intent: Intent?): Boolean =
+        intent?.action == ACTION_INSTALL && intent.getStringExtra(EXTRA_TOKEN) == token(context)
 
     fun showReady(context: Context, versionName: String) {
         // Before Android 13 there is no such permission to ask for: notifications are allowed by default. Checking it
@@ -38,6 +58,7 @@ object UpdateNotification {
         }
         val open = Intent(context, MainActivity::class.java)
             .setAction(ACTION_INSTALL)
+            .putExtra(EXTRA_TOKEN, token(context))
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         val tap = PendingIntent.getActivity(
             context,

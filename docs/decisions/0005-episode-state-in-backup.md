@@ -15,13 +15,25 @@ Found by the round 15 audit (B7).
 - Add an optional `episodes` list to each `SnapshotPodcast` in `library.json`, only for episodes that were started,
   finished or bookmarked:
   `{ "guid": "...", "audioUrl": "...", "positionMs": 0, "played": true, "playedAt": 0, "bookmarks": [{ "positionMs": 0, "note": "...", "createdAt": 0 }] }`
-- The field is additive. `LibrarySnapshotJson.VERSION` stays 1: older app versions ignore unknown keys, so a phone
-  that has not updated yet can still read the backup.
+- Older app versions must not quietly erase the new list. An older app reads `library.json` with unknown keys
+  ignored and, at its next backup, writes the file again without them: the episode state would be lost the moment
+  a phone that hasn't updated yet backs up. Two ways to close that hole (pick one when this is accepted):
+  1. **Bump `LibrarySnapshotJson.VERSION` to 2.** Older apps already refuse to overwrite a newer `library.json`
+     (`isNewer`), so they stop backing up instead of stripping it. Simple and safe; the cost is that an old phone
+     can't restore from a version 2 file until it updates (it offers the update anyway).
+  2. **Keep unknown keys.** The writer reads the existing file first and copies back any top-level or per-podcast
+     key it doesn't know. Old and new apps then share one file, but every older version must already do this, so it
+     only protects versions released after the change.
+  Recommended: option 1. Only one phone is involved, and the in-app updater keeps it current.
 - Restore matches an episode by guid, then by audio address without tracking parameters (the same rule the feed
   refresh uses), after the podcast's first feed refresh. Episodes the feed no longer lists are skipped.
 - Size stays small: a few hundred bytes per started episode. Never-played episodes are left out.
 
 ## Why
 A new phone should feel like the old one, for podcasts as much as for books. Backing up state, not audio, keeps
-the "no episodes in Drive" promise for storage and cost while losing nothing the listener did. Keeping the format
-additive avoids a version bump that would make older installs refuse the whole backup.
+the "no episodes in Drive" promise for storage and cost while losing nothing the listener did. A version bump means an
+older install refuses (rather than damages) the new file, which is the safe failure for a backup.
+
+## History
+- Round 16 audit: the first draft kept VERSION 1 and relied on older apps ignoring unknown keys. They do ignore
+  them when reading, but then drop them when writing, so the draft was changed to the options above.

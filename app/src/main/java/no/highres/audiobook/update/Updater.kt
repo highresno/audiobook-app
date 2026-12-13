@@ -152,7 +152,8 @@ class Updater(
             }
             val sizeOk = update.release.apkSize <= 0 || part.length() == update.release.apkSize
             val hash = digest.digest().joinToString("") { "%02x".format(it) }
-            val hashOk = update.release.sha256 == null || update.release.sha256 == hash
+            // GitHub gives every release asset a SHA-256. One without it is refused rather than trusted.
+            val hashOk = update.release.sha256 != null && update.release.sha256 == hash
             if (!sizeOk || !hashOk || !part.renameTo(target)) throw IOException("The download was damaged")
             _state.value = UpdateState.Ready(update)
             true

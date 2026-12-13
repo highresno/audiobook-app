@@ -67,7 +67,15 @@ sealed interface ConnectState {
 /** library.json exists in Drive but this version of the app cannot read it. */
 class UnreadableLibraryException : IllegalStateException("library.json in Google Drive could not be read")
 
-enum class FreeUpResult { FREED, NOT_BACKED_UP, CHANGED_IN_DRIVE, NEEDS_RECONNECT, OFFLINE, DRIVE_ERROR }
+enum class FreeUpResult {
+    FREED,
+    NOT_BACKED_UP,
+    CHANGED_ON_PHONE,
+    CHANGED_IN_DRIVE,
+    NEEDS_RECONNECT,
+    OFFLINE,
+    DRIVE_ERROR
+}
 
 /** Everything Drive: connecting, queuing uploads and downloads, freeing space, backup and restore of the library. */
 class DriveSync(
@@ -361,6 +369,14 @@ class DriveSync(
                 // A file already gone from the phone has nothing left to lose: the uploaded checksum stands in.
                 val local = File(f.localPath)
                 val localMd5 = if (local.exists()) Md5.of(local) else f.md5
+                if (FreeUpCheck.changedOnPhone(f.md5, localMd5)) {
+                    // The phone's file changed since it was uploaded. The stored checksum is replaced first, or the
+                    // upload would match the old Drive copy against it and skip the file, and this would loop.
+                    db.books().setFileMd5(bookId, f.index, localMd5!!)
+                    db.books().setStorage(bookId, StorageState.LOCAL)
+                    enqueueUpload(bookId)
+                    return@withContext FreeUpResult.CHANGED_ON_PHONE
+                }
                 if (!FreeUpCheck.copyMatches(remote, f.sizeBytes, localMd5)) {
                     db.books().setStorage(bookId, StorageState.LOCAL)
                     enqueueUpload(bookId)
