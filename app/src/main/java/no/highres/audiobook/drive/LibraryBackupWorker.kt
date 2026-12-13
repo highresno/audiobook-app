@@ -9,7 +9,9 @@ import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import no.highres.audiobook.AppContainer
 import no.highres.audiobook.AudiobookApp
+import no.highres.audiobook.data.StorageState
 
 /**
  * Writes library.json and any changed covers to Drive. library.json matters most, so a cover or podcast image
@@ -33,6 +35,13 @@ class LibraryBackupWorker(context: Context, params: WorkerParameters) : Coroutin
                 ?: api.findOrCreateFolder(DriveSync.ROOT_FOLDER, null).id.also {
                     container.settings.replaceRootFolderIfConnected(it)
                 }
+            // A failed check (offline, Drive busy) never stops library.json; it runs again on a later backup.
+            try {
+                checkDriveCopies(container, api)
+            } catch (e: IOException) {
+                // Also Drive's own errors (DriveApi.HttpException is an IOException).
+                Log.w(TAG, "Couldn't check the Drive copies", e)
+            }
             for (b in books.all()) {
                 val cover = b.coverPath ?: continue
                 val folder = b.driveFolderId ?: continue
@@ -58,32 +67,43 @@ class LibraryBackupWorker(context: Context, params: WorkerParameters) : Coroutin
                     podcasts.setCustomImageDrive(p.id, uploaded.id, image)
                 } || imagesLeft
             }
-            val existing = api.findFile(DriveSync.LIBRARY_FILE, rootId)
-            val current = existing?.let { api.downloadText(it.id) }
-            val mine = container.drive.snapshot()
-            val merged = when (val plan = LibraryMerge.plan(current, mine)) {
-                // A library.json from a newer version of the app is never overwritten by this older one.
-                LibraryMerge.Plan.KeepNewer -> {
-                    Log.w(TAG, "library.json was written by a newer app version; not overwriting it")
-                    return Result.success()
-                }
+            // Read, merge, and write only if nobody wrote library.json in between. Drive has no If-Match for
+            // files, so its checksum is compared again just before the write; another phone's write in that
+            // gap means read and merge again (a few times at most), so neither phone's changes are lost.
+            var written = false
+            for (round in 1..WRITE_ROUNDS) {
+                val existing = api.findFile(DriveSync.LIBRARY_FILE, rootId)
+                val current = existing?.let { api.downloadText(it.id) }
+                val mine = container.drive.snapshot()
+                val merged = when (val plan = LibraryMerge.plan(current, mine)) {
+                    // A library.json from a newer version of the app is never overwritten by this older one.
+                    LibraryMerge.Plan.KeepNewer -> {
+                        Log.w(TAG, "library.json was written by a newer app version; not overwriting it")
+                        return Result.success()
+                    }
 
-                // There but unreadable: it may hold another phone's books, so it is never replaced. Say so calmly
-                // and stop; Retry, or the next library change, tries again.
-                LibraryMerge.Plan.Unreadable -> {
-                    Log.w(TAG, "library.json in Drive can't be read; not overwriting it")
-                    container.settings.setDriveProblem(DriveProblem.UNREADABLE_LIBRARY)
-                    return Result.failure()
-                }
+                    // There but unreadable: it may hold another phone's books, so it is never replaced. Say so
+                    // calmly and stop; Retry, or the next library change, tries again.
+                    LibraryMerge.Plan.Unreadable -> {
+                        Log.w(TAG, "library.json in Drive can't be read; not overwriting it")
+                        container.settings.setDriveProblem(DriveProblem.UNREADABLE_LIBRARY)
+                        return Result.failure()
+                    }
 
-                // Another phone may have written it last: its books and podcasts that this phone lacks are kept.
-                is LibraryMerge.Plan.Write -> plan.snapshot
+                    // Another phone may have written it last: its books and podcasts that this phone lacks are kept.
+                    is LibraryMerge.Plan.Write -> plan.snapshot
+                }
+                if (merged.books.size != mine.books.size || merged.podcasts.size != mine.podcasts.size) {
+                    Log.w(TAG, "library.json was written by another install; keeping its extra books and podcasts")
+                }
+                val text = LibrarySnapshotJson.encode(merged)
+                val now = existing?.let { api.getFile(it.id) }
+                if (existing != null && now != null && now.md5 != existing.md5) continue
+                api.putSmallFile(existing?.id, DriveSync.LIBRARY_FILE, rootId, "application/json", text.toByteArray())
+                written = true
+                break
             }
-            if (merged.books.size != mine.books.size || merged.podcasts.size != mine.podcasts.size) {
-                Log.w(TAG, "library.json was written by another install; keeping its extra books and podcasts")
-            }
-            val text = LibrarySnapshotJson.encode(merged)
-            api.putSmallFile(existing?.id, DriveSync.LIBRARY_FILE, rootId, "application/json", text.toByteArray())
+            if (!written) throw IOException("library.json kept changing in Drive")
             container.settings.setLastBackupAt(System.currentTimeMillis())
             if (settings.problem == DriveProblem.UNREADABLE_LIBRARY) container.settings.setDriveProblem(null)
             // A change that arrived while this ran has already queued a follow-up backup (DriveSync.scheduleBackup).
@@ -111,6 +131,29 @@ class LibraryBackupWorker(context: Context, params: WorkerParameters) : Coroutin
     }
 
     /**
+     * Once a day: a book marked "Backed up" whose folder or files were deleted or trashed in Drive goes back to
+     * "On this phone only" and is uploaded again, cover included. Freed books are left alone (their only copy is
+     * Drive; Download says what is wrong), and nothing on the phone is ever deleted here.
+     */
+    private suspend fun checkDriveCopies(container: AppContainer, api: DriveApi) {
+        val now = System.currentTimeMillis()
+        if (!DriveCopyCheck.isDue(container.settings.lastCopyCheckAt(), now)) return
+        val books = container.db.books()
+        for (b in books.all()) {
+            if (b.storage != StorageState.BACKED_UP) continue
+            val files = books.files(b.id)
+            if (files.any { !File(it.localPath).exists() }) continue
+            val missing = DriveCopyCheck.needsUpload(files.map { it.driveFileId }) { id -> api.getFile(id) != null }
+            if (!missing) continue
+            Log.w(TAG, "A backed-up book is gone from Drive; uploading it again")
+            books.setStorage(b.id, StorageState.LOCAL)
+            books.setCoverDrive(b.id, null, null)
+            container.drive.enqueueUpload(b.id)
+        }
+        container.settings.setLastCopyCheckAt(now)
+    }
+
+    /**
      * Runs one image upload. Returns false when it should be tried again later (a network or server error).
      * A file Drive refuses (4xx) is skipped until the next backup, so it can never block library.json.
      */
@@ -130,5 +173,8 @@ class LibraryBackupWorker(context: Context, params: WorkerParameters) : Coroutin
     private companion object {
         const val TAG = "LibraryBackup"
         const val MAX_ATTEMPTS = 8
+
+        /** How many times to read and merge again when another phone wrote library.json at the same moment. */
+        const val WRITE_ROUNDS = 3
     }
 }
