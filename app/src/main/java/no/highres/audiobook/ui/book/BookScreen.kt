@@ -27,7 +27,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import no.highres.audiobook.R
@@ -42,6 +41,7 @@ import no.highres.audiobook.settings.DriveSettings
 import no.highres.audiobook.ui.LIVE_STEP_MS
 import no.highres.audiobook.ui.LiveBook
 import no.highres.audiobook.ui.LocalContainer
+import no.highres.audiobook.ui.components.ConfirmActions
 import no.highres.audiobook.ui.components.CoverImage
 import no.highres.audiobook.ui.components.IconAction
 import no.highres.audiobook.ui.components.ListRow
@@ -57,6 +57,7 @@ import no.highres.audiobook.ui.format.hoursMinutes
 import no.highres.audiobook.ui.format.timeLeftMs
 import no.highres.audiobook.ui.library.formatIndex
 import no.highres.audiobook.ui.player.ChaptersSheet
+import no.highres.audiobook.ui.theme.CoverSize
 import no.highres.audiobook.ui.theme.IconSize
 import no.highres.audiobook.ui.theme.Radius
 import no.highres.audiobook.ui.theme.Space
@@ -151,7 +152,7 @@ fun BookScreen(bookId: String, onBack: () -> Unit, onPlay: (String, Boolean) -> 
                 CoverImage(
                     b.coverPath,
                     b.title,
-                    Modifier.size(200.dp),
+                    Modifier.size(CoverSize.book),
                     corner = Radius.lg,
                     dimmed = b.storage == StorageState.FREED
                 )
@@ -385,7 +386,9 @@ fun BookScreen(bookId: String, onBack: () -> Unit, onPlay: (String, Boolean) -> 
                 color = c.textMuted,
                 modifier = Modifier.padding(horizontal = Space.s5, vertical = Space.s2)
             )
-            ListRow(stringResource(R.string.free_up_confirm), icon = R.drawable.ic_device_mobile, onClick = {
+            ConfirmActions(stringResource(R.string.free_up_confirm), danger = false, onCancel = {
+                confirmFreeUp = false
+            }, onConfirm = {
                 confirmFreeUp = false
                 checkingDrive = true
                 freeUpMessage = null
@@ -405,7 +408,6 @@ fun BookScreen(bookId: String, onBack: () -> Unit, onPlay: (String, Boolean) -> 
                     checkingDrive = false
                 }
             })
-            ListRow(stringResource(R.string.cancel), onClick = { confirmFreeUp = false })
         }
     }
     if (confirmDelete) {
@@ -416,7 +418,7 @@ fun BookScreen(bookId: String, onBack: () -> Unit, onPlay: (String, Boolean) -> 
                 color = c.textMuted,
                 modifier = Modifier.padding(horizontal = Space.s5, vertical = Space.s2)
             )
-            ListRow(stringResource(R.string.delete_book), icon = R.drawable.ic_trash, titleColor = c.danger, onClick = {
+            ConfirmActions(stringResource(R.string.delete_book), onCancel = { confirmDelete = false }, onConfirm = {
                 confirmDelete = false
                 // Leave the page first: wherever the listener goes next, the delete never pulls them back.
                 onDeleted()
@@ -427,7 +429,6 @@ fun BookScreen(bookId: String, onBack: () -> Unit, onPlay: (String, Boolean) -> 
                     container.upNext.removeGone()
                 }
             })
-            ListRow(stringResource(R.string.cancel), onClick = { confirmDelete = false })
         }
     }
 }

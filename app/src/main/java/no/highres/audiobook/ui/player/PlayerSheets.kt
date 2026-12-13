@@ -13,8 +13,6 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -27,7 +25,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
@@ -50,7 +47,9 @@ import no.highres.audiobook.ui.components.PrimaryButton
 import no.highres.audiobook.ui.components.SecondaryButton
 import no.highres.audiobook.ui.components.Segmented
 import no.highres.audiobook.ui.components.Sheet
+import no.highres.audiobook.ui.components.SliderLook
 import no.highres.audiobook.ui.components.TextAction
+import no.highres.audiobook.ui.components.ThinSlider
 import no.highres.audiobook.ui.components.Toast
 import no.highres.audiobook.ui.components.ToastHost
 import no.highres.audiobook.ui.components.ToggleRow
@@ -61,8 +60,8 @@ import no.highres.audiobook.ui.theme.IconSize
 import no.highres.audiobook.ui.theme.Space
 import no.highres.audiobook.ui.theme.Theme
 
-// The slider still goes from 0.5× to 3×; these are the speeds people pick most.
-private val SPEED_PRESETS = listOf(1f, 1.25f, 1.5f, 1.75f, 2f)
+/** The prototype's presets, with 0.8× for dense non-fiction. The slider still goes from 0.5× to 3×. */
+private val SPEED_PRESETS = listOf(0.8f, 1f, 1.2f, 1.5f, 1.75f, 2f)
 private val SLEEP_MINUTES = listOf(5, 10, 15, 30, 45, 60)
 
 /** 0.5× to 3× in steps of 0.05×: 51 values, so 49 steps between the ends. */
@@ -98,25 +97,20 @@ fun AudioSettingsSheet(
     onDismiss: () -> Unit
 ) {
     val c = Theme.colors
-    var shown by remember { mutableFloatStateOf(speed) }
-    var silence by remember { mutableStateOf(skipSilence) }
-    var boost by remember { mutableStateOf(voiceBoost) }
+    // Keyed on the values, so a change from the car or the notification while the sheet is open shows here too.
+    var shown by remember(speed) { mutableFloatStateOf(speed) }
+    var silence by remember(skipSilence) { mutableStateOf(skipSilence) }
+    var boost by remember(voiceBoost) { mutableStateOf(voiceBoost) }
     val shownLabel = speedLabel(shown)
     Sheet(onDismiss, title = stringResource(R.string.speed_title, shownLabel)) {
-        Slider(
+        ThinSlider(
             value = shown,
             onValueChange = { shown = (Math.round(it * 20) / 20f) },
+            look = SliderLook.CONTROL,
             onValueChangeFinished = { onSpeed(shown) },
             valueRange = 0.5f..3f,
-            // Steps of 0.05×, so TalkBack's volume-key steps land on real speeds; the step ticks stay hidden.
+            // Steps of 0.05×, so TalkBack's volume-key steps land on real speeds; the custom track draws no ticks.
             steps = SPEED_STEPS,
-            colors = SliderDefaults.colors(
-                thumbColor = c.accent,
-                activeTrackColor = c.accent,
-                inactiveTrackColor = c.borderControl,
-                activeTickColor = Color.Transparent,
-                inactiveTickColor = Color.Transparent
-            ),
             // TalkBack reads "1.25×", not a raw number.
             modifier = Modifier.padding(horizontal = Space.s5).semantics { stateDescription = shownLabel }
         )
@@ -196,6 +190,13 @@ fun SleepSheet(now: NowPlaying, onDismiss: () -> Unit) {
             }
         )
         // As in the prototype: the two sleep habits as switches, so a jog or a bumpy bus can't keep a book going.
+        // Set apart below the timer choices, so the sheet reads "pick a timer" first and settings second.
+        Text(
+            stringResource(R.string.sleep_options_label),
+            style = Theme.type.caption,
+            color = c.textMuted,
+            modifier = Modifier.padding(start = Space.s5, end = Space.s5, top = Space.s6, bottom = Space.s1)
+        )
         val prefs by container.playbackPrefs.collectAsState()
         ToggleRow(
             stringResource(R.string.sleep_shake),

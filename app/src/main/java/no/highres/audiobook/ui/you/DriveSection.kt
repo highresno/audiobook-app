@@ -20,6 +20,7 @@ import no.highres.audiobook.drive.ConnectState
 import no.highres.audiobook.drive.DriveProblem
 import no.highres.audiobook.settings.DriveSettings
 import no.highres.audiobook.ui.LocalContainer
+import no.highres.audiobook.ui.components.ConfirmActions
 import no.highres.audiobook.ui.components.Group
 import no.highres.audiobook.ui.components.ListRow
 import no.highres.audiobook.ui.components.Sheet
@@ -91,16 +92,14 @@ fun DriveSettingsSection() {
                 color = c.textMuted,
                 modifier = Modifier.padding(horizontal = Space.s5, vertical = Space.s2)
             )
-            ListRow(
+            ConfirmActions(
                 stringResource(R.string.disconnect),
-                icon = R.drawable.ic_cloud_off,
-                titleColor = c.danger,
-                onClick = {
+                onCancel = { confirmDisconnect = false },
+                onConfirm = {
                     confirmDisconnect = false
                     container.appScope.launch { container.drive.disconnect() }
                 }
             )
-            ListRow(stringResource(R.string.cancel), onClick = { confirmDisconnect = false })
         }
     }
 }

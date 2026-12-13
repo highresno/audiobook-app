@@ -60,6 +60,7 @@ import no.highres.audiobook.ui.format.episodeDay
 import no.highres.audiobook.ui.format.hoursMinutes
 import no.highres.audiobook.ui.format.speedLabel
 import no.highres.audiobook.ui.format.timeLeftMs
+import no.highres.audiobook.ui.theme.CoverSize
 import no.highres.audiobook.ui.theme.IconSize
 import no.highres.audiobook.ui.theme.Radius
 import no.highres.audiobook.ui.theme.Space
@@ -228,7 +229,7 @@ private fun Header(p: Podcast, onSettings: () -> Unit, onEdit: () -> Unit) {
         Modifier.fillMaxWidth().padding(horizontal = Space.s6),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        CoverImage(p.artwork, p.shownTitle, Modifier.size(168.dp), corner = Radius.lg)
+        CoverImage(p.artwork, p.shownTitle, Modifier.size(CoverSize.podcast), corner = Radius.lg)
         Text(
             p.shownTitle,
             style = Theme.type.titleMd,

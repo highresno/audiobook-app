@@ -2,6 +2,48 @@
 
 Every change to the app, newest first. Each improvement round links its full audit report in `docs/audits/`.
 
+## Round 17 — 2026-12-13
+
+Audit: [docs/audits/round-17-2026-12-13.md](docs/audits/round-17-2026-12-13.md)
+
+### Fixed
+- A second phone (or a reinstall) can no longer wipe your library backup in Google Drive. Each install now signs `library.json` with its own install id, and when the file in Drive was written by another install, its books and podcasts that this phone doesn't have are kept in the new backup instead of dropped. This phone's own entries still win (B1). Tested by `LibraryMergeTest`.
+- Updates can install without a tap after the first one: the app declares "update without asking" and tells Android no tap is needed. If Android still wants a tap, the "Update ready" notification works as before (B2).
+- With "Experimental builds" off and no stable release published yet, Updates says "No stable build yet" instead of a false "Up to date" (B3).
+- A book imported from a folder of MP3s is named after the album tag, then the folder, instead of the first track's title ("01 - Prologue") (B4). Tested in `ChapterPlanTest`.
+- Podcast episodes are matched on refresh by their id or, when a feed changes ids, by their audio address, so a feed that rewrites its ids no longer doubles every episode. Episodes that left the feed and that you never touched (not played, downloaded, bookmarked or in Up next) are removed, so the list no longer grows forever (B5). Tested by `EpisodeMatchTest`.
+- A first chapter mark a moment after the start (up to 1.5 s) no longer makes a tiny extra chapter (B6).
+- The app no longer waits on the main thread for playback settings at start-up (B7).
+- Disconnecting Drive while a book is downloading can no longer mark a book "backed up" whose files never arrived (B8).
+- "Remove download" during the last step of an episode download can no longer leave an episode marked downloaded with no file (B9).
+- Voice search from an unknown app finds the book but doesn't start playing it; the assistant and Android Auto still play at once (B10).
+- A failed update check no longer forgets an update it already found (B11).
+- The Speed sheet shows the current speed when it was changed from the car or the notification while the sheet was open (B13).
+- Times like "1:05:09" are written the same way on every phone language (B15).
+- Shaking to extend the sleep timer now gives a short buzz, so you know it worked (B16, U7).
+- An import is only refused for lack of space when it really can't fit: the check now counts cache Android would clear.
+- `MigrationTest` now also upgrades databases made by versions 4 and 5, the ones most phones have, not only version 1.
+
+### Changed
+- Tab screens (Library, Podcasts, You) have the prototype's 30 pt large titles (U1).
+- The player's position line and the speed slider are the prototype's thin line with a small round thumb that grows while held, instead of Material's tall bar (U2). Built once as `ThinSlider`.
+- The sleep sheet keeps the timer choices on top and puts "Shake" and "Fade out" under their own "While it runs" heading (U3).
+- Confirm sheets (Delete book, Free up space, Disconnect, Unsubscribe) end in real buttons: a quiet Cancel and the action, outlined red when it deletes something, as in the prototype (U4).
+- Speed presets follow the prototype: 0.8×, 1×, 1.2×, 1.5×, 1.75× and 2× (U9).
+- The You tab shows a small dot when an update is waiting (U10).
+- Cover sizes come from one `CoverSize` scale in the theme (U8).
+- [ADR 0005](docs/decisions/0005-episode-state-in-backup.md) (still Proposed) now names the matching rule the refresh really uses.
+- Removed an unused text.
+
+### Rejected
+- U5 (finished books in "All"): All hides finished books, as the prototype does since round 13.
+- Moving "Shake" and "Fade out" to Settings (U3 as written): the prototype shows them in the sleep sheet, so they stay there, set apart.
+
+### Deferred
+- B12 (Ready rebuilt from the downloaded file after a restart), B14 (auto-resume on Android 12, against the frozen spec), U6, U11–U14.
+- Tests for free-up end to end, connect and restore, the transfer workers and the updater.
+- Needs Magnus's decision: ADR 0005, shipping the shrunk (R8) build, "Also delete from Google Drive", the type scale, the two-line player title, the SPEC's player bottom row.
+
 ## Round 16 — 2026-12-13
 
 Audit: [docs/audits/round-16-2026-12-13.md](docs/audits/round-16-2026-12-13.md)

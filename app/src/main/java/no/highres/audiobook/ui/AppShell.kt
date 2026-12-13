@@ -22,6 +22,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -73,6 +75,7 @@ import no.highres.audiobook.ui.theme.Space
 import no.highres.audiobook.ui.theme.Theme
 import no.highres.audiobook.ui.you.SettingsScreen
 import no.highres.audiobook.ui.you.YouScreen
+import no.highres.audiobook.update.UpdateState
 
 private const val NOTE_MS = 3_000L
 
@@ -94,6 +97,9 @@ fun AppShell() {
     val nowState = container.engine.state.collectAsState()
     val hasItem by remember { derivedStateOf { nowState.value != null } }
     val importState by container.imports.state.collectAsState()
+    val updateState by container.updater.state.collectAsState()
+    // A new version waiting gets a dot on the You tab, where the update row lives.
+    val updateWaiting = updateState is UpdateState.Available || updateState is UpdateState.Ready
     var tab by rememberSaveable { mutableStateOf(Tab.Library) }
     var openBook by rememberSaveable { mutableStateOf<String?>(null) }
     var openPodcast by rememberSaveable { mutableStateOf<String?>(null) }
@@ -219,7 +225,18 @@ fun AppShell() {
                                     tab = t
                                     openBook = null
                                 },
-                                icon = { Icon(painterResource(t.icon), contentDescription = null) },
+                                icon = {
+                                    if (t == Tab.You && updateWaiting) {
+                                        BadgedBox(badge = { Badge(containerColor = c.accent) }) {
+                                            Icon(
+                                                painterResource(t.icon),
+                                                contentDescription = stringResource(R.string.update_badge)
+                                            )
+                                        }
+                                    } else {
+                                        Icon(painterResource(t.icon), contentDescription = null)
+                                    }
+                                },
                                 label = { Text(stringResource(t.label), style = Theme.type.label) },
                                 colors = NavigationBarItemDefaults.colors(
                                     selectedIconColor = c.accent,

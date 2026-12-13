@@ -21,7 +21,7 @@ val GeistMono = FontFamily(
     Font(R.font.geist_mono_medium, FontWeight.Medium)
 )
 
-/** Type scale from tokens.css. Largest is titleLg (22 sp). */
+/** Type scale from tokens.css and the prototype. Tab titles use largeTitle (the prototype's `.hdr h2`). */
 @Immutable
 data class TypeTokens(
     /** The one big number on a screen (listening this week). Mirrors the prototype's `.big`. */
@@ -32,6 +32,15 @@ data class TypeTokens(
         fontWeight = FontWeight.SemiBold,
         letterSpacing = (-0.025).em
     ),
+    /** A tab's own title (Library, Podcasts, You): 30/36, as the prototype's large header. */
+    val largeTitle: TextStyle = TextStyle(
+        fontFamily = Geist,
+        fontSize = 30.sp,
+        lineHeight = 36.sp,
+        fontWeight = FontWeight.SemiBold,
+        letterSpacing = (-0.02).em
+    ),
+    /** Titles of pages opened from a tab (a book, Settings). */
     val titleLg: TextStyle = TextStyle(
         fontFamily = Geist,
         fontSize = 22.sp,

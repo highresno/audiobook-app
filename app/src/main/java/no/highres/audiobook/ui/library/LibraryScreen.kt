@@ -73,6 +73,7 @@ import no.highres.audiobook.ui.drive.WelcomeScreen
 import no.highres.audiobook.ui.drive.rememberDriveConnector
 import no.highres.audiobook.ui.format.hoursMinutes
 import no.highres.audiobook.ui.format.timeLeftMs
+import no.highres.audiobook.ui.theme.CoverSize
 import no.highres.audiobook.ui.theme.IconSize
 import no.highres.audiobook.ui.theme.Radius
 import no.highres.audiobook.ui.theme.Space
@@ -140,7 +141,7 @@ fun LibraryScreen(onImport: () -> Unit, onOpenBook: (String) -> Unit, onPlay: (S
     }
 
     LazyVerticalGrid(
-        columns = GridCells.Adaptive(minSize = 150.dp),
+        columns = GridCells.Adaptive(minSize = CoverSize.gridMin),
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(
             start = Space.s5,
@@ -314,12 +315,12 @@ private fun filteredBooks(all: List<Book>, filter: LibraryFilter, author: String
 @Composable
 private fun Header(onImport: () -> Unit, onSearch: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().padding(top = Space.s4),
+        Modifier.fillMaxWidth().padding(top = Space.s6, bottom = Space.s2),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
             stringResource(R.string.tab_library),
-            style = Theme.type.titleLg,
+            style = Theme.type.largeTitle,
             color = Theme.colors.text,
             modifier = Modifier.weight(1f)
         )
@@ -345,7 +346,7 @@ private fun ContinueCard(book: Book, nowState: State<NowPlaying?>, onOpen: () ->
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(Space.s4)
     ) {
-        CoverImage(book.coverPath, book.title, Modifier.size(84.dp))
+        CoverImage(book.coverPath, book.title, Modifier.size(CoverSize.row))
         Column(Modifier.weight(1f)) {
             val playing = isThis && now!!.isPlaying
             Text(
@@ -597,9 +598,9 @@ private fun EmptyLibrary(onImport: () -> Unit) {
     Column(Modifier.fillMaxSize().padding(horizontal = Space.s5)) {
         Text(
             stringResource(R.string.tab_library),
-            style = Theme.type.titleLg,
+            style = Theme.type.largeTitle,
             color = c.text,
-            modifier = Modifier.padding(top = Space.s4 + Space.s2)
+            modifier = Modifier.padding(top = Space.s6 + Space.s2)
         )
         Column(
             Modifier.fillMaxSize(),

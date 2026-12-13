@@ -60,6 +60,7 @@ import no.highres.audiobook.ui.components.Toast
 import no.highres.audiobook.ui.components.ToastHost
 import no.highres.audiobook.ui.components.fieldColors
 import no.highres.audiobook.ui.library.formatIndex
+import no.highres.audiobook.ui.theme.CoverSize
 import no.highres.audiobook.ui.theme.Radius
 import no.highres.audiobook.ui.theme.Space
 import no.highres.audiobook.ui.theme.Theme
@@ -172,13 +173,13 @@ fun EditBookSheet(
                 ) {
                     val preview = pendingCover
                     if (preview == null) {
-                        CoverImage(book.coverPath, name, Modifier.size(72.dp))
+                        CoverImage(book.coverPath, name, Modifier.size(CoverSize.edit))
                     } else {
                         AsyncImage(
                             model = pendingCoverModel(preview),
                             contentDescription = null,
                             contentScale = ContentScale.Crop,
-                            modifier = Modifier.size(72.dp).clip(RoundedCornerShape(Radius.md))
+                            modifier = Modifier.size(CoverSize.edit).clip(RoundedCornerShape(Radius.md))
                         )
                     }
                     Column {

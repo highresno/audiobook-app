@@ -39,3 +39,6 @@ Reusable Compose building blocks. Check here before creating a new one. Add a ro
 | Toast / Toaster / ToastHost | ui/components/Toast.kt | The prototype's quiet pill note after an action, with Undo where the action can be taken back. Show one with `container.toasts.show(Toast(...))`. A toast made inside an open sheet sets `inSheet = true` and the sheet places its own `ToastHost(inSheet = true)`, because sheets cover the screen's host. |
 | StableOrder | ui/library/StableOrder.kt | Keeps a list's order still while its screen is open (the library grid, sorted by last played). |
 | Http / Call.await | net/Http.kt | The one shared OkHttp base (`Http.base.newBuilder()` for own timeouts) and a call that stops when its coroutine is cancelled. |
+| ThinSlider | ui/components/ThinSlider.kt | The prototype's thin slider on Material's slider. `SliderLook.SCRUBBER` for the player's position, `SliderLook.CONTROL` for settings such as speed. |
+| ConfirmActions | ui/components/ConfirmActions.kt | The foot of a confirm sheet: quiet Cancel and the action as a pill, outlined red when `danger`. |
+| CoverSize | ui/theme/Tokens.kt | Every cover size (mini, edit, row, gridMin, podcast, book, playerMax). |

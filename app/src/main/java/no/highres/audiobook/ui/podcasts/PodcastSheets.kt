@@ -43,10 +43,10 @@ import no.highres.audiobook.data.PendingImage
 import no.highres.audiobook.data.Podcast
 import no.highres.audiobook.podcast.IntroOutro
 import no.highres.audiobook.ui.LocalContainer
+import no.highres.audiobook.ui.components.ConfirmActions
 import no.highres.audiobook.ui.components.CoverImage
 import no.highres.audiobook.ui.components.ListRow
 import no.highres.audiobook.ui.components.PrimaryButton
-import no.highres.audiobook.ui.components.SecondaryButton
 import no.highres.audiobook.ui.components.Segmented
 import no.highres.audiobook.ui.components.Sheet
 import no.highres.audiobook.ui.components.Toast
@@ -263,29 +263,23 @@ fun UnsubscribeSheet(p: Podcast, onDone: () -> Unit, onDismiss: () -> Unit) {
             color = Theme.colors.textMuted,
             modifier = Modifier.padding(horizontal = Space.s5, vertical = Space.s2)
         )
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = Space.s5, vertical = Space.s3),
-            horizontalArrangement = Arrangement.spacedBy(Space.s3)
-        ) {
-            SecondaryButton(stringResource(R.string.cancel), onClick = onDismiss, modifier = Modifier.weight(1f))
-            PrimaryButton(
-                stringResource(R.string.unsubscribe),
-                onClick = {
-                    // Leave the page first: it has nothing to show once the podcast is gone.
-                    onDismiss()
-                    onDone()
-                    container.appScope.launch {
-                        container.podcasts.unsubscribe(p.id) {
-                            withContext(Dispatchers.Main) {
-                                container.engine.unloadIf { it.podcastId == p.id }
-                            }
+        ConfirmActions(
+            stringResource(R.string.unsubscribe),
+            onCancel = onDismiss,
+            onConfirm = {
+                // Leave the page first: it has nothing to show once the podcast is gone.
+                onDismiss()
+                onDone()
+                container.appScope.launch {
+                    container.podcasts.unsubscribe(p.id) {
+                        withContext(Dispatchers.Main) {
+                            container.engine.unloadIf { it.podcastId == p.id }
                         }
-                        container.upNext.removeGone()
                     }
-                },
-                modifier = Modifier.weight(1f)
-            )
-        }
+                    container.upNext.removeGone()
+                }
+            }
+        )
     }
 }
 

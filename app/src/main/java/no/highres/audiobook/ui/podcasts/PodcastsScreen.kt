@@ -69,12 +69,12 @@ fun PodcastsScreen(onOpenPodcast: (String) -> Unit, onOpenPlayer: () -> Unit) {
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = Space.s8)) {
         item {
             Row(
-                Modifier.fillMaxWidth().padding(start = Space.s5, end = Space.s3, top = Space.s4, bottom = Space.s2),
+                Modifier.fillMaxWidth().padding(start = Space.s5, end = Space.s3, top = Space.s6, bottom = Space.s2),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
                     stringResource(R.string.tab_podcasts),
-                    style = Theme.type.titleLg,
+                    style = Theme.type.largeTitle,
                     color = Theme.colors.text,
                     modifier = Modifier.weight(1f)
                 )

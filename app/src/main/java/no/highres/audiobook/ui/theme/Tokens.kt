@@ -100,6 +100,30 @@ object IconSize {
     val lg = 24.dp
 }
 
+/** Cover sizes, one scale for the whole app, as the prototype draws them. */
+object CoverSize {
+    /** The mini cover in the player's up-next row. */
+    val mini = 44.dp
+
+    /** A cover being edited. */
+    val edit = 72.dp
+
+    /** A row in the list view. */
+    val row = 84.dp
+
+    /** The narrowest a grid cover gets. */
+    val gridMin = 150.dp
+
+    /** A podcast's page. */
+    val podcast = 168.dp
+
+    /** A book's page. */
+    val book = 200.dp
+
+    /** The player, at most. */
+    val playerMax = 360.dp
+}
+
 /** Minimum touch target on touch screens. */
 val TouchTarget = 48.dp
 

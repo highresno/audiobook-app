@@ -48,12 +48,12 @@ fun YouScreen(onOpenPlayer: () -> Unit, onOpenSettings: () -> Unit) {
     val c = Theme.colors
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         Row(
-            Modifier.fillMaxWidth().padding(start = Space.s5, end = Space.s2, top = Space.s2, bottom = Space.s2),
+            Modifier.fillMaxWidth().padding(start = Space.s5, end = Space.s2, top = Space.s4, bottom = Space.s2),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
                 stringResource(R.string.tab_you),
-                style = Theme.type.titleLg,
+                style = Theme.type.largeTitle,
                 color = c.text,
                 modifier = Modifier.weight(1f).padding(vertical = Space.s2).semantics { heading() }
             )

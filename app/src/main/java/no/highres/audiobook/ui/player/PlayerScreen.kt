@@ -31,8 +31,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -82,12 +80,15 @@ import no.highres.audiobook.ui.components.IconAction
 import no.highres.audiobook.ui.components.PlayButton
 import no.highres.audiobook.ui.components.ProgressLine
 import no.highres.audiobook.ui.components.RoundTextButton
+import no.highres.audiobook.ui.components.SliderLook
+import no.highres.audiobook.ui.components.ThinSlider
 import no.highres.audiobook.ui.components.rememberSlowBuffering
 import no.highres.audiobook.ui.format.clock
 import no.highres.audiobook.ui.format.speedLabel
 import no.highres.audiobook.ui.format.timeLeftMs
 import no.highres.audiobook.ui.podcasts.EditPodcastSheet
 import no.highres.audiobook.ui.podcasts.dayText
+import no.highres.audiobook.ui.theme.CoverSize
 import no.highres.audiobook.ui.theme.IconSize
 import no.highres.audiobook.ui.theme.Motion
 import no.highres.audiobook.ui.theme.Radius
@@ -193,7 +194,7 @@ fun PlayerScreen(now: NowPlaying, onClose: () -> Unit, opening: Boolean = true) 
                 CoverImage(
                     now.item.artwork,
                     now.item.title,
-                    Modifier.fillMaxWidth(0.82f).widthIn(max = 360.dp),
+                    Modifier.fillMaxWidth(0.82f).widthIn(max = CoverSize.playerMax),
                     corner = Radius.xl
                 )
             }
@@ -260,8 +261,9 @@ fun PlayerScreen(now: NowPlaying, onClose: () -> Unit, opening: Boolean = true) 
                 )
             }
             val scrubState = stringResource(R.string.scrubber_state, clock(shownPos), clock(length))
-            Slider(
+            ThinSlider(
                 value = fraction,
+                look = SliderLook.SCRUBBER,
                 onValueChange = {
                     if (dragChapter == null) dragChapter = liveStart to liveLength
                     dragging = it
@@ -273,13 +275,6 @@ fun PlayerScreen(now: NowPlaying, onClose: () -> Unit, opening: Boolean = true) 
                     dragChapter = null
                 },
                 enabled = !lengthUnknown,
-                colors = SliderDefaults.colors(
-                    thumbColor = c.accent,
-                    activeTrackColor = c.accent,
-                    inactiveTrackColor = c.borderControl,
-                    disabledThumbColor = c.border,
-                    disabledInactiveTrackColor = c.border
-                ),
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(top = Space.s4)
@@ -513,7 +508,7 @@ fun MiniPlayer(now: NowPlaying, onOpen: () -> Unit) {
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(Space.s3)
         ) {
-            CoverImage(now.item.artwork, now.item.title, Modifier.size(44.dp), corner = Radius.sm)
+            CoverImage(now.item.artwork, now.item.title, Modifier.size(CoverSize.mini), corner = Radius.sm)
             Column(Modifier.weight(1f)) {
                 Text(
                     now.item.title,
