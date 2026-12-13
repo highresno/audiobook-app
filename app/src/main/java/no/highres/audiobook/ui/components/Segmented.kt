@@ -21,15 +21,26 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import no.highres.audiobook.ui.theme.Radius
 import no.highres.audiobook.ui.theme.Space
 import no.highres.audiobook.ui.theme.Theme
 import no.highres.audiobook.ui.theme.TouchTarget
 
-/** A row of equal segments where exactly one is chosen, like the kit's rf-segmented. */
+/**
+ * A row of equal segments where exactly one is chosen, like the kit's rf-segmented. [spoken] gives TalkBack a
+ * fuller label per segment ("15 minutes" for "15") when the short one needs its unit.
+ */
 @Composable
-fun Segmented(options: List<String>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
+fun Segmented(
+    options: List<String>,
+    selected: Int,
+    onSelect: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+    spoken: List<String>? = null
+) {
     val c = Theme.colors
     val outer = RoundedCornerShape(Radius.md)
     Row(
@@ -39,7 +50,8 @@ fun Segmented(options: List<String>, selected: Int, onSelect: (Int) -> Unit, mod
             // Grows with large text, and the segments still fill its height.
             .height(IntrinsicSize.Min)
             .clip(outer)
-            .border(1.dp, c.border, outer)
+            .background(c.surface)
+            .border(1.dp, c.borderControl.copy(alpha = 0.5f), outer)
             .padding(3.dp)
             // TalkBack reads a value picker ("selected, 2 of 3"), not navigation tabs.
             .selectableGroup(),
@@ -47,13 +59,20 @@ fun Segmented(options: List<String>, selected: Int, onSelect: (Int) -> Unit, mod
     ) {
         options.forEachIndexed { i, label ->
             val on = i == selected
+            val inner = RoundedCornerShape(Radius.sm)
             Box(
                 Modifier
                     .weight(1f)
                     .fillMaxHeight()
-                    .clip(RoundedCornerShape(Radius.sm))
-                    .background(if (on) c.borderControl.copy(alpha = 0.3f) else Color.Transparent)
+                    .clip(inner)
+                    // The chosen one is a raised, outlined segment (the kit's rf-segmented), clear even in sunlight.
+                    .background(if (on) c.surfaceRaised else Color.Transparent)
+                    .border(1.dp, if (on) c.borderControl else Color.Transparent, inner)
                     .selectable(selected = on, role = Role.RadioButton, onClick = { onSelect(i) })
+                    .then(
+                        spoken?.getOrNull(i)?.let { said -> Modifier.semantics { contentDescription = said } }
+                            ?: Modifier
+                    )
                     .padding(horizontal = Space.s2),
                 contentAlignment = Alignment.Center
             ) {

@@ -32,8 +32,9 @@ class EpisodeDownloadWorker(context: Context, params: WorkerParameters) : Corout
         val target = File(Podcasts.podcastDir(applicationContext, e.podcastId), "${e.id}.$ext")
         val part = File(target.path + ".part").apply { parentFile?.mkdirs() }
         val metaFile = File(target.path + ".meta")
+        // One conditional write: a Remove download tapped since the check above wins, and nothing restarts.
+        if (dao.startDownload(id) == 0) return Result.success()
         return try {
-            dao.setDownload(id, DownloadState.DOWNLOADING, null)
             val podcasts = (applicationContext as AudiobookApp).container.podcasts
             EpisodeFetch(podcasts.http, Podcasts.USER_AGENT).download(e.audioUrl, part, metaFile) { f ->
                 // Only a new whole percent arrives here: WorkManager keeps progress in a database.
@@ -55,16 +56,16 @@ class EpisodeDownloadWorker(context: Context, params: WorkerParameters) : Corout
             if (runAttemptCount >= MAX_ATTEMPTS) {
                 part.delete()
                 metaFile.delete()
-                dao.setDownload(id, DownloadState.NONE, null)
+                dao.abandonDownload(id)
                 Result.failure()
             } else {
-                dao.setDownload(id, DownloadState.QUEUED, null)
+                dao.requeueDownload(id)
                 Result.retry()
             }
         } catch (_: Exception) {
             part.delete()
             metaFile.delete()
-            dao.setDownload(id, DownloadState.NONE, null)
+            dao.abandonDownload(id)
             Result.failure()
         }
     }

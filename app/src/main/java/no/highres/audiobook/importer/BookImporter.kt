@@ -93,7 +93,7 @@ class BookImporter(private val context: Context, private val books: BookDao) {
                 val total = picked.sumOf { it.size }.coerceAtLeast(1)
                 var copied = 0L
                 val local = picked.mapIndexed { i, p ->
-                    val ext = p.name.substringAfterLast('.', "mp3").lowercase()
+                    val ext = p.name.substringAfterLast('.', "").lowercase().ifEmpty { "mp3" }
                     val target = File(dir, "%03d.%s".format(i, ext))
                     val stream = resolver.openInputStream(p.uri)
                         ?: throw java.io.IOException("The file provider gave nothing for ${p.name}")
@@ -214,6 +214,24 @@ class BookImporter(private val context: Context, private val books: BookDao) {
         null,
         null
     )?.use { c -> if (c.moveToFirst()) Picked(uri, c.getString(0) ?: "audio", c.getLong(1)) else null }
+        ?.let { p ->
+            // A picked file whose name has no audio extension: tell its type from its first bytes or its MIME type,
+            // so it imports at all, and an M4B keeps its chapters.
+            if (ImportFilter.hasAudioExtension(p.name)) return@let p
+            val head = runCatching {
+                resolver.openInputStream(uri)?.use { input ->
+                    val buf = ByteArray(SNIFF_BYTES)
+                    var n = 0
+                    while (n < buf.size) {
+                        val r = input.read(buf, n, buf.size - n)
+                        if (r < 0) break
+                        n += r
+                    }
+                    buf.copyOf(n)
+                }
+            }.getOrNull()
+            p.copy(name = AudioType.named(p.name, head, resolver.getType(uri)))
+        }
 
     private fun listFolder(treeUri: Uri): List<Picked> {
         val out = mutableListOf<Picked>()
@@ -359,6 +377,7 @@ class BookImporter(private val context: Context, private val books: BookDao) {
 
         /** Room kept free after an import, for covers, the database and the system. */
         private const val SPACE_MARGIN_BYTES = 100L * 1024 * 1024
+        private const val SNIFF_BYTES = 16
 
         /** A folder image larger than this is not a cover (a scan or a poster); the generated cover is used. */
         private const val MAX_COVER_BYTES = 15L * 1024 * 1024

@@ -23,7 +23,10 @@ class DownloadBookWorker(context: Context, params: WorkerParameters) : Coroutine
         val api = container.drive.api
         val bookId = inputData.getString(DriveSync.KEY_BOOK_ID) ?: return Result.failure()
         val book = books.get(bookId) ?: return Result.success()
-        if (book.storage == StorageState.BACKED_UP) return Result.success()
+        // Only a book still waiting to come back is downloaded: disconnect or a delete since queueing ends it.
+        if (book.storage != StorageState.DOWNLOADING || !container.settings.driveNow().connected) {
+            return Result.success()
+        }
 
         val title = applicationContext.getString(R.string.downloading_book, book.title)
         TransferNotification.goForeground(this, id.hashCode(), title, TransferNotification.Direction.Download)
@@ -97,7 +100,8 @@ class DownloadBookWorker(context: Context, params: WorkerParameters) : Coroutine
                 Result.retry()
             }
         } catch (_: IOException) {
-            if (runAttemptCount >= MAX_ATTEMPTS && !progressed) {
+            // A flaky network that keeps moving bytes is retried, but not forever.
+            if (runAttemptCount >= MAX_PROGRESS_ATTEMPTS || (runAttemptCount >= MAX_ATTEMPTS && !progressed)) {
                 books.setStorage(bookId, StorageState.FREED)
                 Result.failure()
             } else {
@@ -114,6 +118,9 @@ class DownloadBookWorker(context: Context, params: WorkerParameters) : Coroutine
 
     private companion object {
         const val MAX_ATTEMPTS = 8
+
+        /** Runs that each moved some bytes, before the book shows its download failed. */
+        const val MAX_PROGRESS_ATTEMPTS = 30
 
         /** A full download that doesn't match is tried this many times in all. */
         const val MAX_MISMATCH_ATTEMPTS = 2

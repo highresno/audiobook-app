@@ -180,6 +180,23 @@ interface PodcastDao {
     suspend fun setDownload(id: String, state: DownloadState, localPath: String?)
 
     /**
+     * Moves a queued download to downloading in one step. Returns 0 when Remove download (NONE) or a finished
+     * download got there first, so the worker stops instead of bringing it back.
+     */
+    @Query(
+        "UPDATE episodes SET download = 'DOWNLOADING' WHERE id = :id AND download IN ('QUEUED', 'DOWNLOADING')"
+    )
+    suspend fun startDownload(id: String): Int
+
+    /** Puts a failed try back in the queue, unless it was removed meanwhile. */
+    @Query("UPDATE episodes SET download = 'QUEUED' WHERE id = :id AND download = 'DOWNLOADING'")
+    suspend fun requeueDownload(id: String): Int
+
+    /** Ends a download that gave up, unless it was removed or finished meanwhile. */
+    @Query("UPDATE episodes SET download = 'NONE', localPath = NULL WHERE id = :id AND download = 'DOWNLOADING'")
+    suspend fun abandonDownload(id: String): Int
+
+    /**
      * Marks a finished download, unless Remove download (which sets NONE) got there first. Returns the rows
      * changed: 0 means the download was removed meanwhile and the file should go.
      */

@@ -217,9 +217,20 @@ object FeedParser {
             val local = localName?.ifEmpty { null } ?: qName?.substringAfter(':').orEmpty()
             return when (uri) {
                 ITUNES -> "itunes:$local"
+
                 "http://purl.org/dc/elements/1.1/" -> "dc:$local"
+
                 null, "" -> qName?.takeIf { it.startsWith("itunes:") || it.startsWith("dc:") } ?: local
-                else -> if (uri.contains("itunes", ignoreCase = true)) "itunes:$local" else "x:$local"
+
+                else -> when {
+                    uri.contains("itunes", ignoreCase = true) -> "itunes:$local"
+
+                    // A feed that declares a default namespace on <rss> (RSS 0.9/1.0/2.0 variants): its own
+                    // unprefixed elements are the plain RSS ones.
+                    qName != null && !qName.contains(':') -> local
+
+                    else -> "x:$local"
+                }
             }
         }
 
@@ -306,12 +317,13 @@ object FeedParser {
         .replace(Regex("<br\\s*/?>", RegexOption.IGNORE_CASE), " ")
         .replace(Regex("<[^>]+>"), "")
         .replace("&nbsp;", " ")
-        .replace("&amp;", "&")
         .replace("&lt;", "<")
         .replace("&gt;", ">")
         .replace("&quot;", "\"")
         .replace("&#39;", "'")
         .replace("&apos;", "'")
+        // Last, so "&amp;lt;" (a literal "&lt;" in the text) becomes "&lt;" and is not decoded twice into a tag.
+        .replace("&amp;", "&")
         .replace(Regex("\\s+"), " ")
         .trim()
 }

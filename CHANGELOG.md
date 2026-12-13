@@ -9,6 +9,36 @@ Audit: [docs/audits/round-18-2026-12-13.md](docs/audits/round-18-2026-12-13.md)
 ### Fixed
 - Hotfix: a library backup in Google Drive that this phone can't read (damaged, or cut off) is never replaced any more. Before, the backup quietly overwrote it with only this phone's books, so another phone's books could be lost. Backups now pause and the Google Drive row says "Can’t read the library backup in Drive", in the calm warning colour; Retry, or the next change, tries again (B1, a regression from round 17). Tested by `LibraryMergeTest`.
 - Hotfix: a book you delete or a podcast you unsubscribe from is remembered in `library.json` for 180 days, so merging with another phone's backup never brings it back, and a restore on a new phone skips it too. Importing the same book or following the podcast again clears the note. Older app versions ignore the list (B2). Tested by `LibraryMergeTest`.
+- A single audio file whose name has no audio ending (some file pickers and cloud apps hand those over) is recognised from its first bytes or its file type, so an M4B, M4A, OGG, FLAC or WAV is no longer saved as ".mp3" and refused by the player (B4). Tested by `AudioTypeTest`.
+- "Remove download" tapped just as an episode download starts now wins: the download stops instead of starting anyway, and a failed try can't bring a removed download back (B6).
+- A book download from Drive stops once Drive is disconnected or the book was deleted while it waited, and a flaky network that keeps moving a few bytes gives up after 30 tries instead of retrying forever (B7).
+- An MP4 or M4B whose first chapter list is damaged still gets its chapters from the second list (B8).
+- After a playback error, an app update no longer waits for an item that can't play, and seeking can't get stuck (B12, B15).
+- The sleep timer's minutes only count while sound plays, so a stream that buffers doesn't eat into the time you chose (B13).
+- Connecting a car or earbuds on Android 16 can no longer start playback twice (B16).
+- Podcast feeds with a default XML namespace now show their episodes, and text like `&amp;lt;` in a title is no longer decoded twice (B17). Tested in `FeedParserTest`.
+- Following a podcast keeps the feed's cache tags from the preview, so the first refresh doesn't fetch the whole feed again (B18).
+- Up next shows time left at each item's own speed, and shows no time for an episode whose length isn't known yet instead of "0 min" (B23).
+- The sleep sheet's "Fade out" hint now says what the app does: it lowers the volume over the last 10 seconds, as SPEC.md says (B3, copy only).
+
+### Changed
+- In dark mode a switch that is on has a dark thumb on the light blue track, so it is easy to see (UX 1).
+- The chosen segment in every segmented control (sleep minutes, theme and others) is a raised filled surface with a hairline, like the kit's segmented control, so it is clear in sunlight (UX 2).
+- TalkBack reads the sleep timer choices as "5 minutes", "15 minutes" and so on instead of bare numbers (UX 3).
+
+### Needs Magnus's decision
+- Fade-out length (B3): SPEC.md says the last 10 seconds, the prototype's sheet says the last minute. Both are frozen, so the app keeps 10 seconds and the hint now says so. Pick one and the other gets updated.
+- Player bottom row (UX 8): SPEC.md lists Speed, Sleep, Chapters, Bookmark and More; the app follows the prototype (Speed, Output, Sleep).
+
+### Rejected
+- Leaving the Continue book out of the grid (UX 5): the prototype's "All books" grid shows it too, so it stays.
+- Book-wide time left in the player (UX 7): the prototype's player shows only the chapter's time left, and it is frozen. Worth adding to the prototype first if wanted.
+- "All" filter renamed (UX 4): All hides finished books, as the prototype does.
+
+### Deferred
+- B9 (last chapter mark dropped at import): the fix touches how zero-length chapters and file lengths are handled, and needs a test on a real book first.
+- B5, B10, B11, B14, B19–B22, UX 6 and UX 9–11.
+- Still waiting as before: the R8 build, and ADR 0005 (episode state in the backup) stays Proposed.
 
 ## Round 17 — 2026-12-13
 

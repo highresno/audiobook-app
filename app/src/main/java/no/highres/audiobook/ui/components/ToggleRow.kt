@@ -23,7 +23,8 @@ fun ToggleRow(
             onCheckedChange = null,
             colors = SwitchDefaults.colors(
                 checkedTrackColor = c.accent,
-                checkedThumbColor = c.onAccent,
+                // A dark thumb on the light dark-mode accent (white on it is only about 2:1); near-white in light mode.
+                checkedThumbColor = if (c.isDark) c.bg else c.surfaceRaised,
                 uncheckedTrackColor = c.surface,
                 uncheckedBorderColor = c.borderControl,
                 uncheckedThumbColor = c.borderControl

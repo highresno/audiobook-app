@@ -9,7 +9,7 @@ data class PlaybackSettings(
     val smartRewind: Boolean = true,
     /** Shake the phone for ten more minutes while a sleep timer runs. */
     val shake: Boolean = true,
-    /** Lower the volume over the sleep timer's last minute. */
+    /** Lower the volume over the sleep timer's last 10 seconds (SleepTimerLogic.FADE_MS, as SPEC.md says). */
     val fade: Boolean = true
 ) {
     companion object {

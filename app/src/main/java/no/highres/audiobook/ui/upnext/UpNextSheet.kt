@@ -45,6 +45,7 @@ import no.highres.audiobook.ui.components.Sheet
 import no.highres.audiobook.ui.components.Toast
 import no.highres.audiobook.ui.components.ToastHost
 import no.highres.audiobook.ui.format.hoursMinutes
+import no.highres.audiobook.ui.format.timeLeftMs
 import no.highres.audiobook.ui.theme.Radius
 import no.highres.audiobook.ui.theme.Space
 import no.highres.audiobook.ui.theme.Theme
@@ -211,7 +212,8 @@ private fun QueueList(
 @Composable
 private fun QueueRow(entry: QueueEntry, onPlay: () -> Unit, onRemove: () -> Unit, modifier: Modifier = Modifier) {
     val c = Theme.colors
-    val left = hoursMinutes(entry.leftMs)
+    // Time left at the item's own speed, like everywhere else; nothing when the length isn't known yet.
+    val left = entry.remainingMs?.let { hoursMinutes(timeLeftMs(it, entry.speed)) }
     Row(
         modifier.fillMaxWidth().padding(start = Space.s5, end = Space.s2, top = Space.s2, bottom = Space.s2),
         verticalAlignment = Alignment.CenterVertically,
@@ -221,10 +223,11 @@ private fun QueueRow(entry: QueueEntry, onPlay: () -> Unit, onRemove: () -> Unit
         Column(Modifier.weight(1f)) {
             Text(entry.title, style = Theme.type.body, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(
-                if (entry.isEpisode) {
-                    stringResource(R.string.up_next_episode, entry.subtitle, left)
-                } else {
-                    stringResource(R.string.up_next_book, left)
+                when {
+                    entry.isEpisode && left != null -> stringResource(R.string.up_next_episode, entry.subtitle, left)
+                    entry.isEpisode -> entry.subtitle
+                    left != null -> stringResource(R.string.up_next_book, left)
+                    else -> stringResource(R.string.up_next_book_plain)
                 },
                 style = Theme.type.caption,
                 color = c.textMuted,

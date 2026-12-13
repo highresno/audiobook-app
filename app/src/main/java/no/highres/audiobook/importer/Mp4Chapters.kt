@@ -40,13 +40,22 @@ object Mp4Chapters {
         if (moov == null) {
             emptyList()
         } else {
-            val quickTime = readQuickTime(src, moov)
-            quickTime.ifEmpty { readNero(src, moov) }
+            // Each reader on its own: a broken QuickTime chapter track must not hide good Nero chapters.
+            val quickTime = safely { readQuickTime(src, moov) }
+            quickTime.ifEmpty { safely { readNero(src, moov) } }
         }
     } catch (_: Exception) {
         emptyList()
     } catch (_: OutOfMemoryError) {
         // A damaged file can claim absurd sizes. The book still imports, just without these chapter marks.
+        emptyList()
+    }
+
+    private inline fun safely(read: () -> List<FileChapterMark>): List<FileChapterMark> = try {
+        read()
+    } catch (_: Exception) {
+        emptyList()
+    } catch (_: OutOfMemoryError) {
         emptyList()
     }
 

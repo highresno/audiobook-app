@@ -180,4 +180,21 @@ class FeedParserTest {
         val doctypeInText = "<rss><channel><title>&lt;!DOCTYPE x&gt;</title></channel></rss>".toByteArray()
         assertTrue(doctypeInText.contentEquals(FeedParser.withoutDoctype(doctypeInText)))
     }
+
+    @Test
+    fun defaultNamespaceOnRssStillReadsItems() {
+        val f = FeedParser.parse(
+            """<rss version="2.0" xmlns="http://backend.userland.com/rss2"><channel><title>NS</title>""" +
+                """<item><title>One</title><guid>g1</guid>""" +
+                """<enclosure url="https://x/1.mp3" type="audio/mpeg"/></item></channel></rss>"""
+        )!!
+        assertEquals("NS", f.title)
+        assertEquals(listOf("One"), f.items.map { it.title })
+    }
+
+    @Test
+    fun entitiesAreDecodedOnce() {
+        assertEquals("Use &lt;b&gt; for bold", FeedParser.plainText("Use &amp;lt;b&amp;gt; for bold"))
+        assertEquals("News & more", FeedParser.plainText("<p>News &amp; more</p>"))
+    }
 }

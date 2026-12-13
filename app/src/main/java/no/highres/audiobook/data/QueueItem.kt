@@ -27,7 +27,10 @@ data class QueueEntry(
     val title: String,
     val subtitle: String,
     val artwork: String?,
-    val leftMs: Long,
+    /** Audio not yet heard, or null when the length isn't known yet (a stream that hasn't told it). */
+    val remainingMs: Long?,
+    /** The item's own listening speed; the row shows time left at it (`timeLeftMs`). */
+    val speed: Float,
     val isEpisode: Boolean
 )
 
@@ -37,7 +40,9 @@ interface QueueDao {
         "SELECT q.itemId AS itemId, COALESCE(b.title, e.title) AS title, " +
             "COALESCE(b.author, p.customTitle, p.title, '') AS subtitle, " +
             "COALESCE(b.coverPath, p.customImagePath, e.imageUrl, p.imageUrl) AS artwork, " +
-            "MAX(0, COALESCE(b.durationMs - b.positionMs, e.durationMs - e.positionMs, 0)) AS leftMs, " +
+            "CASE WHEN COALESCE(b.durationMs, e.durationMs, 0) > 0 " +
+            "THEN MAX(0, COALESCE(b.durationMs - b.positionMs, e.durationMs - e.positionMs)) END AS remainingMs, " +
+            "COALESCE(b.speed, p.speed, 1.0) AS speed, " +
             "(e.id IS NOT NULL) AS isEpisode " +
             "FROM queue_items q LEFT JOIN books b ON b.id = q.itemId " +
             "LEFT JOIN episodes e ON e.id = q.itemId LEFT JOIN podcasts p ON p.id = e.podcastId " +

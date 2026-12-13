@@ -390,6 +390,9 @@ class PlaybackEngine(
                 override fun onPlayerError(error: PlaybackException) {
                     Log.w(TAG, "Playback failed", error)
                     playbackError = true
+                    // Nothing can be heard after an error, so an app update need not wait for this item.
+                    wantsToPlay = false
+                    placingSeek = false
                     playbackOffline = error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED ||
                         error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT
                     publish()
@@ -989,7 +992,8 @@ class PlaybackEngine(
 
     private fun tick() {
         val now = SystemClock.elapsedRealtime()
-        sleepMode = SleepTimerLogic.advance(sleepMode, now - lastTickAt)
+        // Minutes count only while sound plays: a stream that buffers doesn't eat into the time asked for.
+        sleepMode = SleepTimerLogic.advance(sleepMode, if (player.isPlaying) now - lastTickAt else 0L)
         lastTickAt = now
         val remaining = sleepRemaining()
         val it = item

@@ -26,6 +26,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -172,6 +173,7 @@ fun SleepSheet(now: NowPlaying, onDismiss: () -> Unit) {
             color = c.textMuted,
             modifier = Modifier.padding(start = Space.s5, end = Space.s5, top = Space.s3)
         )
+        val spokenMinutes = SLEEP_MINUTES.map { pluralStringResource(R.plurals.minutes_spoken, it, it) }
         Segmented(
             options = SLEEP_MINUTES.map { it.toString() },
             selected = SLEEP_MINUTES.indexOf(now.sleepChoiceMinutes),
@@ -179,7 +181,8 @@ fun SleepSheet(now: NowPlaying, onDismiss: () -> Unit) {
                 engine.setSleepMinutes(SLEEP_MINUTES[i])
                 onDismiss()
             },
-            modifier = Modifier.padding(horizontal = Space.s5, vertical = Space.s2)
+            modifier = Modifier.padding(horizontal = Space.s5, vertical = Space.s2),
+            spoken = spokenMinutes
         )
         ListRow(
             stringResource(if (now.item.isEpisode) R.string.sleep_end_of_episode else R.string.sleep_end_of_chapter),

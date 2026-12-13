@@ -131,6 +131,8 @@ class Podcasts(private val context: Context, private val dao: PodcastDao, privat
             )
         )
         dao.insertEpisodes(f.items.map { it.toEpisode(id, isNew = false) })
+        // The feed was just fetched: its version is kept, so the first refresh can be a short "not changed".
+        validators.put(id, preview.feedUrl, preview.validators)
         schedulePeriodicRefresh()
         return id
     }

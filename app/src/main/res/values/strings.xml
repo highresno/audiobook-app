@@ -148,11 +148,15 @@
     <string name="sleep_end_of_chapter">End of chapter</string>
     <string name="sleep_ten_more">10 more minutes</string>
     <string name="sleep_minutes_label">Minutes</string>
+    <plurals name="minutes_spoken">
+        <item quantity="one">%d minute</item>
+        <item quantity="other">%d minutes</item>
+    </plurals>
     <string name="sleep_options_label">While it runs</string>
     <string name="sleep_shake">Shake for 10 more minutes</string>
     <string name="sleep_shake_hint">Works with the screen off</string>
     <string name="sleep_fade">Fade out</string>
-    <string name="sleep_fade_hint">Lowers the volume over the last minute</string>
+    <string name="sleep_fade_hint">Lowers the volume over the last 10 seconds</string>
 
     <!-- Google Drive -->
     <string name="google_drive">Google Drive</string>
@@ -306,6 +310,7 @@
         <item quantity="other">%d items, books and episodes</item>
     </plurals>
     <string name="up_next_book">Audiobook · %1$s left</string>
+    <string name="up_next_book_plain">Audiobook</string>
     <string name="up_next_episode">%1$s · %2$s</string>
     <string name="play_now">Play now</string>
     <string name="remove_from_up_next">Remove from Up next</string>
