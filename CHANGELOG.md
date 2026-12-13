@@ -23,7 +23,6 @@ Audit: [docs/audits/round-16-2026-12-13.md](docs/audits/round-16-2026-12-13.md)
 - The Wi-Fi wake lock is only held while streaming; books and downloaded episodes keep just the processor awake (B9).
 - A Wi-Fi login page or a host's error page is never saved as an episode: a text or HTML answer fails the download (it retries) instead of leaving a file the player can't read (B10).
 - The mini player's progress line can't draw past its end during a seek, and now uses the shared progress line (B11, U5).
-- "Mark not finished" on a book you listened to the end takes it out of "finished this year" too. The listening time stays in the stats (B12).
 - An import that can't fit on the phone says so before copying, instead of failing after minutes. A file the phone's file picker can't open gives a clear error instead of a crash path (B14).
 - The memory of recent bookmark adds (used so a turned phone doesn't add a bookmark twice) is limited to the last 32 instead of growing for as long as the app runs.
 - Lint `UseKtx` warnings fixed (preferences edits and image scaling use the AndroidX helpers).
@@ -36,6 +35,7 @@ Audit: [docs/audits/round-16-2026-12-13.md](docs/audits/round-16-2026-12-13.md)
 - U3, U8, U10 and the remaining U1 toasts ("Rewound 12 s", "Skipped intro"): Undo toasts exist since round 11 for remove from Up next, delete bookmark and mark finished; more notes would add noise without a clear gain.
 
 ### Deferred
+- B12 ("Mark not finished" on a book heard to the end still counts it in "finished this year"): the app can't yet tell that menu choice apart from Undo of "Mark finished", and Undo must never remove a real finish. Needs its own path from the menu.
 - B15 (reconnecting Drive with another Google account), B16 (stream vs download seeking), B17 (measuring all file lengths at import).
 - Splitting `PlaybackEngine` and `DriveSync` into smaller classes; worker, service and DAO tests.
 - Needs Magnus's decision: ADR 0005 (episode state in the backup), the type scale, the two-line player title, the SPEC's player bottom row, auto-resume on Android 12, "Also delete from Google Drive", shipping the shrunk (R8) build.

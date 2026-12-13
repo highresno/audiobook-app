@@ -36,13 +36,6 @@ class SessionRecorderTest {
                 ?.let { saved.remove(it) }
         }
 
-        override suspend fun reopenLastListened(itemId: String, reason: SessionEnd, to: SessionEnd): Int {
-            val newest = saved.filter { it.itemId == itemId && it.endReason == reason }.maxByOrNull { it.endedAt }
-            if (newest == null || newest.startedAt >= newest.endedAt) return 0
-            saved[saved.indexOf(newest)] = newest.copy(endReason = to)
-            return 1
-        }
-
         override suspend fun deleteBefore(before: Long) = Unit
     }
     private var now = 0L
@@ -146,15 +139,5 @@ class SessionRecorderTest {
         recorder.end(60_000, SessionEnd.FINISHED)
         recorder.unfinishedByHand("b")
         assertEquals(1, saved.count { it.endReason == SessionEnd.FINISHED })
-    }
-
-    @Test
-    fun unfinishingABookHeardToTheEndKeepsTheListeningButNotTheFinish() {
-        recorder.start("b", 0)
-        now = 60_000
-        recorder.end(60_000, SessionEnd.FINISHED)
-        recorder.unfinishedByHand("b")
-        assertEquals(1, saved.size)
-        assertEquals(SessionEnd.PAUSED, saved.single().endReason)
     }
 }
