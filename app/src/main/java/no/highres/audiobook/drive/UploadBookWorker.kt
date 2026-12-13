@@ -11,6 +11,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import no.highres.audiobook.AudiobookApp
 import no.highres.audiobook.R
+import no.highres.audiobook.data.BookDao
 import no.highres.audiobook.data.StorageState
 
 /**
@@ -95,6 +96,8 @@ class UploadBookWorker(context: Context, params: WorkerParameters) : CoroutineWo
                 setProgress(workDataOf(DriveSync.KEY_PROGRESS to done.toFloat() / total))
             }
             books.setStorage(bookId, StorageState.BACKED_UP)
+            // Drive took a whole book: whatever was full or refused before is fixed now.
+            if (settings.problem != null) container.settings.setDriveProblem(null)
             sync.scheduleBackup()
             Result.success()
         } catch (_: DriveAuthException) {
@@ -111,17 +114,37 @@ class UploadBookWorker(context: Context, params: WorkerParameters) : CoroutineWo
             } else {
                 Result.retry()
             }
-        } catch (_: IOException) {
-            if (runAttemptCount >= MAX_ATTEMPTS && !progressed) {
+        } catch (e: DriveApi.HttpException) {
+            val problem = e.problem
+            if (problem != null) {
+                // Drive is full or refuses access: retrying spends data and changes nothing. The book page and
+                // the You tab say what to do, and Retry starts again.
+                container.settings.setDriveProblem(problem)
                 books.setStorage(bookId, StorageState.UPLOAD_FAILED)
                 Result.failure()
             } else {
-                Result.retry()
+                retryOrFail(books, bookId, progressed)
             }
+        } catch (_: IOException) {
+            retryOrFail(books, bookId, progressed)
         } catch (_: Exception) {
             // Unexpected answer from Drive. The book stays on the phone and shows "Upload failed – Retry".
             books.setStorage(bookId, StorageState.UPLOAD_FAILED)
             Result.failure()
+        }
+    }
+
+    /**
+     * A network or server error. Runs that moved bytes keep going (big books on slow uplinks take several runs),
+     * but not forever: after [MAX_PROGRESS_ATTEMPTS] runs the book shows "Upload failed – Retry".
+     */
+    private suspend fun retryOrFail(books: BookDao, bookId: String, progressed: Boolean): Result {
+        val giveUp = runAttemptCount >= MAX_PROGRESS_ATTEMPTS || (runAttemptCount >= MAX_ATTEMPTS && !progressed)
+        return if (giveUp) {
+            books.setStorage(bookId, StorageState.UPLOAD_FAILED)
+            Result.failure()
+        } else {
+            Result.retry()
         }
     }
 
@@ -130,6 +153,9 @@ class UploadBookWorker(context: Context, params: WorkerParameters) : CoroutineWo
 
     companion object {
         private const val MAX_ATTEMPTS = 8
+
+        /** Runs that moved bytes still end after this many, about a day of WorkManager's backoff. */
+        private const val MAX_PROGRESS_ATTEMPTS = 30
 
         /** A full upload that doesn't match is tried this many times in all. */
         private const val MAX_MISMATCH_ATTEMPTS = 2

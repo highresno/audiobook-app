@@ -3,7 +3,8 @@ package no.highres.audiobook.auto
 /**
  * Who may browse the library (titles, authors, podcasts) and read covers: this app, the phone's own system
  * (System UI, Bluetooth), Android Auto and the Google assistant. Any other installed app is refused, so it can't
- * list what you listen to. Playback controls are not limited by this.
+ * list what you listen to. Play, pause, seek and skip stay open to every controller (watches, headset apps);
+ * only choosing what plays is limited ([mayChangeItems]).
  */
 object TrustedCallers {
     /** Android Auto on the phone and in cars, the car's own media app, the assistant and the system's media UI. */
@@ -33,4 +34,17 @@ object TrustedCallers {
         packageName == ownPackage -> true
         else -> packageName in KNOWN
     }
+
+    /**
+     * Whether a controller may choose what plays (set or change the player's items), not just play, pause, seek
+     * and skip. The same callers that may browse, plus a platform controller whose app Android doesn't name
+     * ([legacyPackage]): on older Android that is how System UI, Bluetooth and the car reach the session.
+     */
+    fun mayChangeItems(
+        packageName: String?,
+        ownPackage: String,
+        trusted: Boolean,
+        uid: Int?,
+        legacyPackage: String
+    ): Boolean = packageName == legacyPackage || allowed(packageName, ownPackage, trusted, uid)
 }

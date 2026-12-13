@@ -58,7 +58,7 @@ private val SKIP_FORWARD_CHOICES = listOf(15, 30, 60)
 @Composable
 fun PlaybackSection() {
     val container = LocalContainer.current
-    val prefs by container.settings.playback.collectAsState(initial = PlaybackPrefs())
+    val prefs by container.playbackPrefs.collectAsState()
     val scope = container.appScope
     SectionTitle(stringResource(R.string.playback))
     Group {
@@ -140,7 +140,7 @@ fun PodcastsSection() {
 @Composable
 fun AppearanceSection() {
     val container = LocalContainer.current
-    val prefs by container.settings.playback.collectAsState(initial = PlaybackPrefs())
+    val prefs by container.playbackPrefs.collectAsState()
     val modes = ThemeMode.entries
     val labels = listOf(
         stringResource(R.string.theme_system),

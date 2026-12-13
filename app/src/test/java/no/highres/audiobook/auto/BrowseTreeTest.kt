@@ -68,4 +68,12 @@ class BrowseTreeTest {
         assertEquals(listOf("1"), BrowseTree.search("snomannen", list).map { it.id })
         assertEquals(emptyList<String>(), BrowseTree.search("  ", list).map { it.id })
     }
+
+    @Test
+    fun booksAndPodcastsAreGridsTheRestRows() {
+        assertEquals(BrowseTree.Layout.GRID, BrowseTree.layoutOf(BrowseIds.BOOKS))
+        assertEquals(BrowseTree.Layout.GRID, BrowseTree.layoutOf(BrowseIds.PODCASTS))
+        assertEquals(BrowseTree.Layout.LIST, BrowseTree.layoutOf(BrowseIds.CONTINUE))
+        assertEquals(BrowseTree.Layout.LIST, BrowseTree.layoutOf(BrowseIds.UP_NEXT))
+    }
 }

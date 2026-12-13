@@ -34,6 +34,7 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.launch
 import no.highres.audiobook.R
 import no.highres.audiobook.drive.ConnectState
+import no.highres.audiobook.drive.DriveProblem
 import no.highres.audiobook.settings.DriveSettings
 import no.highres.audiobook.stats.Stats
 import no.highres.audiobook.ui.LocalContainer
@@ -105,6 +106,28 @@ fun YouScreen(onOpenPlayer: () -> Unit) {
                         } ?: stringResource(R.string.no_backup_yet),
                         icon = R.drawable.ic_cloud_check
                     )
+                    drive.problem?.let { problem ->
+                        // Calm warning colour, never red: nothing is lost, the books stay on the phone.
+                        ListRow(
+                            title = stringResource(
+                                if (problem == DriveProblem.FULL) R.string.drive_full else R.string.drive_no_access
+                            ),
+                            subtitle = stringResource(
+                                if (problem ==
+                                    DriveProblem.FULL
+                                ) {
+                                    R.string.drive_full_hint
+                                } else {
+                                    R.string.drive_no_access_hint
+                                }
+                            ),
+                            icon = R.drawable.ic_alert_triangle,
+                            titleColor = c.warning,
+                            onClick = { container.appScope.launch { container.drive.retryFailedUploads() } }
+                        ) {
+                            Text(stringResource(R.string.retry), style = Theme.type.label, color = c.accent)
+                        }
+                    }
                     val backingUp by remember { container.drive.backupRunning() }.collectAsState(initial = false)
                     ListRow(
                         title = stringResource(if (backingUp) R.string.backing_up else R.string.back_up_now),

@@ -56,6 +56,8 @@ import no.highres.audiobook.ui.components.PrimaryButton
 import no.highres.audiobook.ui.components.Sheet
 import no.highres.audiobook.ui.components.SmallButton
 import no.highres.audiobook.ui.components.TextAction
+import no.highres.audiobook.ui.components.Toast
+import no.highres.audiobook.ui.components.ToastHost
 import no.highres.audiobook.ui.components.fieldColors
 import no.highres.audiobook.ui.library.formatIndex
 import no.highres.audiobook.ui.theme.Radius
@@ -123,11 +125,15 @@ fun EditBookSheet(
         applying = m
         scope.launch {
             try {
-                container.metadata.download(url)?.let { bytes ->
-                    PendingImage.save(context, book.id, bytes)?.let { path ->
-                        PendingImage.discard(pendingCover)
-                        pendingCover = path
-                    }
+                val path = container.metadata.download(url)?.let { bytes -> PendingImage.save(context, book.id, bytes) }
+                if (path != null) {
+                    PendingImage.discard(pendingCover)
+                    pendingCover = path
+                } else {
+                    // Slow or broken link: say so, instead of silently keeping the old cover.
+                    container.toasts.show(
+                        Toast(R.string.toast_cover_failed, icon = R.drawable.ic_alert_triangle, inSheet = true)
+                    )
                 }
             } finally {
                 applying = null
@@ -261,6 +267,12 @@ fun EditBookSheet(
                 )
             }
         }
+        // Toasts from this sheet show here; the sheet covers the screen's own toast.
+        ToastHost(
+            container.toasts,
+            Modifier.align(Alignment.CenterHorizontally).padding(vertical = Space.s2),
+            inSheet = true
+        )
     }
 }
 

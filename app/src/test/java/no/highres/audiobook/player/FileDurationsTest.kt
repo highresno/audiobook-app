@@ -71,6 +71,19 @@ class FileDurationsTest {
     }
 
     @Test
+    fun anUnbelievableMeasurementLeavesChaptersAlone() {
+        // A cut-off or damaged file measures far shorter than the book really is: nothing is learned from it.
+        val chapters = listOf(ch(0, 0, 1_800_000, 0), ch(1, 1_800_000, 3_600_000, 0))
+        assertNull(FileDurations.relearn(listOf(3_600_000L), 0, 1_000_000L, chapters))
+        assertNull(FileDurations.relearn(listOf(3_600_000L), 0, 8_000_000L, chapters))
+        // A usual VBR correction still applies.
+        assertEquals(listOf(3_000_000L), FileDurations.relearn(listOf(3_600_000L), 0, 3_000_000L, chapters)!!.durations)
+        // An unknown length takes any measurement.
+        assertTrue(FileDurations.believable(0L, 1L))
+        assertFalse(FileDurations.believable(600_000L, 0L))
+    }
+
+    @Test
     fun positionWaitsForUnknownLengths() {
         assertTrue(FileDurations.canPlace(listOf(0L, 0L), 0L))
         assertFalse(FileDurations.canPlace(listOf(0L, 0L), 100_000L))

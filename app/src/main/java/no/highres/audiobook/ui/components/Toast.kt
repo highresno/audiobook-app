@@ -25,6 +25,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalAccessibilityManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -84,9 +85,18 @@ class Toaster(private val scope: CoroutineScope) {
 fun ToastHost(toaster: Toaster, modifier: Modifier = Modifier, inSheet: Boolean = false) {
     val toast by toaster.current.collectAsState()
     val shown = toast?.takeIf { it.inSheet == inSheet }
+    // Someone who asked Android for more time to act (Accessibility > Time to take action) gets it here too.
+    val accessibility = LocalAccessibilityManager.current
     LaunchedEffect(shown) {
         if (shown != null) {
-            delay(if (shown.undo != null) UNDO_SHOWN_MS else SHOWN_MS)
+            val base = if (shown.undo != null) UNDO_SHOWN_MS else SHOWN_MS
+            val wait = accessibility?.calculateRecommendedTimeoutMillis(
+                base,
+                containsIcons = true,
+                containsText = true,
+                containsControls = shown.undo != null
+            ) ?: base
+            delay(wait)
             toaster.dismiss(shown)
         }
     }

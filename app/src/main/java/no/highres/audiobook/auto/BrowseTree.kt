@@ -51,6 +51,18 @@ data class CarEntry(
 
 /** What goes into each tab of the car's browse tree. Pure, so it is tested without a car. */
 object BrowseTree {
+    /** How the car lays out a tab: covers in a grid, or rows. */
+    enum class Layout { GRID, LIST }
+
+    /**
+     * Books and Podcasts are best picked by their covers; Continue and Up next are short lists read top to bottom,
+     * with progress, so they are rows.
+     */
+    fun layoutOf(tabId: String): Layout = when (tabId) {
+        BrowseIds.BOOKS, BrowseIds.PODCASTS -> Layout.GRID
+        else -> Layout.LIST
+    }
+
     const val CONTINUE_LIMIT = 10
     const val EPISODES_PER_PODCAST = 30
     const val SEARCH_LIMIT = 20

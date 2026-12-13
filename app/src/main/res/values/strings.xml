@@ -185,6 +185,11 @@
     <string name="storage_drive_only">In Google Drive only</string>
     <string name="storage_phone_only">On this phone only</string>
     <string name="upload_failed">Upload failed</string>
+    <string name="toast_cover_failed">Couldn’t get that cover</string>
+    <string name="drive_full">Google Drive is full</string>
+    <string name="drive_full_hint">Free some space in Google Drive, then retry. Your books stay on this phone.</string>
+    <string name="drive_no_access">Google Drive refused the upload</string>
+    <string name="drive_no_access_hint">Check that the Lydbøker folder in Drive is still yours, then retry.</string>
     <string name="retry">Retry</string>
     <string name="uploading_pct">Uploading to Drive %1$d%%</string>
     <string name="waiting_to_upload">Waiting to upload</string>
@@ -306,14 +311,14 @@
     <!-- You: listening stats and History -->
     <string name="last_seven_days">Last 7 days</string>
     <string name="stats_empty">Your listening shows up here once you play something.</string>
-    <string name="week_bars_description">Minutes listened per day this week. Today: %1$s.</string>
+    <string name="week_bars_description">Minutes listened per day in the last 7 days. Today: %1$s.</string>
     <string name="kpi_books_finished">Books finished in %1$d</string>
     <plurals name="streak_days">
         <item quantity="one">%d day</item>
         <item quantity="other">%d days</item>
     </plurals>
     <string name="kpi_streak">Listening streak</string>
-    <string name="kpi_podcasts">Podcasts this week</string>
+    <string name="kpi_podcasts">Podcasts, last 7 days</string>
     <string name="kpi_saved">Saved by speed and silence</string>
     <string name="history">History</string>
     <string name="history_empty">Big jumps and sleep timer stops show up here, so you can always go back.</string>

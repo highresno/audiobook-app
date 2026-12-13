@@ -127,9 +127,13 @@ class DriveSync(
         val snapshot = readLibrary(root.id)
         // Restore only the first time this install connects. A reconnect after the sign-in expired must not bring
         // back books and podcasts deleted meanwhile: from then on this phone's library is the one that counts.
-        val firstConnect = !before.libraryRestored && before.rootFolderId == null
+        // A second marker outside the settings file: if that file is ever damaged and starts over empty, a reconnect
+        // must still not be taken for a first connect.
+        val marker = File(context.filesDir, RESTORED_MARKER)
+        val firstConnect = !before.libraryRestored && before.rootFolderId == null && !marker.exists()
         val restored = if (firstConnect && snapshot != null) restoreMissing(snapshot) else 0
         settings.setConnected(root.id)
+        runCatching { marker.createNewFile() }
         requeuePending()
         scheduleBackup()
         restored
@@ -138,6 +142,10 @@ class DriveSync(
     /** Queues uploads and downloads that never finished, for example after the app was closed or a failure. */
     suspend fun requeuePending() {
         val drive = settings.driveNow()
+        // Installs that connected before the marker existed get it now.
+        if (drive.libraryRestored) {
+            withContext(Dispatchers.IO) { runCatching { File(context.filesDir, RESTORED_MARKER).createNewFile() } }
+        }
         if (!drive.connected) return
         db.books().all().forEach { b ->
             when (b.storage) {
@@ -170,12 +178,21 @@ class DriveSync(
     suspend fun retryUpload(bookId: String) {
         val s = settings.driveNow()
         if (!s.connected) return
+        // The listener says the cause is fixed (space freed in Drive); a new refusal sets it again.
+        if (s.problem != null) settings.setDriveProblem(null)
         db.books().setStorage(bookId, StorageState.LOCAL)
         work.enqueueUniqueWork(
             uploadName(bookId),
             ExistingWorkPolicy.REPLACE,
             transfer<UploadBookWorker>(bookId, s.wifiOnly)
         )
+    }
+
+    /** "Retry" in the You tab after Drive was full: every book that gave up is tried again. */
+    suspend fun retryFailedUploads() {
+        settings.setDriveProblem(null)
+        db.books().all().filter { it.storage == StorageState.UPLOAD_FAILED }.forEach { retryUpload(it.id) }
+        scheduleBackup(now = true)
     }
 
     suspend fun enqueueDownload(bookId: String) {
@@ -232,7 +249,16 @@ class DriveSync(
             cancelTransfers(b.id)
             when (b.storage) {
                 StorageState.UPLOADING -> db.books().setStorage(b.id, StorageState.LOCAL)
-                StorageState.DOWNLOADING -> db.books().setStorage(b.id, StorageState.FREED)
+
+                StorageState.DOWNLOADING -> {
+                    db.books().setStorage(b.id, StorageState.FREED)
+                    // Half-downloaded files would only take space until the next download, which starts over.
+                    // The book's audio is safe in Drive: it was freed from this phone before.
+                    withContext(Dispatchers.IO) {
+                        db.books().files(b.id).forEach { f -> runCatching { File(f.localPath).delete() } }
+                    }
+                }
+
                 else -> Unit
             }
         }
@@ -586,6 +612,9 @@ class DriveSync(
         private const val TRANSFER_TAG = "book-transfer"
         private const val BACKUP_DELAY_MIN = 3L
         private const val BACKUP_BACKOFF_MIN = 2L
+
+        /** In filesDir once this install has connected Drive; see [connectNow]. */
+        private const val RESTORED_MARKER = "drive-restored"
 
         fun uploadName(bookId: String) = "upload-$bookId"
 

@@ -4,13 +4,15 @@
 Prototype: `docs/prototype/index.src.html` (`youScreen`: the "Playback", "Resume when connected" and "Appearance" groups). SPEC.md: "You … settings: skip intervals, smart rewind, auto-resume Bluetooth devices, Wi-Fi only uploads, theme"; "Skip intervals default back 15 s, forward 30 s, configurable"; "Bluetooth auto-resume only for devices Magnus has chosen (CompanionDeviceManager)"; "library.json holds … settings".
 
 Acceptance criteria:
-- [ ] You tab, group "Playback": Skip back (10 s / 15 s / 30 s) and Skip forward (15 s / 30 s / 60 s) as segmented choices, and a Smart rewind switch with the hint "3 s after a short pause, up to 30 s after a night".
-- [ ] The player's skip buttons, their TalkBack labels, the lock screen, notification and Bluetooth skips all use the chosen intervals at once.
-- [ ] With Smart rewind off, Play after a pause continues exactly where it stopped.
-- [ ] You tab, group "Appearance": Theme with System / Light / Dark. The whole app follows it at once.
-- [ ] Skip intervals, smart rewind, theme and the Wi-Fi rule go into library.json and come back on a fresh install's first connect.
-- [ ] You tab, group "Resume when connected" (Android 13+): one switch row per chosen device and "Add device", which opens Android's own device picker (no Bluetooth permission needed). With a device's switch on, connecting it resumes the last book or episode, if nothing is playing.
-- [ ] Auto-resume only plays once the phone's audio actually goes to a Bluetooth device, so it never starts on the phone speaker when the earbuds are merely nearby.
+_Ticked in round 14 (2026-12-13) where the code does it; nothing here has been tried on a phone yet._
+
+- [x] You tab, group "Playback": Skip back (10 s / 15 s / 30 s) and Skip forward (15 s / 30 s / 60 s) as segmented choices, and a Smart rewind switch with the hint "3 s after a short pause, up to 30 s after a night".
+- [x] The player's skip buttons, their TalkBack labels, the lock screen, notification and Bluetooth skips all use the chosen intervals at once.
+- [x] With Smart rewind off, Play after a pause continues exactly where it stopped.
+- [x] You tab, group "Appearance": Theme with System / Light / Dark. The whole app follows it at once.
+- [x] Skip intervals, smart rewind, theme and the Wi-Fi rule go into library.json and come back on a fresh install's first connect.
+- [x] You tab, group "Resume when connected" (Android 13+): one switch row per chosen device and "Add device", which opens Android's own device picker (no Bluetooth permission needed). With a device's switch on, connecting it resumes the last book or episode, if nothing is playing.
+- [x] Auto-resume only plays once the phone's audio actually goes to a Bluetooth device, so it never starts on the phone speaker when the earbuds are merely nearby.
 
 Out of scope: the widget and Android Auto (next slices of step 4); removing a device (turn its switch off instead); auto-resume on Android 12 and older.
 

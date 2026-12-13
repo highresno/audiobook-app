@@ -19,7 +19,11 @@ import okhttp3.Request
  * Looks a book up in Google Books, Apple Books (iTunes Search) and Open Library, in that order of trust.
  * Each source fails quietly; the caller always gets a list, possibly empty.
  */
-class MetadataSearch(private val http: OkHttpClient = defaultClient()) {
+class MetadataSearch(
+    private val http: OkHttpClient = defaultClient(),
+    /** Cover images can be several MB on mobile data: they get far longer than a search answer. */
+    private val imageHttp: OkHttpClient = imageClient()
+) {
     suspend fun search(title: String, author: String): List<MetadataMatch> = coroutineScope {
         val q = listOf(title, author).filter { it.isNotBlank() }.joinToString(" ")
         if (q.isBlank()) return@coroutineScope emptyList()
@@ -52,7 +56,7 @@ class MetadataSearch(private val http: OkHttpClient = defaultClient()) {
     /** Downloads image bytes, or null. */
     suspend fun download(url: String): ByteArray? = withContext(Dispatchers.IO) {
         runCatching {
-            http.newCall(Request.Builder().url(url).build()).execute().use { r ->
+            imageHttp.newCall(Request.Builder().url(url).build()).execute().use { r ->
                 if (r.isSuccessful) r.body.bytesCapped(MAX_IMAGE_BYTES) else null
             }
         }.getOrNull()
@@ -109,6 +113,10 @@ class MetadataSearch(private val http: OkHttpClient = defaultClient()) {
 
         fun defaultClient(): OkHttpClient = Http.base.newBuilder()
             .callTimeout(5, TimeUnit.SECONDS)
+            .build()
+
+        fun imageClient(): OkHttpClient = Http.base.newBuilder()
+            .callTimeout(45, TimeUnit.SECONDS)
             .build()
     }
 }

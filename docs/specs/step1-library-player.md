@@ -4,21 +4,23 @@
 Prototype: `docs/prototype/index.html` (Library tab, book detail, player, speed, sleep timer, chapters, bookmarks sheets).
 
 Acceptance criteria:
-- [ ] Empty library shows only the ghost tile "Import audiobook".
-- [ ] Import an `.m4b` file: files copied into app storage, title, author, cover and chapters read from tags.
-- [ ] Import a folder of MP3s: files sorted naturally (1, 2, 10), one chapter per file, total duration correct.
-- [ ] Metadata sheet proposes matches (Google Books, then iTunes, then Open Library); Magnus can pick one, edit fields, or keep tags.
-- [ ] Cover can be replaced with an image from the phone.
-- [ ] Library grid with Continue hero and filter (All, In progress, Not started, Finished, By author, By series).
-- [ ] Player: play/pause, back 15 s, forward 30 s, scrubber, chapter list, chapter-relative time.
-- [ ] Playback continues with the screen off; notification and lock-screen controls work; Bluetooth buttons work.
-- [ ] Position saved every 5 s and on pause; reopening the app resumes the same spot.
-- [ ] Speed 0.5–3.0, skip silence and voice boost remembered per book.
-- [ ] Smart rewind on resume per SPEC.md.
-- [ ] Sleep timer: minutes, end of chapter, 10 s fade, shake for +10 min.
-- [ ] Bookmarks with note; tap to jump.
-- [ ] Edit book (title, author, series, number, cover), mark finished, delete.
-- [ ] Dark and light theme follow the system, Refined Futurism tokens.
+_Ticked in round 14 (2026-12-13) where the code does it; nothing here has been tried on a phone yet._
+
+- [x] Empty library shows only the ghost tile "Import audiobook".
+- [x] Import an `.m4b` file: files copied into app storage, title, author, cover and chapters read from tags.
+- [x] Import a folder of MP3s: files sorted naturally (1, 2, 10), one chapter per file, total duration correct.
+- [x] Metadata sheet proposes matches (Google Books, then iTunes, then Open Library); Magnus can pick one, edit fields, or keep tags.
+- [x] Cover can be replaced with an image from the phone.
+- [x] Library grid with Continue hero and filter (All, In progress, Not started, Finished, By author, By series).
+- [x] Player: play/pause, back 15 s, forward 30 s, scrubber, chapter list, chapter-relative time.
+- [x] Playback continues with the screen off; notification and lock-screen controls work; Bluetooth buttons work.
+- [x] Position saved every 5 s and on pause; reopening the app resumes the same spot.
+- [x] Speed 0.5–3.0, skip silence and voice boost remembered per book.
+- [x] Smart rewind on resume per SPEC.md.
+- [x] Sleep timer: minutes, end of chapter, 10 s fade, shake for +10 min.
+- [x] Bookmarks with note; tap to jump.
+- [x] Edit book (title, author, series, number, cover), mark finished, delete.
+- [x] Dark and light theme follow the system, Refined Futurism tokens.
 
 Out of scope:
 - Drive (step 2), podcasts (step 3), Up next, stats, widget, Android Auto, auto-resume, update button (step 4).

@@ -16,6 +16,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
+import no.highres.audiobook.drive.DriveProblem
 
 // A damaged settings file starts over empty instead of crashing every start; the library itself is in Room and
 // library.json, so only preferences are lost.
@@ -33,7 +34,9 @@ data class DriveSettings(
     val rootFolderId: String? = null,
     val lastBackupAt: Long? = null,
     /** library.json was read into this install once. Later connects (a reconnect) never restore again. */
-    val libraryRestored: Boolean = false
+    val libraryRestored: Boolean = false,
+    /** Uploads stopped because of something waiting won't fix, such as a full Drive. Cleared by Retry. */
+    val problem: DriveProblem? = null
 )
 
 /** How the app updates itself. A null channel means the channel the build came from. */
@@ -69,6 +72,7 @@ class AppSettings(private val context: Context) {
         val rootFolderId = stringPreferencesKey("drive_root_folder_id")
         val lastBackupAt = stringPreferencesKey("drive_last_backup_at")
         val libraryRestored = booleanPreferencesKey("drive_library_restored")
+        val driveProblem = stringPreferencesKey("drive_problem")
         val updateChannel = stringPreferencesKey("update_channel")
         val updateCheckedAt = stringPreferencesKey("update_checked_at")
         val updateSkipVersion = stringPreferencesKey("update_skip_version")
@@ -167,7 +171,8 @@ class AppSettings(private val context: Context) {
         wifiOnly = this[Keys.wifiOnly] ?: true,
         rootFolderId = this[Keys.rootFolderId],
         lastBackupAt = this[Keys.lastBackupAt]?.toLongOrNull(),
-        libraryRestored = this[Keys.libraryRestored] ?: false
+        libraryRestored = this[Keys.libraryRestored] ?: false,
+        problem = DriveProblem.parse(this[Keys.driveProblem])
     )
 
     suspend fun setConnected(rootFolderId: String) = context.store.edit {
@@ -185,6 +190,10 @@ class AppSettings(private val context: Context) {
         if (it[Keys.connected] == true) it[Keys.rootFolderId] = rootFolderId
     }
 
+    suspend fun setDriveProblem(problem: DriveProblem?) = context.store.edit {
+        if (problem == null) it.remove(Keys.driveProblem) else it[Keys.driveProblem] = problem.name
+    }
+
     suspend fun setSkipped() = context.store.edit { it[Keys.skipped] = true }
 
     suspend fun setNeedsReconnect(value: Boolean) = context.store.edit { it[Keys.needsReconnect] = value }
@@ -198,6 +207,7 @@ class AppSettings(private val context: Context) {
         it[Keys.connected] = false
         it[Keys.needsReconnect] = false
         it.remove(Keys.rootFolderId)
+        it.remove(Keys.driveProblem)
     }
 }
 

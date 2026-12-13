@@ -15,6 +15,7 @@ One row per concept. Code names are generic and stable. UI names can change.
 | Search (library) | `LibrarySearch` | ui/library/LibrarySearch.kt | Finds books on the phone by title, author or series. Not the podcast search. |
 | Android Auto / car | `auto` (`BrowseTree`, `CarLibrary`, `CoverProvider`) | auto/ | The car's browse tree: Continue, Up next, Books, Podcasts. UI says "Android Auto"; code says car. |
 | Download (episode) | `DownloadState` / `EpisodeDownloadWorker` | data/Episode.kt, podcast/ | Manual download of one episode to the phone. Not the same as a book's Drive download. |
+| Partial download | `PartialDownload` / `PartMeta` | podcast/PartialDownload.kt | An episode's `.part` file plus its `.meta` (address, ETag or Last-Modified, size). Resumed only with `If-Range`, so the server's file must be the same one. |
 | New (episode) | `Episode.isNew` | data/Episode.kt | Arrived since the listener last opened the podcast. Shown as "N new" and a dot. |
 | Played | `Episode.played` | data/Episode.kt | Finished, or stopped within 30 s of the end or at the outro skip. |
 | Item | `PlayableItem` | player/PlayableItem.kt | A book or an episode, whatever the player holds. `NowPlaying.item`. |
@@ -44,6 +45,7 @@ One row per concept. Code names are generic and stable. UI names can change.
 | Google Drive | `drive` | drive/ | Folder "Lydbøker", drive.file scope. |
 | Backed up | `StorageState.BACKED_UP` | data/Book.kt | Drive copy verified by MD5. |
 | Upload failed | `StorageState.UPLOAD_FAILED` | data/Book.kt | Upload gave up; the book page and tile offer Retry (`DriveSync.retryUpload`). |
+| Drive problem | `DriveProblem` | drive/DriveProblem.kt | A lasting reason Drive refuses uploads: `FULL` ("Google Drive is full") or `NO_PERMISSION`. Stored in settings, shown on the book page and You tab, cleared by Retry or a good upload. |
 | Free up space | `freeUp` | drive/DriveSync.kt | Delete local files after Drive's copy matches (MD5, size, not trashed). State `FREED`. |
 | Download | `enqueueDownload` / `DownloadBookWorker` | drive/ | Fetch a freed book's audio back from Drive. Never called "restore". |
 | Restore library | `restoreMissing` | drive/DriveSync.kt | The first time an install connects, bring back books listed in `library.json` that the phone lacks, as Drive only, and the podcasts it follows. A reconnect never restores. |

@@ -4,17 +4,19 @@
 Prototype: `docs/prototype/index.html` (first run, book page storage line, Free up space, Download, You tab Drive row). Decision: `docs/decisions/0003-drive-backup-and-offload.md`.
 
 Acceptance criteria:
-- [ ] First run offers "Connect Google Drive" or "Not now". Connecting asks for the drive.file permission only.
-- [ ] The app creates a visible folder "Lydbøker" with one subfolder per book.
-- [ ] Every imported book uploads in the background (WorkManager), Wi-Fi only by default, survives app close and network loss (resumable upload).
-- [ ] Tiles and the book page show upload progress; the book page says "On this phone and in Drive", "Uploading 42%", "In Google Drive only" or "On this phone only".
-- [ ] "Free up space" is only offered when every file's Drive MD5 matches the local MD5, and it re-checks before deleting.
-- [ ] A freed book shows a dimmed cover and a Download button; downloading resumes after interruption and verifies MD5.
-- [ ] `library.json` (books, chapters, positions, bookmarks, custom names, cover files) is written to "Lydbøker" at most every few minutes after changes.
-- [ ] On a fresh install, connecting Drive with an empty library restores books from `library.json` as "In Google Drive only".
-- [ ] Books imported before Drive was connected upload when it is connected.
-- [ ] If Google access is lost (revoked or expired), the app says so and offers Reconnect.
-- [ ] You tab: Drive status, Back up now, Wi-Fi only switch.
+_Ticked in round 14 (2026-12-13) where the code does it; nothing here has been tried on a phone yet._
+
+- [x] First run offers "Connect Google Drive" or "Not now". Connecting asks for the drive.file permission only.
+- [x] The app creates a visible folder "Lydbøker" with one subfolder per book.
+- [x] Every imported book uploads in the background (WorkManager), Wi-Fi only by default, survives app close and network loss (resumable upload).
+- [x] Tiles and the book page show upload progress; the book page says "On this phone and in Drive", "Uploading 42%", "In Google Drive only" or "On this phone only".
+- [x] "Free up space" is only offered when every file's Drive MD5 matches the local MD5, and it re-checks before deleting.
+- [x] A freed book shows a dimmed cover and a Download button; downloading resumes after interruption and verifies MD5.
+- [x] `library.json` (books, chapters, positions, bookmarks, custom names, cover files) is written to "Lydbøker" at most every few minutes after changes.
+- [x] On a fresh install, connecting Drive with an empty library restores books from `library.json` as "In Google Drive only".
+- [x] Books imported before Drive was connected upload when it is connected.
+- [x] If Google access is lost (revoked or expired), the app says so and offers Reconnect.
+- [x] You tab: Drive status, Back up now, Wi-Fi only switch.
 
 Out of scope:
 - Podcasts in Drive (never). Multi-device sync. Choosing another folder.

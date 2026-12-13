@@ -8,7 +8,9 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import java.io.File
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
 import no.highres.audiobook.AudiobookApp
 
 /** Once a day, removes the downloads of episodes played long enough ago (You tab, "Remove played downloads"). */
@@ -25,10 +27,13 @@ class PlayedDownloadsWorker(context: Context, params: WorkerParameters) : Corout
                 fileWrittenAt = e.localPath?.let { File(it).lastModified() } ?: 0L
             )
         }
-        // The item the player shows (the last one played) keeps its file.
-        val keep = container.listening.lastPlayableId()
+        // The episode loaded in the player keeps its file even when it is played (it can sit finished in the
+        // mini player), and so does the last one the player would resume.
+        val loaded = withContext(Dispatchers.Main) { container.loadedItemId() }
+        val keep = setOfNotNull(loaded, container.listening.lastPlayableId())
         PlayedDownloads.toRemove(candidates, days, System.currentTimeMillis(), keep).forEach {
-            container.podcasts.removeDownload(it)
+            // Through the container, so an episode that got loaded meanwhile is reloaded as a stream.
+            withContext(Dispatchers.Main) { container.removeEpisodeDownload(it) }
         }
         return Result.success()
     }

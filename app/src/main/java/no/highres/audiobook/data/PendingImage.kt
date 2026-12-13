@@ -22,13 +22,14 @@ object PendingImage {
             context.contentResolver.openInputStream(uri)?.use { input ->
                 target.outputStream().use { input.copyTo(it) }
             } ?: return@runCatching null
+            ImageShrink.shrink(target)
             target.absolutePath
         }.onFailure { Log.w(TAG, "Couldn't copy the picked image", it) }.getOrNull()
     }
 
     /** Keeps downloaded image bytes in the cache. Null when they can't be written. */
     suspend fun save(context: Context, key: String, bytes: ByteArray): String? = withContext(Dispatchers.IO) {
-        runCatching { file(context, key).apply { writeBytes(bytes) }.absolutePath }
+        runCatching { file(context, key).apply { writeBytes(bytes) }.also(ImageShrink::shrink).absolutePath }
             .onFailure { Log.w(TAG, "Couldn't keep the image", it) }
             .getOrNull()
     }

@@ -11,6 +11,17 @@ object FileDurations {
     /** Differences smaller than this are left alone, so rounding never rewrites the database. */
     const val TOLERANCE_MS = 1_000L
 
+    /**
+     * A measurement less than half or more than twice a known length is not believed. Wrong import lengths are
+     * off by a fraction (a VBR estimate); a factor of two means a damaged, cut-off or half-copied file, and
+     * learning from it would cut chapters off and move bookmarks for good, then carry that to Drive.
+     */
+    const val MAX_FACTOR = 2
+
+    /** Whether [realMs] is a believable correction of the stored [storedMs] (0: unknown, anything goes). */
+    fun believable(storedMs: Long, realMs: Long): Boolean =
+        realMs > 0 && (storedMs <= 0 || (realMs * MAX_FACTOR >= storedMs && realMs <= storedMs * MAX_FACTOR))
+
     class Relearned(val durations: List<Long>, val chapters: List<Chapter>)
 
     /**
@@ -18,11 +29,11 @@ object FileDurations {
      * stored length is already right. Chapters in later files move by the difference; the last chapter of this
      * file ends where the file now ends, and no chapter of this file reaches past it. A chapter that started past
      * the file's new end would be left with no length at all: it is dropped (the file keeps at least one), and the
-     * chapters are numbered again from 0.
+     * chapters are numbered again from 0. A measurement that isn't [believable] is ignored.
      */
     fun relearn(durations: List<Long>, fileIndex: Int, realMs: Long, chapters: List<Chapter>): Relearned? {
         val old = durations.getOrNull(fileIndex) ?: return null
-        if (realMs <= 0 || abs(realMs - old) < TOLERANCE_MS) return null
+        if (!believable(old, realMs) || abs(realMs - old) < TOLERANCE_MS) return null
         val delta = realMs - old
         val fileStart = durations.take(fileIndex).sum()
         val fileEnd = fileStart + realMs

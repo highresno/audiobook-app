@@ -23,7 +23,6 @@ class EpisodeDownloadWorker(context: Context, params: WorkerParameters) : Corout
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) { work() }
 
     private suspend fun work(): Result {
-        val podcasts = (applicationContext as AudiobookApp).container.podcasts
         val dao = (applicationContext as AudiobookApp).container.db.podcasts()
         val id = inputData.getString(Podcasts.KEY_EPISODE_ID) ?: return Result.failure()
         val e = dao.episode(id) ?: return Result.success()
@@ -36,52 +35,20 @@ class EpisodeDownloadWorker(context: Context, params: WorkerParameters) : Corout
         val ext = extension(e.audioUrl, e.mimeType)
         val target = File(Podcasts.podcastDir(applicationContext, e.podcastId), "${e.id}.$ext")
         val part = File(target.path + ".part").apply { parentFile?.mkdirs() }
+        val metaFile = File(target.path + ".meta")
         return try {
             dao.setDownload(id, DownloadState.DOWNLOADING, null)
-            val have = part.length()
-            val request = Request.Builder()
-                .url(e.audioUrl)
-                .header("User-Agent", Podcasts.USER_AGENT)
-                .apply { if (have > 0) header("Range", "bytes=$have-") }
-                .build()
-            podcasts.http.newCall(request).execute().use { r ->
-                // 416 for "bytes=N-" means the part file already holds the whole episode (the app stopped
-                // after the last byte, before keeping the file): finish it instead of failing.
-                if (r.code == HTTP_RANGE_NOT_SATISFIABLE && have > 0) return@use
-                if (!r.isSuccessful) throw IOException("HTTP ${r.code}")
-                // 206: the server continues where we stopped. 200: it starts over.
-                val append = r.code == 206 && have > 0
-                val total = (r.body.contentLength().takeIf { it > 0 } ?: 0L) + if (append) have else 0L
-                var done = if (append) have else 0L
-                var lastReport = 0L
-                r.body.byteStream().use { input ->
-                    FileOutputStream(part, append).use { out ->
-                        val buf = ByteArray(BUFFER)
-                        while (true) {
-                            currentCoroutineContext().ensureActive()
-                            val n = input.read(buf)
-                            if (n < 0) break
-                            out.write(buf, 0, n)
-                            done += n
-                            if (total > 0 && done - lastReport > REPORT_EVERY) {
-                                lastReport = done
-                                val f = done.toFloat() / total
-                                setProgressAsync(workDataOf(Podcasts.KEY_PROGRESS to f))
-                                bar.report(f)
-                            }
-                        }
-                    }
-                }
-                if (total > 0 && done < total) throw IOException("Download cut short")
-            }
+            download(e.audioUrl, part, metaFile, bar)
             target.delete()
             if (!part.renameTo(target)) throw IOException("Could not keep the episode")
             // Removed while downloading (Remove download sets NONE): don't resurrect it.
             val now = dao.episode(id)?.download
             if (now == null || now == DownloadState.NONE) {
                 target.delete()
+                metaFile.delete()
                 return Result.success()
             }
+            metaFile.delete()
             dao.setDownload(id, DownloadState.DONE, target.absolutePath)
             Result.success()
         } catch (ex: CancellationException) {
@@ -92,6 +59,7 @@ class EpisodeDownloadWorker(context: Context, params: WorkerParameters) : Corout
             if (isStopped) return Result.failure()
             if (runAttemptCount >= MAX_ATTEMPTS) {
                 part.delete()
+                metaFile.delete()
                 dao.setDownload(id, DownloadState.NONE, null)
                 Result.failure()
             } else {
@@ -100,9 +68,124 @@ class EpisodeDownloadWorker(context: Context, params: WorkerParameters) : Corout
             }
         } catch (_: Exception) {
             part.delete()
+            metaFile.delete()
             dao.setDownload(id, DownloadState.NONE, null)
             Result.failure()
         }
+    }
+
+    /**
+     * Fills [part] with the whole episode. A part file is only continued when the server proves it is the same
+     * file (same address, If-Range on its ETag or date, a Content-Range that starts where the file stops);
+     * otherwise it starts over. A body without a length is checked by asking for what would follow it.
+     */
+    private suspend fun download(url: String, part: File, metaFile: File, bar: TransferNotification.Progress) {
+        val podcasts = (applicationContext as AudiobookApp).container.podcasts
+        var verifying = false
+        var restarts = 0
+        repeat(MAX_ROUNDS) {
+            var meta = PartMeta.read(metaFile)
+            val have = part.length()
+            val range = PartialDownload.resumeHeaders(meta, url, have)
+            if (range == null) {
+                // Can't be continued safely: start from the first byte.
+                part.delete()
+                meta = null
+                if (verifying) return // Nothing proves more could follow; what arrived is all there is.
+            }
+            val request = Request.Builder()
+                .url(url)
+                .header("User-Agent", Podcasts.USER_AGENT)
+                .apply { range?.forEach { (k, v) -> header(k, v) } }
+                .build()
+            val asked = range != null
+            val haveNow = if (asked) have else 0L
+            var finished = false
+            podcasts.http.newCall(request).execute().use { r ->
+                val outcome = PartialDownload.outcome(
+                    r.code,
+                    asked,
+                    haveNow,
+                    meta,
+                    r.header("Content-Range"),
+                    verifying
+                ) ?: throw IOException("HTTP ${r.code}")
+                when (outcome) {
+                    PartOutcome.COMPLETE -> {
+                        finished = true
+                        return@use
+                    }
+
+                    PartOutcome.RESTART -> {
+                        part.delete()
+                        metaFile.delete()
+                        if (++restarts > 1) throw IOException("The server's file keeps changing")
+                        verifying = false
+                        return@use
+                    }
+
+                    PartOutcome.REPLACE -> {
+                        val length = r.body.contentLength()
+                        val fresh = PartMeta(
+                            url,
+                            r.header("ETag"),
+                            r.header("Last-Modified"),
+                            if (length >
+                                0
+                            ) {
+                                length
+                            } else {
+                                -1
+                            }
+                        )
+                        meta = fresh
+                        metaFile.writeText(fresh.encode())
+                    }
+
+                    PartOutcome.APPEND -> Unit
+                }
+                val append = outcome == PartOutcome.APPEND
+                val rangeTotal = PartialDownload.contentRange(r.header("Content-Range"))?.second
+                val total = when {
+                    append -> rangeTotal ?: meta?.total?.takeIf { it > 0 } ?: -1L
+                    else -> meta?.total ?: -1L
+                }
+                var done = if (append) haveNow else 0L
+                var lastPercent = -1
+                r.body.byteStream().use { input ->
+                    FileOutputStream(part, append).use { out ->
+                        val buf = ByteArray(BUFFER)
+                        while (true) {
+                            currentCoroutineContext().ensureActive()
+                            val n = input.read(buf)
+                            if (n < 0) break
+                            out.write(buf, 0, n)
+                            done += n
+                            if (total > 0) {
+                                // Only a new whole percent is written: WorkManager keeps progress in a database.
+                                val percent = (done * 100 / total).toInt()
+                                if (percent != lastPercent) {
+                                    lastPercent = percent
+                                    val f = done.toFloat() / total
+                                    setProgressAsync(workDataOf(Podcasts.KEY_PROGRESS to f))
+                                    bar.report(f)
+                                }
+                            }
+                        }
+                    }
+                }
+                if (total > 0) {
+                    if (done < total) throw IOException("Download cut short")
+                    finished = true
+                } else {
+                    // No length given: a cut-off body looks like a finished one. Ask once for what would follow.
+                    verifying = true
+                }
+            }
+            if (finished) return
+        }
+        // Still unproven after several rounds: keep what arrived rather than loop.
+        if (!verifying) throw IOException("Download did not finish")
     }
 
     private fun extension(url: String, mime: String?): String {
@@ -118,7 +201,6 @@ class EpisodeDownloadWorker(context: Context, params: WorkerParameters) : Corout
     private companion object {
         const val MAX_ATTEMPTS = 6
         const val BUFFER = 64 * 1024
-        const val REPORT_EVERY = 256 * 1024L
-        const val HTTP_RANGE_NOT_SATISFIABLE = 416
+        const val MAX_ROUNDS = 4
     }
 }

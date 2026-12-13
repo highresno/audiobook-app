@@ -4,17 +4,19 @@
 SPEC.md: "Android Auto from the start" (platform) and build order 4: "Android Auto". The prototype has no car screen (Android Auto draws its own media UI), so this follows Android's media app template.
 
 Acceptance criteria:
+_Ticked in round 14 (2026-12-13) where the code does it; nothing here has been tried on a phone yet. Open boxes need a phone or a car to check._
+
 - [ ] The app shows up in Android Auto's media apps, with the app's icon and name.
-- [ ] Its browse screen has four tabs, in this order:
+- [x] Its browse screen has four tabs, in this order:
   - **Continue**: books and episodes listened to recently and not finished, newest first (at most 10).
   - **Up next**: the Up next queue, in order.
   - **Books**: every book that is on the phone, the one listened to most recently first, then by title.
   - **Podcasts**: every followed podcast; opening one lists its newest 30 episodes.
-- [ ] Every row has the title, the author or podcast, and the cover. Books and episodes show how far you are (Android Auto's progress bar) when started.
-- [ ] Picking a row plays it from its saved place, exactly as in the app (smart rewind, speed and skips per book or podcast, the sleep timer rules).
-- [ ] The car's play/pause, skip back and skip forward use the app's skip intervals, as the lock screen does.
-- [ ] Books that are only in Google Drive are left out (they can't play in the car); a podcast episode streams.
-- [ ] Nothing in the car asks for typing. Voice search ("play … on Audiobook") finds books and episodes by title, author or podcast name.
+- [x] Every row has the title, the author or podcast, and the cover. Books and episodes show how far you are (Android Auto's progress bar) when started.
+- [x] Picking a row plays it from its saved place, exactly as in the app (smart rewind, speed and skips per book or podcast, the sleep timer rules).
+- [x] The car's play/pause, skip back and skip forward use the app's skip intervals, as the lock screen does.
+- [x] Books that are only in Google Drive are left out (they can't play in the car); a podcast episode streams.
+- [x] Nothing in the car asks for typing. Voice search ("play … on Audiobook") finds books and episodes by title, author or podcast name.
 - [ ] Phone playback, the notification, the lock screen and the widget work exactly as before.
 
 Out of scope:

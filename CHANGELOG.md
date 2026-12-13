@@ -2,6 +2,46 @@
 
 Every change to the app, newest first. Each improvement round links its full audit report in `docs/audits/`.
 
+## Round 14 — 2026-12-13
+
+Audit: [docs/audits/round-14-2026-12-13.md](docs/audits/round-14-2026-12-13.md)
+
+### Changed
+- Going into a book or podcast and back returns to the same place in the Library or Podcasts list, and switching tabs keeps each tab where it was, instead of jumping to the top (M4).
+- Android Auto shows Books and Podcasts as a grid of covers, and Continue and Up next as rows (§5.9).
+- Undo and other notes at the bottom of the screen stay up longer for anyone who asked Android for more time to act (Accessibility > Time to take action) (§5.8).
+- The week figures on the You tab say "Last 7 days", which is what they count (L10).
+- Covers picked from the phone or the web are stored at up to 1024 px, so a 12 MP photo no longer makes the backup slow and large (L6).
+- Android Auto, the app itself and the system's own media controls may still choose what plays; any other app connected to the player can only play, pause, seek and skip (L1).
+
+### Fixed
+- A paused podcast download continues only when the server still has the same file (same address, same ETag or date). Otherwise it starts again, so a resumed episode can no longer be stitched together from two different versions. A cut-off download without a stated length is now noticed, and "already complete" is accepted only when the size matches (M1).
+- The daily "remove played downloads" never deletes the file of the episode loaded in the player, even a played one; such an episode switches to streaming from the same place (M2).
+- A full Google Drive, or missing permission to it, now says so on the book page ("Google Drive is full") and on the You tab, with Retry, instead of failing silently or retrying for ever. Uploads that keep moving still give up after 30 runs (M3).
+- A wrong length measurement of a book file (a bad tag, a half-downloaded file) no longer deletes chapters or moves bookmarks: a length that differs from the stored one by more than half or double is ignored (M5).
+- A damaged settings file no longer brings deleted books back from Drive at the next connect (L3).
+- Undoing an Up next removal when the item was deleted in the meantime no longer causes an error (L4).
+- Cover downloads in Edit get 45 seconds on a slow network, and a failed one says "Couldn’t get that cover" (L5).
+- The widget tries an offline podcast's cover again instead of staying blank until the cover changes (L7).
+- "Checking for new episodes" shows only while a check really runs, instead of flashing on every podcast page (L9).
+- The player and settings open with your saved skip lengths and theme, instead of showing the defaults for a moment (L11).
+- Disconnecting Drive during a book download removes the half-downloaded files (L12).
+
+### Added
+- Tests for resuming a download safely, reading Drive's quota and permission errors, keeping the loaded episode's file, ignoring an unbelievable file length, which apps may choose what plays, and the Android Auto grid/list choice.
+- The acceptance lists of the step 1–4 specs are ticked where the code does what they say. Two Android Auto items stay open: they need a phone or a car.
+
+### Rejected
+- Keeping two measurements before changing stored chapters (M5's second idea): the "believable length" check covers the real cases without a database change.
+
+### Deferred
+- M6, shipping the shrunk (R8) release build: needs Magnus's decision (test the minified APK manually first).
+- L2, one queue entry per file of a multi-file book in Android Auto: needs a device or the Desktop Head Unit to check the fix.
+- L8, auto-resume suppressed right after a car connects: unverified and depends on the car.
+- Keeping the original chapter table so a wrong cut can be undone (M5) needs a database migration.
+- Narrator field, pull-to-refresh, "Hide played", tests for DriveSync and the workers, cover size tokens and the Library's first-frame fade.
+- Needs Magnus's yes: SPEC.md's player row (the app follows the prototype) and "Also delete from Google Drive" from round 13.
+
 ## Round 13 — 2026-12-13
 
 Audit: [docs/audits/round-13-2026-12-12.md](docs/audits/round-13-2026-12-12.md)

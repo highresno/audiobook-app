@@ -34,6 +34,7 @@ import no.highres.audiobook.R
 import no.highres.audiobook.data.Book
 import no.highres.audiobook.data.BookStatus
 import no.highres.audiobook.data.StorageState
+import no.highres.audiobook.drive.DriveProblem
 import no.highres.audiobook.drive.FreeUpResult
 import no.highres.audiobook.drive.TransferState
 import no.highres.audiobook.player.chapterAt
@@ -250,6 +251,7 @@ fun BookScreen(bookId: String, onBack: () -> Unit, onPlay: (String, Boolean) -> 
                 download,
                 drive.connected,
                 drive.wifiOnly,
+                drive.problem,
                 onRetry = { container.appScope.launch { container.drive.retryUpload(b.id) } },
                 onUseMobileData = { container.appScope.launch { container.drive.downloadOnMobileData(b.id) } }
             )
@@ -436,6 +438,7 @@ private fun StorageLine(
     download: TransferState,
     driveConnected: Boolean,
     wifiOnly: Boolean,
+    problem: DriveProblem?,
     onRetry: () -> Unit,
     onUseMobileData: () -> Unit
 ) {
@@ -470,7 +473,13 @@ private fun StorageLine(
                 modifier = Modifier.size(IconSize.sm)
             )
             Text(
-                stringResource(R.string.upload_failed),
+                stringResource(
+                    when (problem) {
+                        DriveProblem.FULL -> R.string.drive_full
+                        DriveProblem.NO_PERMISSION -> R.string.drive_no_access
+                        null -> R.string.upload_failed
+                    }
+                ),
                 style = Theme.type.caption,
                 color = c.text,
                 modifier = Modifier.padding(start = Space.s2)

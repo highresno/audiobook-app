@@ -28,6 +28,8 @@ class UpNext(private val dao: QueueDao) {
         addLocked(itemId)
         dao.removeGone()
         val ids = dao.ids()
+        // The item went away meanwhile (its book deleted): nothing left to place.
+        if (ids.isEmpty()) return@withLock
         val moved = QueueOrder.move(ids, ids.lastIndex, index.coerceIn(0, ids.lastIndex))
         if (moved != ids) dao.replaceAll(moved)
     }

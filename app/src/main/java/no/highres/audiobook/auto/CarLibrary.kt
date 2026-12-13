@@ -28,7 +28,7 @@ class CarLibrary(private val context: Context, private val db: AppDatabase, priv
     suspend fun children(parentId: String): List<MediaItem> {
         BrowseIds.podcastIdOf(parentId)?.let { return episodesOf(it) }
         return when (parentId) {
-            BrowseIds.ROOT -> BrowseIds.TABS.map { folder(it, context.getString(tabTitle(it))) }
+            BrowseIds.ROOT -> BrowseIds.TABS.map { folder(it, context.getString(tabTitle(it)), style = tabStyle(it)) }
 
             BrowseIds.CONTINUE -> {
                 val (entries, items) = everything(recentEpisodesOnly = true)
@@ -189,21 +189,39 @@ class CarLibrary(private val context: Context, private val db: AppDatabase, priv
             .build()
     }
 
-    private fun folder(id: String, title: String, artwork: Uri? = null, podcast: Boolean = false): MediaItem =
-        MediaItem.Builder()
-            .setMediaId(id)
-            .setMediaMetadata(
-                MediaMetadata.Builder()
-                    .setTitle(title)
-                    .setArtworkUri(artwork)
-                    .setIsBrowsable(true)
-                    .setIsPlayable(false)
-                    .setMediaType(
-                        if (podcast) MediaMetadata.MEDIA_TYPE_PODCAST else MediaMetadata.MEDIA_TYPE_FOLDER_MIXED
-                    )
-                    .build()
-            )
-            .build()
+    private fun folder(
+        id: String,
+        title: String,
+        artwork: Uri? = null,
+        podcast: Boolean = false,
+        style: Bundle? = null
+    ): MediaItem = MediaItem.Builder()
+        .setMediaId(id)
+        .setMediaMetadata(
+            MediaMetadata.Builder()
+                .setTitle(title)
+                .setArtworkUri(artwork)
+                .setIsBrowsable(true)
+                .setIsPlayable(false)
+                .setMediaType(
+                    if (podcast) MediaMetadata.MEDIA_TYPE_PODCAST else MediaMetadata.MEDIA_TYPE_FOLDER_MIXED
+                )
+                .setExtras(style)
+                .build()
+        )
+        .build()
+
+    /** Tells the car to show a tab's covers in a grid or its items as rows ([BrowseTree.layoutOf]). */
+    private fun tabStyle(tabId: String): Bundle {
+        val value = when (BrowseTree.layoutOf(tabId)) {
+            BrowseTree.Layout.GRID -> MediaConstants.EXTRAS_VALUE_CONTENT_STYLE_GRID_ITEM
+            BrowseTree.Layout.LIST -> MediaConstants.EXTRAS_VALUE_CONTENT_STYLE_LIST_ITEM
+        }
+        return Bundle().apply {
+            putInt(MediaConstants.EXTRAS_KEY_CONTENT_STYLE_PLAYABLE, value)
+            putInt(MediaConstants.EXTRAS_KEY_CONTENT_STYLE_BROWSABLE, value)
+        }
+    }
 
     /** A custom image chosen on the phone is a file, served by [CoverProvider]; the feed's art is a web link. */
     private fun podcastArtwork(p: Podcast): Uri? = when {

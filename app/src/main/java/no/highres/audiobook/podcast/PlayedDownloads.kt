@@ -20,11 +20,15 @@ object PlayedDownloads {
      * The ids to remove: played episodes whose last listening (or download) is at least [days] ago. [keepId] is the
      * item in the player, which is never touched. [days] 0 removes nothing.
      */
-    fun toRemove(candidates: List<Candidate>, days: Int, nowMs: Long, keepId: String?): List<String> {
+    fun toRemove(candidates: List<Candidate>, days: Int, nowMs: Long, keepId: String?): List<String> =
+        toRemove(candidates, days, nowMs, setOfNotNull(keepId))
+
+    /** [keep]: episodes whose file must stay, such as the one loaded in the player, even if it is played. */
+    fun toRemove(candidates: List<Candidate>, days: Int, nowMs: Long, keep: Set<String>): List<String> {
         if (days <= 0) return emptyList()
         val cutoff = nowMs - days * DAY_MS
         return candidates
-            .filter { it.played && it.id != keepId && (it.lastPlayedAt ?: it.fileWrittenAt) <= cutoff }
+            .filter { it.played && it.id !in keep && (it.lastPlayedAt ?: it.fileWrittenAt) <= cutoff }
             .map { it.id }
     }
 }

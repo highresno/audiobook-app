@@ -94,14 +94,17 @@ fun PodcastScreen(podcastId: String, onBack: () -> Unit, onOpenPlayer: () -> Uni
     val c = Theme.colors
 
     var refreshFailed by remember(podcastId) { mutableStateOf(false) }
-    var refreshing by remember(podcastId) { mutableStateOf(true) }
+    // Only true while a fetch really runs, so "Checking for new episodes" never flashes when the feed was
+    // checked a moment ago.
+    var refreshing by remember(podcastId) { mutableStateOf(false) }
     LaunchedEffect(podcastId) {
         // Checked a moment ago (opening the page again, or a screen turn): no need to fetch the whole feed again.
         val last = container.db.podcasts().get(podcastId)?.lastRefreshedAt ?: 0L
         if (System.currentTimeMillis() - last >= PAGE_REFRESH_MIN_MS) {
+            refreshing = true
             refreshFailed = !container.podcasts.refresh(podcastId)
+            refreshing = false
         }
-        refreshing = false
     }
     // Episodes stay marked new while the page is open, so the listener sees which ones arrived.
     // A screen turn rebuilds the page but is not leaving it, so the dots stay.
@@ -111,6 +114,8 @@ fun PodcastScreen(podcastId: String, onBack: () -> Unit, onOpenPlayer: () -> Uni
     }
 
     val found = lookup ?: return
+    // The list waits for its episodes, so a scroll position kept from an earlier visit lands on the same row.
+    if (loadedEpisodes == null) return
     val p = found.podcast
     if (p == null) {
         NotFound(stringResource(R.string.podcast_not_found), onBack)

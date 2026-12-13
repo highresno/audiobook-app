@@ -29,4 +29,13 @@ class PlayedDownloadsTest {
     @Test
     fun theItemInThePlayerKeepsItsFile() =
         assertEquals(emptyList<String>(), PlayedDownloads.toRemove(listOf(c("a")), 1, now, keepId = "a"))
+
+    @Test
+    fun aPlayedEpisodeStillLoadedInThePlayerKeepsItsFile() {
+        val list = listOf(c("loaded"), c("resume"), c("other"))
+        assertEquals(
+            listOf("other"),
+            PlayedDownloads.toRemove(list, 1, now, keep = setOf("loaded", "resume"))
+        )
+    }
 }

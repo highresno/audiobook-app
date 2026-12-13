@@ -141,7 +141,8 @@ object WidgetRenderer {
                 null
             }
         }
-        cachedCover = artwork to bitmap
+        // A web image that failed (offline) is tried again next time instead of being remembered as missing.
+        if (bitmap != null || !artwork.startsWith("http")) cachedCover = artwork to bitmap
         return bitmap
     }
 }

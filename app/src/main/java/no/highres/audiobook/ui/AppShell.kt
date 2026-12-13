@@ -39,6 +39,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -100,6 +101,7 @@ fun AppShell() {
     var importChooser by rememberSaveable { mutableStateOf(false) }
     var confirmBook by rememberSaveable { mutableStateOf<String?>(null) }
     var alreadyInLibrary by remember { mutableStateOf(false) }
+    val saveableScreens = rememberSaveableStateHolder()
     val c = Theme.colors
 
     LaunchedEffect(Unit) {
@@ -249,41 +251,45 @@ fun AppShell() {
                 transitionSpec = { screenTransition(initialState, targetState) },
                 label = "screen"
             ) { shown ->
-                when (shown) {
-                    is Screen.BookPage -> BookScreen(
-                        bookId = shown.id,
-                        onBack = { openBook = null },
-                        onPlay = { id, fromStart ->
-                            // Open the player only on this book, never on whatever else is loaded.
-                            scope.launch {
-                                if (container.engine.load(id, play = true)) {
-                                    if (fromStart) container.engine.seekTo(0)
-                                    playerOpen = true
+                // Each screen keeps its own saved state (scroll position, filters) while another is shown, so
+                // Back from a book lands on the same row of the grid, and a tab comes back as it was left.
+                saveableScreens.SaveableStateProvider(shown.key) {
+                    when (shown) {
+                        is Screen.BookPage -> BookScreen(
+                            bookId = shown.id,
+                            onBack = { openBook = null },
+                            onPlay = { id, fromStart ->
+                                // Open the player only on this book, never on whatever else is loaded.
+                                scope.launch {
+                                    if (container.engine.load(id, play = true)) {
+                                        if (fromStart) container.engine.seekTo(0)
+                                        playerOpen = true
+                                    }
                                 }
-                            }
-                        },
-                        onDeleted = { openBook = null }
-                    )
-
-                    is Screen.PodcastPage -> PodcastScreen(
-                        podcastId = shown.id,
-                        onBack = { openPodcast = null },
-                        onOpenPlayer = { playerOpen = true }
-                    )
-
-                    is Screen.TabRoot -> when (shown.tab) {
-                        Tab.Library -> LibraryScreen(
-                            onImport = { importChooser = true },
-                            onOpenBook = { openBook = it },
-                            onPlay = ::play
+                            },
+                            onDeleted = { openBook = null }
                         )
 
-                        Tab.Podcasts -> PodcastsScreen(
-                            onOpenPodcast = { openPodcast = it },
+                        is Screen.PodcastPage -> PodcastScreen(
+                            podcastId = shown.id,
+                            onBack = { openPodcast = null },
                             onOpenPlayer = { playerOpen = true }
                         )
 
-                        else -> YouScreen(onOpenPlayer = { playerOpen = true })
+                        is Screen.TabRoot -> when (shown.tab) {
+                            Tab.Library -> LibraryScreen(
+                                onImport = { importChooser = true },
+                                onOpenBook = { openBook = it },
+                                onPlay = ::play
+                            )
+
+                            Tab.Podcasts -> PodcastsScreen(
+                                onOpenPodcast = { openPodcast = it },
+                                onOpenPlayer = { playerOpen = true }
+                            )
+
+                            else -> YouScreen(onOpenPlayer = { playerOpen = true })
+                        }
                     }
                 }
             }
@@ -378,16 +384,22 @@ fun AppShell() {
 private sealed interface Screen {
     val depth: Int
 
+    /** Names this screen's saved state; the same book or tab always gets back the same state. */
+    val key: String
+
     data class TabRoot(val tab: Tab) : Screen {
         override val depth = 0
+        override val key get() = "tab:${tab.name}"
     }
 
     data class BookPage(val id: String) : Screen {
         override val depth = 1
+        override val key get() = "book:$id"
     }
 
     data class PodcastPage(val id: String) : Screen {
         override val depth = 1
+        override val key get() = "podcast:$id"
     }
 }
 

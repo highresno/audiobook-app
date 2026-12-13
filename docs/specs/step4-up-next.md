@@ -4,14 +4,16 @@
 Prototype: `docs/prototype/index.src.html` (`queueView`, `queueItem`, the Up next row at the top of `podsScreen`, the Up next row in the player's More sheet, the Up next icon on the book page and on episode rows, the "Move on to Up next" note under Skip outro). SPEC.md "Up next" and the data model's `QueueItem`.
 
 Acceptance criteria:
-- [ ] One queue, Up next, that mixes books and episodes, kept in Room (`queue_items`), surviving restarts.
-- [ ] Add to Up next from the book page (round action) and from each episode row and the episode sheet. An item already in Up next shows that, and the same action takes it out again.
-- [ ] The Podcasts tab starts with an "Up next" row: "N items, books and episodes" or "Nothing queued". The player's More sheet has an Up next row with the count. Both open the Up next sheet.
-- [ ] Up next sheet: one row per item with cover, title, "Audiobook · 3h 2m left" or "Podcast name · 45m", Play now and Remove. Empty state: "Your queue is empty. Add books or episodes with Up next."
-- [ ] Reorder by long-pressing a row and dragging it. TalkBack gets "Move up" and "Move down" actions.
-- [ ] Play now takes the item out of Up next and plays it, opening the player.
-- [ ] When a book or episode plays to its end, or an episode reaches its outro skip, the first item in Up next is taken out and starts playing. A minutes sleep timer carries over; a stopped sleep timer never starts the next item.
-- [ ] Items that are gone (deleted book, unsubscribed podcast) disappear from Up next; an item that can't be played (a book only in Drive) is skipped.
+_Ticked in round 14 (2026-12-13) where the code does it; nothing here has been tried on a phone yet._
+
+- [x] One queue, Up next, that mixes books and episodes, kept in Room (`queue_items`), surviving restarts.
+- [x] Add to Up next from the book page (round action) and from each episode row and the episode sheet. An item already in Up next shows that, and the same action takes it out again.
+- [x] The Podcasts tab starts with an "Up next" row: "N items, books and episodes" or "Nothing queued". The player's More sheet has an Up next row with the count. Both open the Up next sheet.
+- [x] Up next sheet: one row per item with cover, title, "Audiobook · 3h 2m left" or "Podcast name · 45m", Play now and Remove. Empty state: "Your queue is empty. Add books or episodes with Up next."
+- [x] Reorder by long-pressing a row and dragging it. TalkBack gets "Move up" and "Move down" actions.
+- [x] Play now takes the item out of Up next and plays it, opening the player.
+- [x] When a book or episode plays to its end, or an episode reaches its outro skip, the first item in Up next is taken out and starts playing. A minutes sleep timer carries over; a stopped sleep timer never starts the next item.
+- [x] Items that are gone (deleted book, unsubscribed podcast) disappear from Up next; an item that can't be played (a book only in Drive) is skipped.
 
 Out of scope (later in step 4): stats and history, widget, Android Auto, Bluetooth auto-resume. Up next is not part of library.json (it is short-lived).
 

@@ -4,16 +4,18 @@
 Prototype: `docs/prototype/index.src.html` (`podsScreen`, `podScreen`, sheets `addPod`, `podSettings`, `edit` for podcasts, `unsub`). SPEC.md "Podcasts". Decision: `docs/decisions/0003-drive-backup-and-offload.md` (episodes never go to Drive).
 
 Acceptance criteria:
-- [ ] Podcasts tab: header with +, one row per followed podcast (cover, name, author, "N new"), and a dashed "Add podcast" row at the end. Empty state is the same dashed row.
-- [ ] Add podcast sheet with two modes: Search (iTunes Search API, results with Follow / Following) and RSS link (Fetch, preview with episode count, Follow; a clear error when the link is not a feed).
-- [ ] Podcast page: back, big cover, name, author, a caption with speed and intro/outro skips, Settings and Edit round actions, and the episode list (date, title, length or time left or Played, download state, play/pause).
-- [ ] Episodes stream by default. Download is manual per episode, shows progress, and a downloaded episode plays from the phone.
-- [ ] Episodes play in the same player, mini player, lock screen and notification as books, and resume where they stopped.
-- [ ] Per podcast: speed, skip silence, voice boost (set in the player's speed sheet), skip intro (Off/15/30/45/60 s) and skip outro (Off/30/60 s) in Podcast settings.
-- [ ] Edit name and image (image from phone). Custom name and image win over the feed's.
-- [ ] Unsubscribe asks first and deletes downloaded episodes from the phone.
-- [ ] Feeds refresh when the Podcasts tab or a podcast page opens (at most every 15 minutes for the tab), and every 6 hours in the background on any network.
-- [ ] library.json includes followed podcasts (feed, custom name, settings) and custom images; a fresh install restores them when Drive connects. Episodes and downloads never go to Drive.
+_Ticked in round 14 (2026-12-13) where the code does it; nothing here has been tried on a phone yet._
+
+- [x] Podcasts tab: header with +, one row per followed podcast (cover, name, author, "N new"), and a dashed "Add podcast" row at the end. Empty state is the same dashed row.
+- [x] Add podcast sheet with two modes: Search (iTunes Search API, results with Follow / Following) and RSS link (Fetch, preview with episode count, Follow; a clear error when the link is not a feed).
+- [x] Podcast page: back, big cover, name, author, a caption with speed and intro/outro skips, Settings and Edit round actions, and the episode list (date, title, length or time left or Played, download state, play/pause).
+- [x] Episodes stream by default. Download is manual per episode, shows progress, and a downloaded episode plays from the phone.
+- [x] Episodes play in the same player, mini player, lock screen and notification as books, and resume where they stopped.
+- [x] Per podcast: speed, skip silence, voice boost (set in the player's speed sheet), skip intro (Off/15/30/45/60 s) and skip outro (Off/30/60 s) in Podcast settings.
+- [x] Edit name and image (image from phone). Custom name and image win over the feed's.
+- [x] Unsubscribe asks first and deletes downloaded episodes from the phone.
+- [x] Feeds refresh when the Podcasts tab or a podcast page opens (at most every 15 minutes for the tab), and every 6 hours in the background on any network.
+- [x] library.json includes followed podcasts (feed, custom name, settings) and custom images; a fresh install restores them when Drive connects. Episodes and downloads never go to Drive.
 
 Out of scope (step 4): Up next queue and "Add to Up next", outro moving on to the next item (the episode just ends), stats/history.
 

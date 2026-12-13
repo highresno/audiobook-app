@@ -247,7 +247,10 @@ class DriveApi(
 
     private fun jsonString(s: String) = JsonPrimitive(s).toString()
 
-    class HttpException(val code: Int, body: String) : IOException("Drive error $code: ${body.take(300)}")
+    class HttpException(val code: Int, body: String) : IOException("Drive error $code: ${body.take(300)}") {
+        /** Set when waiting won't help (Drive is full, access refused): stop retrying and tell the listener. */
+        val problem: DriveProblem? = DriveProblem.of(code, body)
+    }
 
     companion object {
         private const val API = "https://www.googleapis.com/drive/v3"

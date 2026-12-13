@@ -61,7 +61,6 @@ import no.highres.audiobook.PlayerRequest
 import no.highres.audiobook.R
 import no.highres.audiobook.player.NowPlaying
 import no.highres.audiobook.player.SleepTimerMode
-import no.highres.audiobook.settings.PlaybackPrefs
 import no.highres.audiobook.ui.LocalContainer
 import no.highres.audiobook.ui.book.EditBookSheet
 import no.highres.audiobook.ui.components.CoverImage
@@ -91,7 +90,7 @@ fun PlayerScreen(now: NowPlaying, onClose: () -> Unit) {
     // A light tick under the thumb confirms play, pause and skips, also with the eyes closed in bed.
     val haptics = LocalHapticFeedback.current
     val tick = { haptics.performHapticFeedback(HapticFeedbackType.VirtualKey) }
-    val prefs by LocalContainer.current.settings.playback.collectAsState(initial = PlaybackPrefs())
+    val prefs by LocalContainer.current.playbackPrefs.collectAsState()
     val c = Theme.colors
     var sheet by rememberSaveable { mutableStateOf<PlayerSheet?>(null) }
     var bookmarkAt by rememberSaveable { mutableLongStateOf(0L) }

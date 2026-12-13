@@ -74,6 +74,15 @@ class LibraryBackupWorker(context: Context, params: WorkerParameters) : Coroutin
             Result.failure()
         } catch (e: CancellationException) {
             throw e
+        } catch (e: DriveApi.HttpException) {
+            val problem = e.problem
+            if (problem != null) {
+                // Drive is full or refuses access: say so instead of retrying. The next change tries again.
+                container.settings.setDriveProblem(problem)
+                Result.failure()
+            } else {
+                if (runAttemptCount < MAX_ATTEMPTS) Result.retry() else Result.failure()
+            }
         } catch (_: IOException) {
             // Offline or Drive is having trouble. Give up after a while; the next library change tries again.
             if (runAttemptCount < MAX_ATTEMPTS) Result.retry() else Result.failure()

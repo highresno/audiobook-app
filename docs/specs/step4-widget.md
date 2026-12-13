@@ -4,15 +4,17 @@
 Prototype: `docs/prototype/index.src.html` (`youScreen`, "Home screen widget": cover, title, author or podcast, a sleep timer button and a round play button on a raised card). SPEC.md build order 4: "widget". Magnus's vision: "a home-screen widget with cover, play, skip and sleep timer".
 
 Acceptance criteria:
-- [ ] A resizable home-screen widget, 4 × 2 cells by default, on a raised card in the app's colours (light or dark with the phone).
-- [ ] It shows the cover, title and author (or podcast name) of the book or episode playing now, or the last one played.
-- [ ] Buttons: skip back, play/pause (the round filled button), skip forward, and sleep timer. The skip labels follow the chosen skip intervals ("-15", "+30").
-- [ ] Play works also when the app is closed: it continues the last book or episode, the same way a headset's play button does.
-- [ ] Sleep timer opens the app on the player with the sleep timer sheet. The moon is the accent colour while a timer runs.
-- [ ] Tapping the cover or title opens the app on the player.
-- [ ] With nothing ever played: the app name, "Nothing playing yet", no controls; tapping opens the app.
-- [ ] The widget follows play/pause, item changes, title or cover edits and the sleep timer, without updating on every position tick.
-- [ ] Every button has a content description for TalkBack.
+_Ticked in round 14 (2026-12-13) where the code does it; nothing here has been tried on a phone yet._
+
+- [x] A resizable home-screen widget, 4 × 2 cells by default, on a raised card in the app's colours (light or dark with the phone).
+- [x] It shows the cover, title and author (or podcast name) of the book or episode playing now, or the last one played.
+- [x] Buttons: skip back, play/pause (the round filled button), skip forward, and sleep timer. The skip labels follow the chosen skip intervals ("-15", "+30").
+- [x] Play works also when the app is closed: it continues the last book or episode, the same way a headset's play button does.
+- [x] Sleep timer opens the app on the player with the sleep timer sheet. The moon is the accent colour while a timer runs.
+- [x] Tapping the cover or title opens the app on the player.
+- [x] With nothing ever played: the app name, "Nothing playing yet", no controls; tapping opens the app.
+- [x] The widget follows play/pause, item changes, title or cover edits and the sleep timer, without updating on every position tick.
+- [x] Every button has a content description for TalkBack.
 
 Out of scope:
 - A progress bar (it would need updates every few seconds).

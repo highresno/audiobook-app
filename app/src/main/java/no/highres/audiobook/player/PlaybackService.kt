@@ -102,8 +102,27 @@ class PlaybackService : MediaLibraryService() {
                 cars += controller
                 engine.carConnected = true
             }
-            return super.onConnect(session, controller)
+            val accepted = super.onConnect(session, controller)
+            if (mayChangeItems(controller)) return accepted
+            // Any other app may play, pause, seek and skip, but not choose what plays (or hand the player its own
+            // audio address).
+            val transport = accepted.availablePlayerCommands.buildUpon()
+                .remove(Player.COMMAND_SET_MEDIA_ITEM)
+                .remove(Player.COMMAND_CHANGE_MEDIA_ITEMS)
+                .build()
+            return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
+                .setAvailablePlayerCommands(transport)
+                .setAvailableSessionCommands(accepted.availableSessionCommands)
+                .build()
         }
+
+        private fun mayChangeItems(controller: MediaSession.ControllerInfo): Boolean = TrustedCallers.mayChangeItems(
+            controller.packageName,
+            container.context.packageName,
+            trusted = controller.isTrusted,
+            uid = controller.uid,
+            legacyPackage = MediaSession.ControllerInfo.LEGACY_CONTROLLER_PACKAGE_NAME
+        )
 
         override fun onDisconnected(session: MediaSession, controller: MediaSession.ControllerInfo) {
             if (cars.remove(controller)) engine.carConnected = cars.isNotEmpty()
@@ -197,6 +216,10 @@ class PlaybackService : MediaLibraryService() {
             startIndex: Int,
             startPositionMs: Long
         ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> {
+            // Belt and braces: a controller without the command never gets here, but never trust that alone.
+            if (!mayChangeItems(controller)) {
+                return Futures.immediateFailedFuture(UnsupportedOperationException("Not allowed"))
+            }
             val picked = mediaItems.getOrNull(startIndex.coerceAtLeast(0)) ?: mediaItems.firstOrNull()
             // Items that already carry their audio come from the app itself: keep Media3's own handling.
             if (picked == null || picked.localConfiguration != null) {

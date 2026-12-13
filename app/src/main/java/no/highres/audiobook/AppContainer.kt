@@ -8,10 +8,13 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import no.highres.audiobook.data.AppDatabase
 import no.highres.audiobook.data.BookEditor
@@ -57,6 +60,14 @@ class AppContainer(val context: Context) {
     /** The short notes with Undo at the bottom of the screen. */
     val toasts = Toaster(appScope)
     val settings: AppSettings by lazy { AppSettings(context) }
+
+    /**
+     * The Playback and Appearance choices, read once and then kept up to date. Screens start from the saved values,
+     * so a changed skip length never shows the default for a frame first.
+     */
+    val playbackPrefs: StateFlow<PlaybackPrefs> by lazy {
+        settings.playback.stateIn(appScope, SharingStarted.Eagerly, PlaybackPrefs())
+    }
     val drive: DriveSync by lazy { DriveSync(context, db, settings, DriveAuth(context), appScope) }
     val importer: BookImporter by lazy { BookImporter(context, db.books()) }
     val editor: BookEditor by lazy { BookEditor(context, db.books()) }
@@ -145,6 +156,9 @@ class AppContainer(val context: Context) {
     val playerRequest = MutableStateFlow<PlayerRequest?>(null)
 
     private var widgetWatcherStarted = false
+
+    /** The item loaded in the player, without creating the player when nothing ever played in this process. */
+    fun loadedItemId(): String? = if (engineLazy.isInitialized()) engine.loadedId() else null
 
     /**
      * Removes an episode's download. When that episode is the one in the player (paused), it is loaded again as

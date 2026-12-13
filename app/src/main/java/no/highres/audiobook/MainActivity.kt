@@ -69,6 +69,8 @@ class MainActivity : ComponentActivity() {
         // The settings are read before the first frame, so a Light or Dark choice that differs from the phone's
         // doesn't flash the phone's theme first. The main thread isn't held: the window's own background shows until
         // then, and the wait is capped in case storage is slow.
+        // Starts reading the kept copy the screens use, alongside the read below.
+        container.playbackPrefs
         lifecycleScope.launch {
             val startPrefs = withTimeoutOrNull(START_PREFS_WAIT_MS) { container.settings.playbackNow() }
             showContent(container, startPrefs)
