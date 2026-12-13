@@ -125,6 +125,9 @@ object CoverSize {
 
     /** A cover offered while looking up a book's details. */
     val pick = 112.dp
+
+    /** A podcast in the podcasts list. */
+    val list = 64.dp
 }
 
 /** Line widths, one scale for the whole app: hairline borders, control outlines, and rings and progress lines. */
@@ -132,6 +135,18 @@ object LineWidth {
     val hairline = 1.dp
     val control = 1.5.dp
     val bold = 2.dp
+}
+
+/** The kit's rf-segmented: the inset around the segments and the gap between them. */
+object Segment {
+    val inset = 3.dp
+    val gap = 2.dp
+}
+
+/** A cover drawn from the title when a book has no image: a dark tint and light text, the same in both themes. */
+object GeneratedCoverInk {
+    val shade = Color(0xFF000000)
+    val text = Color(0xEBFFFFFF)
 }
 
 /** Small fixed marks: the sheet grab handle and the dot that marks something new. */

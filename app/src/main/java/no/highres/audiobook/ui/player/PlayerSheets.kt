@@ -30,7 +30,6 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.unit.dp
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Deferred
@@ -570,7 +569,7 @@ fun BookmarksSheet(now: NowPlaying, onDismiss: () -> Unit) {
                                 editing = m.id
                                 note = m.note
                             },
-                            size = 18.dp,
+                            size = IconSize.md,
                             tint = c.textMuted
                         )
                     }

@@ -11,12 +11,14 @@ import androidx.annotation.DrawableRes
 import androidx.annotation.RequiresApi
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -27,9 +29,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -149,22 +153,10 @@ fun AppearanceSection() {
     )
     SectionTitle(stringResource(R.string.appearance))
     Group {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .heightIn(min = TouchTarget)
-                .padding(horizontal = LocalRowInset.current, vertical = Space.s2),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                stringResource(R.string.theme),
-                style = Theme.type.body,
-                color = Theme.colors.text,
-                modifier = Modifier.weight(1f)
-            )
+        ChoiceRow(null, stringResource(R.string.theme), SEGMENTED_WIDE) { width ->
             Segmented(labels, modes.indexOf(prefs.theme), { i ->
                 container.appScope.launch { container.settings.setTheme(modes[i]) }
-            }, Modifier.width(SEGMENTED_WIDE))
+            }, width)
         }
     }
 }
@@ -265,25 +257,66 @@ private fun SegmentedRow(
     value: Int,
     onChoose: (Int) -> Unit
 ) {
-    val c = Theme.colors
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .heightIn(min = TouchTarget)
-            .padding(horizontal = LocalRowInset.current, vertical = Space.s2),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(Space.s3)
-    ) {
-        Icon(painterResource(icon), null, tint = c.textMuted, modifier = Modifier.size(IconSize.md))
-        Text(label, style = Theme.type.body, color = c.text, modifier = Modifier.weight(1f))
+    ChoiceRow(icon, label, SEGMENTED_NARROW) { width ->
         Segmented(
             choices.map { stringResource(R.string.seconds_short, it) },
             nearestChoice(choices, value),
             { i -> onChoose(choices[i]) },
-            Modifier.width(SEGMENTED_NARROW)
+            width
         )
     }
 }
 
+/**
+ * A label with choices on the right. The choices grow to fit their longest label, and with large text they move
+ * under the label at full width, so no segment is ever cut off.
+ */
+@Composable
+private fun ChoiceRow(
+    @DrawableRes icon: Int?,
+    label: String,
+    width: Dp,
+    choices: @Composable (Modifier) -> Unit
+) {
+    val c = Theme.colors
+    val stacked = LocalDensity.current.fontScale >= STACK_AT_FONT_SCALE
+    val heading = @Composable { modifier: Modifier ->
+        Row(
+            modifier,
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(Space.s3)
+        ) {
+            if (icon != null) {
+                Icon(painterResource(icon), null, tint = c.textMuted, modifier = Modifier.size(IconSize.md))
+            }
+            Text(label, style = Theme.type.body, color = c.text, modifier = Modifier.weight(1f))
+        }
+    }
+    if (stacked) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = LocalRowInset.current, vertical = Space.s3),
+            verticalArrangement = Arrangement.spacedBy(Space.s2)
+        ) {
+            heading(Modifier.fillMaxWidth())
+            choices(Modifier.fillMaxWidth())
+        }
+    } else {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = TouchTarget)
+                .padding(horizontal = LocalRowInset.current, vertical = Space.s2),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(Space.s3)
+        ) {
+            heading(Modifier.weight(1f))
+            choices(Modifier.widthIn(min = width).width(IntrinsicSize.Max))
+        }
+    }
+}
+
+private const val STACK_AT_FONT_SCALE = 1.3f
 private val SEGMENTED_NARROW = 168.dp
 private val SEGMENTED_WIDE = 216.dp

@@ -18,7 +18,6 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.unit.dp
 import no.highres.audiobook.R
 import no.highres.audiobook.ui.theme.IconSize
 import no.highres.audiobook.ui.theme.Radius
@@ -66,7 +65,7 @@ fun SearchField(
                     R.drawable.ic_x,
                     stringResource(R.string.clear_search),
                     { onQueryChange("") },
-                    size = 18.dp,
+                    size = IconSize.md,
                     tint = Theme.colors.textMuted
                 )
             }

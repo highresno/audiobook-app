@@ -24,9 +24,10 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import java.io.File
+import no.highres.audiobook.ui.theme.GeneratedCoverInk
+import no.highres.audiobook.ui.theme.LineWidth
 import no.highres.audiobook.ui.theme.Radius
 import no.highres.audiobook.ui.theme.Space
 import no.highres.audiobook.ui.theme.Theme
@@ -48,7 +49,7 @@ fun CoverImage(
         modifier
             .aspectRatio(1f)
             .clip(shape)
-            .border(1.dp, Theme.colors.border, shape)
+            .border(LineWidth.hairline, Theme.colors.border, shape)
             .alpha(if (dimmed) 0.45f else 1f)
     ) {
         // A deleted file or an image that won't load falls back to the generated cover, never an empty box.
@@ -72,7 +73,7 @@ fun CoverImage(
 private fun GeneratedCover(title: String) {
     val hue = ((title.hashCode() % 360) + 360) % 360
     val base = Color.hsv(hue.toFloat(), 0.35f, 0.42f)
-    val dark = lerp(base, Color.Black, 0.45f)
+    val dark = lerp(base, GeneratedCoverInk.shade, 0.45f)
     Box(
         Modifier
             .fillMaxSize()
@@ -84,7 +85,7 @@ private fun GeneratedCover(title: String) {
         Text(
             title,
             style = Theme.type.titleSm,
-            color = Color.White.copy(alpha = 0.92f),
+            color = GeneratedCoverInk.text,
             maxLines = 3,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(Space.s3)

@@ -31,7 +31,6 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import no.highres.audiobook.R
 import no.highres.audiobook.data.PodcastWithNew
@@ -41,6 +40,7 @@ import no.highres.audiobook.ui.components.GhostCover
 import no.highres.audiobook.ui.components.IconAction
 import no.highres.audiobook.ui.components.ListRow
 import no.highres.audiobook.ui.components.LoadingPlaceholder
+import no.highres.audiobook.ui.theme.CoverSize
 import no.highres.audiobook.ui.theme.IconSize
 import no.highres.audiobook.ui.theme.Radius
 import no.highres.audiobook.ui.theme.Space
@@ -48,7 +48,6 @@ import no.highres.audiobook.ui.theme.Theme
 import no.highres.audiobook.ui.upnext.UpNextSheet
 
 private const val REFRESH_EVERY_MS = 15 * 60_000L
-private val ROW_COVER = 64.dp
 
 /** The Podcasts tab: followed podcasts with how many new episodes each has, and a dashed "Add podcast" row. */
 @Composable
@@ -134,13 +133,13 @@ private fun PodcastRow(row: PodcastWithNew, onClick: () -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
-            .heightIn(min = ROW_COVER + Space.s5)
+            .heightIn(min = CoverSize.list + Space.s5)
             .clickable(role = Role.Button, onClick = onClick)
             .padding(horizontal = Space.s5, vertical = Space.s2),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(Space.s4)
     ) {
-        CoverImage(p.artwork, p.shownTitle, Modifier.size(ROW_COVER))
+        CoverImage(p.artwork, p.shownTitle, Modifier.size(CoverSize.list))
         Column(Modifier.weight(1f)) {
             Text(
                 p.shownTitle,
@@ -188,7 +187,7 @@ private fun AddPodcastRow(onClick: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(Space.s4)
     ) {
-        GhostCover(Modifier.size(ROW_COVER))
+        GhostCover(Modifier.size(CoverSize.list))
         Column(Modifier.weight(1f)) {
             Text(stringResource(R.string.add_podcast), style = Theme.type.bodyStrong, color = c.textMuted)
             Text(stringResource(R.string.add_podcast_hint), style = Theme.type.caption, color = c.textMuted)

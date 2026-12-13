@@ -51,6 +51,7 @@ import no.highres.audiobook.ui.components.Segmented
 import no.highres.audiobook.ui.components.Sheet
 import no.highres.audiobook.ui.components.SmallButton
 import no.highres.audiobook.ui.components.fieldColors
+import no.highres.audiobook.ui.theme.CoverSize
 import no.highres.audiobook.ui.theme.LineWidth
 import no.highres.audiobook.ui.theme.Panel
 import no.highres.audiobook.ui.theme.Radius
@@ -58,7 +59,6 @@ import no.highres.audiobook.ui.theme.Space
 import no.highres.audiobook.ui.theme.Theme
 
 private const val SEARCH_DELAY_MS = 400L
-private val RESULT_COVER = 48.dp
 
 /** Find a podcast with iTunes search, or paste its RSS link. */
 @Composable
@@ -253,7 +253,7 @@ private fun ResultRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(Space.s3)
     ) {
-        CoverImage(image, title, Modifier.size(RESULT_COVER), corner = Radius.sm)
+        CoverImage(image, title, Modifier.size(CoverSize.mini), corner = Radius.sm)
         Column(Modifier.weight(1f)) {
             Text(title, style = Theme.type.body, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (subtitle.isNotBlank()) {

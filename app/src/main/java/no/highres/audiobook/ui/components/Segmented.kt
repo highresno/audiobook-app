@@ -23,8 +23,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.dp
+import no.highres.audiobook.ui.theme.LineWidth
 import no.highres.audiobook.ui.theme.Radius
+import no.highres.audiobook.ui.theme.Segment
 import no.highres.audiobook.ui.theme.Space
 import no.highres.audiobook.ui.theme.Theme
 import no.highres.audiobook.ui.theme.TouchTarget
@@ -51,11 +52,11 @@ fun Segmented(
             .height(IntrinsicSize.Min)
             .clip(outer)
             .background(c.surface)
-            .border(1.dp, c.borderControl.copy(alpha = 0.5f), outer)
-            .padding(3.dp)
+            .border(LineWidth.hairline, c.borderControl.copy(alpha = 0.5f), outer)
+            .padding(Segment.inset)
             // TalkBack reads a value picker ("selected, 2 of 3"), not navigation tabs.
             .selectableGroup(),
-        horizontalArrangement = Arrangement.spacedBy(3.dp)
+        horizontalArrangement = Arrangement.spacedBy(Segment.gap)
     ) {
         options.forEachIndexed { i, label ->
             val on = i == selected
@@ -67,7 +68,7 @@ fun Segmented(
                     .clip(inner)
                     // The chosen one is a raised, outlined segment (the kit's rf-segmented), clear even in sunlight.
                     .background(if (on) c.surfaceRaised else Color.Transparent)
-                    .border(1.dp, if (on) c.borderControl else Color.Transparent, inner)
+                    .border(LineWidth.hairline, if (on) c.borderControl else Color.Transparent, inner)
                     .selectable(selected = on, role = Role.RadioButton, onClick = { onSelect(i) })
                     .then(
                         spoken?.getOrNull(i)?.let { said -> Modifier.semantics { contentDescription = said } }

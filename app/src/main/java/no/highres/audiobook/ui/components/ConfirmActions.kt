@@ -17,8 +17,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.unit.dp
 import no.highres.audiobook.R
+import no.highres.audiobook.ui.theme.LineWidth
 import no.highres.audiobook.ui.theme.Radius
 import no.highres.audiobook.ui.theme.Space
 import no.highres.audiobook.ui.theme.Theme
@@ -54,7 +54,7 @@ private fun PillButton(text: String, color: Color, edge: Color, onClick: () -> U
         Modifier
             .heightIn(min = TouchTarget)
             .clip(shape)
-            .border(1.dp, edge, shape)
+            .border(LineWidth.hairline, edge, shape)
             .clickable(role = Role.Button, onClick = onClick)
             .padding(horizontal = Space.s5),
         contentAlignment = Alignment.Center

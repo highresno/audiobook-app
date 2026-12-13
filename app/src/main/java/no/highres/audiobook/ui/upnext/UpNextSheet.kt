@@ -35,7 +35,6 @@ import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import kotlinx.coroutines.launch
 import no.highres.audiobook.R
@@ -49,12 +48,11 @@ import no.highres.audiobook.ui.components.Toast
 import no.highres.audiobook.ui.components.ToastHost
 import no.highres.audiobook.ui.format.hoursMinutes
 import no.highres.audiobook.ui.format.timeLeftMs
+import no.highres.audiobook.ui.theme.CoverSize
 import no.highres.audiobook.ui.theme.Panel
 import no.highres.audiobook.ui.theme.Radius
 import no.highres.audiobook.ui.theme.Space
 import no.highres.audiobook.ui.theme.Theme
-
-private val ROW_COVER = 44.dp
 
 /**
  * Up next: books and episodes that play when the current item ends. Play now, remove, and long-press a row to
@@ -243,7 +241,7 @@ private fun QueueRow(entry: QueueEntry, onPlay: () -> Unit, onRemove: () -> Unit
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(Space.s3)
     ) {
-        CoverImage(entry.artwork, entry.title, Modifier.size(ROW_COVER), corner = Radius.sm)
+        CoverImage(entry.artwork, entry.title, Modifier.size(CoverSize.mini), corner = Radius.sm)
         Column(Modifier.weight(1f)) {
             Text(entry.title, style = Theme.type.body, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(

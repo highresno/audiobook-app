@@ -18,8 +18,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.unit.dp
 import no.highres.audiobook.ui.theme.IconSize
+import no.highres.audiobook.ui.theme.LineWidth
 import no.highres.audiobook.ui.theme.Radius
 import no.highres.audiobook.ui.theme.Space
 import no.highres.audiobook.ui.theme.Theme
@@ -40,7 +40,7 @@ fun RoundAction(@DrawableRes icon: Int, label: String, onClick: () -> Unit) {
         Box(
             Modifier
                 .size(TouchTarget)
-                .border(1.dp, c.border, CircleShape),
+                .border(LineWidth.hairline, c.border, CircleShape),
             contentAlignment = Alignment.Center
         ) {
             Icon(painterResource(icon), null, tint = c.text, modifier = Modifier.size(IconSize.md))

@@ -41,6 +41,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import no.highres.audiobook.R
 import no.highres.audiobook.ui.theme.IconSize
+import no.highres.audiobook.ui.theme.LineWidth
 import no.highres.audiobook.ui.theme.Motion
 import no.highres.audiobook.ui.theme.Radius
 import no.highres.audiobook.ui.theme.Space
@@ -122,7 +123,7 @@ private fun ToastPill(toast: Toast, onUndo: () -> Unit) {
         Modifier
             .widthIn(max = 420.dp)
             .background(c.surfaceOverlay, shape)
-            .border(1.dp, c.border, shape)
+            .border(LineWidth.hairline, c.border, shape)
             .padding(start = Space.s4, end = if (toast.undo != null) Space.s1 else Space.s4)
             .semantics { liveRegion = LiveRegionMode.Polite },
         verticalAlignment = Alignment.CenterVertically,

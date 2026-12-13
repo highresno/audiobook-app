@@ -13,7 +13,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.dp
+import no.highres.audiobook.ui.theme.LineWidth
 import no.highres.audiobook.ui.theme.Radius
 import no.highres.audiobook.ui.theme.Space
 import no.highres.audiobook.ui.theme.Theme
@@ -35,7 +35,7 @@ fun Group(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> 
             .padding(horizontal = Space.s4)
             .clip(shape)
             .background(c.surface)
-            .border(1.dp, c.border, shape)
+            .border(LineWidth.hairline, c.border, shape)
     ) {
         CompositionLocalProvider(LocalRowInset provides Space.s4) { content() }
     }
