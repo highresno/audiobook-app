@@ -2,6 +2,52 @@
 
 Every change to the app, newest first. Each improvement round links its full audit report in `docs/audits/`.
 
+## Round 20 — 2026-12-13
+
+Audit: [docs/audits/round-20-2026-12-13.md](docs/audits/round-20-2026-12-13.md)
+
+### Changed
+- Updates install with one tap again, as agreed from the start. The app still checks and downloads in the background and then says "Version X is ready — Install". Round 17 had made updates install silently, so a broken build could reach the phone without anyone choosing it (B3). A new switch in You → Updates, "Install updates automatically" (off by default), turns the silent install back on. The release pipeline is unchanged.
+- The player's header follows the prototype: close, the kind of item and More. The extra grab handle above it is gone (UX 1).
+- Dragging the player down to close it only starts on the header or the cover, so moving the scrubber, using a sheet or the system back gesture can no longer close the player by accident (UX 3).
+- Choices in Settings (theme, skip lengths) grow to fit their labels, and with large text they move under their label at full width, so no choice is cut off (UX 6).
+- More sizes and colours come from theme tokens: hairline borders, the segmented control's inset and gap, small icon buttons (now the same 20 dp as other row icons), the Up next and podcast search covers (one mini size), the podcast list cover, the episode row's touch targets and the generated cover's tint and text (UX 11, §6).
+
+### Fixed
+- Books marked "Backed up" are checked against Google Drive once a day. If their files were deleted or trashed in Drive and the phone still has them, they go back to "On this phone" and upload again. Freed-up books are never touched (B1). Tested by `DriveCopyCheckTest`.
+- The library backup in Drive is checked again just before it is written. If another phone wrote it in between, the two are merged again instead of one overwriting the other (B2). Drive has no If-Match for files, so the check compares Drive's checksum.
+- A small photo with a rotation tag is now always saved the right way up, even when the upright copy isn't smaller (B4). Photo rotation now uses the AndroidX ExifInterface, which reads more formats.
+- Looking up a book's details or covers without a connection says "Can’t search right now. Check your connection and try again." instead of "No matches" (B5).
+- Changing a podcast's speed or Skip silence applies at once while one of its episodes plays (B6).
+- A book marked not finished no longer counts in "Finished this year" (B7). Tested by `StatsTest`.
+- Android Auto never waits for the network while asking for a podcast cover; the cover is fetched in the background and shown next time (B8).
+- Podcast pages redraw their episode list once a minute while playing, instead of every few seconds (B9).
+- Saving your place can no longer write an older position over a newer one (B10), and a seek can't stay stuck after loading a new item (B11).
+- An update waiting for Android's install answer goes back to "Install" after three minutes instead of staying on "Installing" (B14).
+- Unsubscribing from a podcast also removes its feed cache tags and its saved Android Auto artwork (B16).
+- The home-screen widget stops watching the player when the last widget is removed (B17).
+- The backup's change fingerprint uses a full SHA-256 instead of a 32-bit hash, so two different states can't look the same (B19).
+- Damaged settings storage no longer crashes the app; it starts from the defaults (B22).
+- A picked "image" larger than 30 MB is refused instead of filling storage (B23).
+- Covers restored from Drive are shrunk like imported ones (B24).
+
+### Rejected
+- Dropping the "Audiobook"/"Podcast" label from the player and showing only the chapter name in the chapter pill: the prototype has both, and it is the frozen spec.
+- "Time left in book" under the scrubber: not in the prototype.
+- Merging the library's two import entry points: both are in the prototype.
+
+### Deferred
+- Chapter tap ordering (B12), the Assistant search run twice (B13), the stable-channel downgrade path (B15), confirmBook (B18), download vs delete (B20) and the progress notification failure (B21).
+- Tests for the Drive workers and `DriveSync.freeUp`, the Updater state machine and screenshot tests.
+- The "Lydbøker" folder name in one constant, the glow fallback on Android 10 and 11, and the remaining raw widths (toast, sheets).
+
+### Needs Magnus's decision
+- Podcast listening state in the backup (ADR 0005, still proposed).
+- Shipping the R8 build.
+- "Also delete from Google Drive" when deleting a book.
+- The type scale, a two-line player title and the SPEC's player row.
+- Bluetooth auto-resume on Android 12, and the sleep fade (10 s now, or the whole last minute).
+
 ## Round 19 — 2026-12-13
 
 Audit: [docs/audits/round-19-2026-12-13.md](docs/audits/round-19-2026-12-13.md)
