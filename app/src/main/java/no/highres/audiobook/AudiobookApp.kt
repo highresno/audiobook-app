@@ -13,6 +13,7 @@ class AudiobookApp : Application() {
     override fun onCreate() {
         super.onCreate()
         container = AppContainer(this)
+        container.preloadPlaybackSettings()
         container.startLibraryBackupWatcher()
         if (WidgetRenderer.placedIds(this).isNotEmpty()) container.startWidgetWatcher()
         container.appScope.launch { container.drive.requeuePending() }

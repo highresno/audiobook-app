@@ -42,15 +42,9 @@ class EpisodeDownloadWorker(context: Context, params: WorkerParameters) : Corout
             }
             target.delete()
             if (!part.renameTo(target)) throw IOException("Could not keep the episode")
-            // Removed while downloading (Remove download sets NONE): don't resurrect it.
-            val now = dao.episode(id)?.download
-            if (now == null || now == DownloadState.NONE) {
-                target.delete()
-                metaFile.delete()
-                return Result.success()
-            }
             metaFile.delete()
-            dao.setDownload(id, DownloadState.DONE, target.absolutePath)
+            // One conditional write: removed while downloading (Remove download sets NONE) never comes back.
+            if (dao.finishDownload(id, target.absolutePath) == 0) target.delete()
             Result.success()
         } catch (ex: CancellationException) {
             throw ex

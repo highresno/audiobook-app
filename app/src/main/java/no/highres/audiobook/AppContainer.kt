@@ -17,7 +17,6 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
 import no.highres.audiobook.data.AppDatabase
 import no.highres.audiobook.data.BookEditor
@@ -107,16 +106,23 @@ class AppContainer(val context: Context) {
     val engine: PlaybackEngine by engineLazy
 
     /**
-     * The listener's skip lengths and smart rewind, read before the engine exists. A headset, widget or car can
-     * start the app and skip at once; without this the first skip used the default lengths. Capped so a slow
-     * settings file never holds up the start for long.
+     * The listener's skip lengths and smart rewind, read off the main thread as the app starts (see
+     * [preloadPlaybackSettings]), so a headset, widget or car that starts the app and skips at once uses them.
+     * If the engine is made before they arrive, it starts with defaults and the settings collector corrects it
+     * a moment later; the main thread never waits for the settings file.
      */
-    private fun initialPlaybackSettings(): PlaybackSettings {
-        val prefs = runBlocking(Dispatchers.IO) {
-            withTimeoutOrNull(INITIAL_SETTINGS_WAIT_MS) { settings.playback.first() }
+    @Volatile
+    private var preloadedPlayback: PlaybackSettings? = null
+
+    fun preloadPlaybackSettings() {
+        appScope.launch(Dispatchers.IO) {
+            val prefs = withTimeoutOrNull(INITIAL_SETTINGS_WAIT_MS) { settings.playback.first() }
+            if (prefs != null) preloadedPlayback = PlaybackSettings.from(prefs)
         }
-        return prefs?.let { PlaybackSettings.from(it) } ?: PlaybackSettings()
     }
+
+    private fun initialPlaybackSettings(): PlaybackSettings = preloadedPlayback ?: PlaybackSettings()
+
     val updater: Updater by lazy {
         // Never restart the app for an update while listening or just paused, in the car, or during an import,
         // a Drive connect, a book transfer, a library backup or an episode download.
@@ -219,7 +225,7 @@ class AppContainer(val context: Context) {
 
     private companion object {
         const val BACKUP_DEBOUNCE_MS = 2_000L
-        const val INITIAL_SETTINGS_WAIT_MS = 300L
+        const val INITIAL_SETTINGS_WAIT_MS = 2_000L
         const val KEY_BACKUP_FINGERPRINT = "library_fingerprint"
         const val TAG = "Audiobook"
     }

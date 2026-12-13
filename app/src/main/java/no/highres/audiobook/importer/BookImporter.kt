@@ -6,6 +6,7 @@ import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.media.MediaMetadataRetriever
 import android.net.Uri
+import android.os.storage.StorageManager
 import android.provider.DocumentsContract
 import android.provider.OpenableColumns
 import java.io.ByteArrayOutputStream
@@ -46,6 +47,15 @@ sealed interface ImportOutcome {
 class BookImporter(private val context: Context, private val books: BookDao) {
     private data class Picked(val uri: Uri, val name: String, val size: Long, val path: String = name)
 
+    /**
+     * Room for the book, counting cache Android would clear to make space. When the phone can't say, the import
+     * goes ahead and a full disk fails the copy instead.
+     */
+    private fun freeBytes(): Long = runCatching {
+        val storage = context.getSystemService(StorageManager::class.java)
+        storage.getAllocatableBytes(storage.getUuidForPath(context.filesDir))
+    }.getOrDefault(Long.MAX_VALUE)
+
     private fun chapterName(number: Int): String = context.getString(R.string.chapter_n, number)
 
     private val resolver: ContentResolver get() = context.contentResolver
@@ -75,7 +85,7 @@ class BookImporter(private val context: Context, private val books: BookDao) {
 
             // Sizes a provider doesn't know count as 0, so this only stops imports that surely can't fit.
             val needed = picked.sumOf { it.size.coerceAtLeast(0) } + SPACE_MARGIN_BYTES
-            if (context.filesDir.usableSpace < needed) return@withContext ImportOutcome.NotEnoughSpace
+            if (freeBytes() < needed) return@withContext ImportOutcome.NotEnoughSpace
 
             val id = UUID.randomUUID().toString()
             val dir = bookDir(context, id).apply { mkdirs() }
@@ -125,10 +135,15 @@ class BookImporter(private val context: Context, private val books: BookDao) {
                     ImportedFile(p.name, durationOf(f), marks)
                 }.let { files -> withFoundChapters(files, local.map { it.second }, onFindingChapters) }
                 val planned = ChapterPlan.build(imported, ::chapterName)
-                val title = tags.album ?: tags.title ?: when (source) {
-                    is ImportSource.Folder -> folderName(source.treeUri)
-                    is ImportSource.SingleFile -> null
-                } ?: ChapterPlan.titleFromFileName(picked.first().name)
+                val title = ChapterPlan.bookTitle(
+                    album = tags.album,
+                    trackTitle = tags.title,
+                    folderName = when (source) {
+                        is ImportSource.Folder -> folderName(source.treeUri).orEmpty()
+                        is ImportSource.SingleFile -> null
+                    },
+                    fileName = picked.first().name
+                )
 
                 val book = Book(
                     id = id,

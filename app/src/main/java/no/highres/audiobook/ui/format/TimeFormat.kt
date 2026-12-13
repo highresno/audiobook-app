@@ -2,6 +2,7 @@ package no.highres.audiobook.ui.format
 
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
+import java.util.Locale
 import no.highres.audiobook.R
 
 /** Clock style: 4:05, 1:02:03. */
@@ -10,7 +11,12 @@ fun clock(ms: Long): String {
     val h = s / 3600
     val m = (s % 3600) / 60
     val sec = s % 60
-    return if (h > 0) "%d:%02d:%02d".format(h, m, sec) else "%d:%02d".format(m, sec)
+    // Western digits always, like every other number on the player.
+    return if (h > 0) {
+        String.format(Locale.ROOT, "%d:%02d:%02d", h, m, sec)
+    } else {
+        String.format(Locale.ROOT, "%d:%02d", m, sec)
+    }
 }
 
 /**

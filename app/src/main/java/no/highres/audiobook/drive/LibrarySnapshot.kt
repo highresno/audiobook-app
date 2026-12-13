@@ -16,7 +16,9 @@ data class LibrarySnapshot(
     /** Followed podcasts with their own names, images and settings. Never episodes. */
     val podcasts: List<SnapshotPodcast> = emptyList(),
     /** The You tab's choices. Missing in files from before they were backed up. */
-    val settings: SnapshotSettings? = null
+    val settings: SnapshotSettings? = null,
+    /** Which install wrote this file (a random id per install). Null in files from before it was recorded. */
+    val installId: String? = null
 )
 
 @Serializable

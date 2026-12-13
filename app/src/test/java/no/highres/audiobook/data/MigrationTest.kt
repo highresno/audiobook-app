@@ -3,6 +3,8 @@ package no.highres.audiobook.data
 import android.app.Application
 import android.database.sqlite.SQLiteDatabase
 import androidx.room.Room
+import androidx.sqlite.db.SupportSQLiteDatabase
+import java.lang.reflect.Proxy
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -14,8 +16,8 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 
 /**
- * Opens a database exactly as the first released version (1) made it, and lets Room upgrade it with every
- * migration. Room then checks the result against the entities column by column, as it does on the phone, so a
+ * Opens a database exactly as an older released version (1, 4 or 5) left it, and lets Room upgrade it with the
+ * migrations from there. Room then checks the result against the entities column by column, as it does on the phone, so a
  * migration that does not match its entity fails here instead of stopping the app from opening after an update.
  */
 @RunWith(RobolectricTestRunner::class)
@@ -24,8 +26,20 @@ class MigrationTest {
     private val context: Application = RuntimeEnvironment.getApplication()
 
     @Test
-    fun firstVersionUpgradesToTheCurrentSchemaAndKeepsItsBooks() {
-        val name = "migration-test.db"
+    fun firstVersionUpgradesToTheCurrentSchemaAndKeepsItsBooks() = upgradesFrom(1)
+
+    @Test
+    fun versionFourUpgradesToTheCurrentSchemaAndKeepsItsBooksAndPodcasts() = upgradesFrom(4)
+
+    @Test
+    fun versionFiveUpgradesToTheCurrentSchemaAndKeepsItsBooksAndPodcasts() = upgradesFrom(5)
+
+    /**
+     * Builds a database as version [from] left it (version 1 as that release made it, then the real migrations up
+     * to [from]), with a book in it and, from version 3, a podcast, and lets Room upgrade the rest of the way.
+     */
+    private fun upgradesFrom(from: Int) {
+        val name = "migration-test-$from.db"
         context.deleteDatabase(name)
         val file = context.getDatabasePath(name).apply { parentFile?.mkdirs() }
         SQLiteDatabase.openOrCreateDatabase(file, null).use { db ->
@@ -41,7 +55,18 @@ class MigrationTest {
                     "VALUES ('b1', 0, 'a.mp3', '/x/a.mp3', 10, 3600000, NULL, NULL)"
             )
             db.execSQL("INSERT INTO bookmarks (bookId, positionMs, note, createdAt) VALUES ('b1', 5000, 'Note', 3)")
-            db.version = 1
+            val support = db.asSupport()
+            AppDatabase.ALL_MIGRATIONS.filter { it.endVersion <= from }.forEach { it.migrate(support) }
+            if (from >= 3) {
+                db.execSQL(
+                    "INSERT INTO podcasts (id, feedUrl, title, author, description, imageUrl, customTitle, " +
+                        "customImagePath, customImageDriveId, customImageDrivePath, speed, skipSilence, voiceBoost, " +
+                        "introSkipSec, outroSkipSec, addedAt, lastRefreshedAt) VALUES ('p0', " +
+                        "'https://example.com/old', 'Old show', 'Host', '', NULL, NULL, NULL, NULL, NULL, 1.0, 0, 0, " +
+                        "30, 0, 1, NULL)"
+                )
+            }
+            db.version = from
         }
 
         val room = Room.databaseBuilder(context, AppDatabase::class.java, name)
@@ -56,7 +81,15 @@ class MigrationTest {
                 assertEquals(1_200_000L, book.positionMs)
                 assertEquals(1, room.books().files("b1").size)
                 assertEquals("Note", room.bookmarks().observe("b1").first().single().note)
-                assertEquals(emptyList<Podcast>(), room.podcasts().all())
+                if (from >= 3) {
+                    val old = room.podcasts().get("p0")
+                    assertNotNull(old)
+                    assertEquals("Old show", old!!.title)
+                    assertEquals(30, old.introSkipSec)
+                    assertEquals(false, old.oldestFirst)
+                } else {
+                    assertEquals(emptyList<Podcast>(), room.podcasts().all())
+                }
                 // Version 6: episode bookmarks and each podcast's episode order work on an upgraded database.
                 room.podcasts().insert(Podcast(id = "p1", feedUrl = "https://example.com/feed", title = "Show"))
                 assertEquals(false, room.podcasts().get("p1")!!.oldestFirst)
@@ -85,6 +118,16 @@ class MigrationTest {
             room.close()
         }
     }
+
+    /** Room's migrations only run plain SQL, so the raw database stands in for Room's wrapper. */
+    private fun SQLiteDatabase.asSupport(): SupportSQLiteDatabase = Proxy.newProxyInstance(
+        SupportSQLiteDatabase::class.java.classLoader,
+        arrayOf(SupportSQLiteDatabase::class.java)
+    ) { _, method, args ->
+        check(method.name == "execSQL" && args?.size == 1) { "Migrations only need execSQL, not ${method.name}" }
+        execSQL(args!![0] as String)
+        null
+    } as SupportSQLiteDatabase
 
     private companion object {
         /** What Room created for version 1 (books, files, chapters, bookmarks), from the entities of that release. */

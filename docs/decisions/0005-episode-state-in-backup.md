@@ -25,8 +25,10 @@ Found by the round 15 audit (B7).
      key it doesn't know. Old and new apps then share one file, but every older version must already do this, so it
      only protects versions released after the change.
   Recommended: option 1. Only one phone is involved, and the in-app updater keeps it current.
-- Restore matches an episode by guid, then by audio address without tracking parameters (the same rule the feed
-  refresh uses), after the podcast's first feed refresh. Episodes the feed no longer lists are skipped.
+- Restore matches an episode by guid, then by audio address without scheme, query or case (`EpisodeMatch`, the
+  rule the feed refresh uses since round 17), after the podcast's first feed refresh. Episodes the feed no longer
+  lists are skipped. The refresh also prunes episodes that left the feed only when nothing depends on them (never
+  started, not played, not downloaded, not queued, no bookmark), so every episode this backup would hold survives.
 - Size stays small: a few hundred bytes per started episode. Never-played episodes are left out.
 
 ## Why

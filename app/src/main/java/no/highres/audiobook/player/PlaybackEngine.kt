@@ -3,7 +3,11 @@ package no.highres.audiobook.player
 import android.content.Context
 import android.media.audiofx.LoudnessEnhancer
 import android.net.Uri
+import android.os.Build
 import android.os.SystemClock
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.os.VibratorManager
 import android.util.Log
 import androidx.annotation.OptIn
 import androidx.core.net.toUri
@@ -1025,7 +1029,19 @@ class PlaybackEngine(
         publish()
     }
 
-    private fun onShake() = extendSleep()
+    /** A shake adds ten minutes, with a short buzz so you can tell in the dark that it worked. */
+    private fun onShake() {
+        extendSleep()
+        runCatching {
+            val vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                context.getSystemService(VibratorManager::class.java)?.defaultVibrator
+            } else {
+                @Suppress("DEPRECATION")
+                context.getSystemService(Vibrator::class.java)
+            }
+            vibrator?.vibrate(VibrationEffect.createOneShot(SHAKE_BUZZ_MS, VibrationEffect.DEFAULT_AMPLITUDE))
+        }
+    }
 
     private fun sleepRemaining(): Long? =
         SleepTimerLogic.remainingMs(sleepMode, position(), player.playbackParameters.speed)
@@ -1149,6 +1165,7 @@ class PlaybackEngine(
         private const val SAVE_EVERY_MS = 5_000L
         private const val VOICE_BOOST_GAIN_MB = 600
         private const val RESTART_WITHIN_MS = 5_000L
+        private const val SHAKE_BUZZ_MS = 60L
 
         /**
          * How long playing may go on before a saved place that still can't be placed is given up. Long enough that

@@ -82,10 +82,13 @@ class Updater(
             }
             _state.value = UpdateState.Checking
             try {
-                val update = fetch()
+                val found = fetch()
+                val update = found?.update
                 settings.setUpdateCheckedAt(now)
                 cleanOldFiles(update)
                 _state.value = when {
+                    found == null -> UpdateState.UpToDate(now)
+                    !found.channelHasReleases -> UpdateState.NoReleaseYet(now)
                     update == null -> UpdateState.UpToDate(now)
                     apkFile(update).exists() -> UpdateState.Ready(update)
                     else -> UpdateState.Available(update)
@@ -95,13 +98,20 @@ class Updater(
                 throw e
             } catch (e: Exception) {
                 // No network, or an answer that isn't the release list we expect: never crash the app over it.
-                _state.value = if (current is UpdateState.Ready) current else UpdateState.Failed(null)
+                // A build already found stays on offer: one failed check should not hide it.
+                _state.value = when (current) {
+                    is UpdateState.Ready, is UpdateState.Available -> current
+                    else -> UpdateState.Failed(null)
+                }
                 null
             }
         }
     }
 
-    private suspend fun fetch(): AvailableUpdate? {
+    /** What one look at the release list found. [update] is null when this build is the newest. */
+    private class Found(val update: AvailableUpdate?, val channelHasReleases: Boolean)
+
+    private suspend fun fetch(): Found? {
         val channel = channel() ?: return null
         val request = Request.Builder()
             .url("https://api.github.com/repos/${BuildConfig.UPDATE_REPO}/releases?per_page=40")
@@ -111,7 +121,11 @@ class Updater(
             if (!r.isSuccessful) throw IOException("GitHub answered ${r.code}")
             r.body.string()
         }
-        return Releases.pick(Releases.parse(text), channel, BuildConfig.VERSION_CODE)
+        val releases = Releases.parse(text)
+        return Found(
+            update = Releases.pick(releases, channel, BuildConfig.VERSION_CODE),
+            channelHasReleases = releases.any { it.channel == channel }
+        )
     }
 
     /**
@@ -239,6 +253,9 @@ class Updater(
             val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
                 setAppPackageName(context.packageName)
                 setSize(file.length())
+                // With UPDATE_PACKAGES_WITHOUT_USER_ACTION (in the manifest) Android installs an update of an app
+                // that installed itself without asking. The very first self-install still asks once. Update
+                // ownership is not requested, so installing a build by hand never needs an extra confirm.
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                     setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
                 }

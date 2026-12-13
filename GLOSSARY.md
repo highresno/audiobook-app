@@ -78,3 +78,5 @@ One row per concept. Code names are generic and stable. UI names can change.
 | Episode order | `Podcast.oldestFirst` | data/Podcast.kt | Per podcast: Newest first (default) or Oldest first on the podcast page. In `library.json`. |
 | ID3 chapters | `Id3Chapters` | importer/Id3Chapters.kt | Chapter marks stored in an MP3's ID3v2 tag (`CHAP` frames). Used at import instead of found chapters. |
 | Remove played downloads | `PlayedDownloads`, `PlayedDownloadsWorker` | podcast/ | You-tab setting (Never, 1 day, 7 days): a daily job removes the downloads of episodes played that long ago. |
+| Install id | `DriveSync.installId()`, `LibrarySnapshot.installId` | drive/ | A random id for this install, written into `library.json`. A backup from another install is merged (`LibraryMerge`), never overwritten. |
+| Episode match | `EpisodeMatch` | podcast/EpisodeMatch.kt | How a refresh finds an episode it already has: by guid, then by its normalised audio address. |

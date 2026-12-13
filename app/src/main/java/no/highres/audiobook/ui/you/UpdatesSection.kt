@@ -64,6 +64,11 @@ fun UpdatesSection() {
                     DateUtils.getRelativeTimeSpanString(s.checkedAt).toString()
                 )
 
+                is UpdateState.NoReleaseYet -> stringResource(
+                    R.string.update_no_release_yet,
+                    DateUtils.getRelativeTimeSpanString(s.checkedAt).toString()
+                )
+
                 is UpdateState.Available -> stringResource(R.string.update_available, s.update.release.versionName)
 
                 is UpdateState.Downloading -> stringResource(

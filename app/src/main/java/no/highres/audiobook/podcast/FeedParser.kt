@@ -21,7 +21,9 @@ data class Feed(
     val imageUrl: String?,
     val items: List<FeedItem>,
     /** The address the publisher moved the feed to (itunes:new-feed-url), if any. */
-    val newFeedUrl: String? = null
+    val newFeedUrl: String? = null,
+    /** False when the feed was cut off: its items are then not the whole list, so nothing is pruned from it. */
+    val complete: Boolean = true
 )
 
 /** One playable item in a feed. Items without audio are left out. */
@@ -64,7 +66,8 @@ object FeedParser {
             description = plainText(handler.description).take(MAX_DESCRIPTION),
             imageUrl = handler.imageUrl,
             items = handler.items.distinctBy { it.guid },
-            newFeedUrl = handler.newFeedUrl
+            newFeedUrl = handler.newFeedUrl,
+            complete = ok
         )
     }
 

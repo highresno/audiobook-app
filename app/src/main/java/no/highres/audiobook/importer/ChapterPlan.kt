@@ -27,10 +27,12 @@ object ChapterPlan {
             if (marks.isEmpty()) {
                 out += PlannedChapter(titleFromFileName(file.name), offset, offset + file.durationMs, index)
             } else {
-                val withStart = if (marks.first().startMs > 0) {
-                    listOf(FileChapterMark(titleFromFileName(file.name), 0)) + marks
-                } else {
-                    marks
+                // Encoders often put the first mark a moment after 0; that is the start, not a tiny extra chapter.
+                val withStart = when {
+                    marks.first().startMs <= FIRST_MARK_TOLERANCE_MS ->
+                        listOf(marks.first().copy(startMs = 0)) + marks.drop(1)
+
+                    else -> listOf(FileChapterMark(titleFromFileName(file.name), 0)) + marks
                 }
                 withStart.forEachIndexed { k, m ->
                     val end = if (k + 1 <
@@ -52,6 +54,23 @@ object ChapterPlan {
         }
         return out
     }
+
+    /**
+     * The book's title at import. A folder is a book, so its album tag or its own name beats the first track's
+     * title ("01 Chapter One"); a single file uses its album, then its title tag, then its file name.
+     */
+    fun bookTitle(album: String?, trackTitle: String?, folderName: String?, fileName: String): String {
+        val fromTags = album?.takeIf { it.isNotBlank() }
+        return if (folderName != null) {
+            fromTags ?: folderName.takeIf { it.isNotBlank() } ?: trackTitle?.takeIf { it.isNotBlank() }
+                ?: titleFromFileName(fileName)
+        } else {
+            fromTags ?: trackTitle?.takeIf { it.isNotBlank() } ?: titleFromFileName(fileName)
+        }
+    }
+
+    /** A first chapter mark this close to 0 counts as the start of the file. */
+    const val FIRST_MARK_TOLERANCE_MS = 1_500L
 
     /** "03 - The Long Road.mp3" -> "The Long Road". Falls back to the bare name. */
     fun titleFromFileName(name: String): String {

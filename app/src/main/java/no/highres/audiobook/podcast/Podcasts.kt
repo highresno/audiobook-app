@@ -152,15 +152,28 @@ class Podcasts(private val context: Context, private val dao: PodcastDao, privat
         dao.updateFromFeed(id, f.title, f.author, f.description, f.imageUrl ?: p.imageUrl, System.currentTimeMillis())
         // The publisher moved the feed: follow it there from now on. The podcast keeps its id and episodes.
         PodcastIds.movedFeed(p.feedUrl, f.newFeedUrl)?.let { dao.setFeedUrl(id, it) }
-        val known = dao.episodeIds(id).toSet()
-        val (old, fresh) = f.items.partition { PodcastIds.episodeId(id, it.guid) in known }
+        val stored = dao.episodeAddresses(id)
+        val matched = EpisodeMatch.match(id, f.items, stored.map { EpisodeMatch.Stored(it.id, it.audioUrl) })
+        val old = f.items.zip(matched).mapNotNull { (item, storedId) ->
+            storedId?.let { item.toEpisode(id, isNew = false).copy(id = it) }
+        }
+        val fresh = f.items.zip(matched).filter { it.second == null }.map { it.first }
+        // Episodes that left the feed go, unless something depends on them (see untouchedEpisodeIds). A cut-off
+        // or empty feed prunes nothing: its list may simply be incomplete.
+        val inFeed = matched.filterNotNull().toSet()
+        val gone = if (f.complete && f.items.isNotEmpty()) {
+            dao.untouchedEpisodeIds(id).filter { it !in inFeed }
+        } else {
+            emptyList()
+        }
         // A podcast followed with an empty feed should not light up its whole back catalogue later.
         // Unfollowed while the feed loaded: its episodes have nowhere to go, which is fine.
         if (dao.get(id) == null) return false
         runCatching {
             dao.applyFeedRefresh(
-                old.map { it.toEpisode(id, isNew = false) },
-                fresh.map { it.toEpisode(id, isNew = known.isNotEmpty()) }
+                old,
+                fresh.map { it.toEpisode(id, isNew = stored.isNotEmpty()) },
+                gone
             )
         }.onSuccess {
             // Kept only once the episodes are stored, so a "not changed" answer never hides episodes never saved.

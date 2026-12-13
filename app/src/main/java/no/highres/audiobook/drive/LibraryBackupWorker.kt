@@ -59,12 +59,19 @@ class LibraryBackupWorker(context: Context, params: WorkerParameters) : Coroutin
                 } || imagesLeft
             }
             val existing = api.findFile(DriveSync.LIBRARY_FILE, rootId)
+            val current = existing?.let { api.downloadText(it.id) }
             // A library.json from a newer version of the app is never overwritten by this older one.
-            if (existing != null && LibrarySnapshotJson.isNewer(api.downloadText(existing.id))) {
+            if (current != null && LibrarySnapshotJson.isNewer(current)) {
                 Log.w(TAG, "library.json was written by a newer app version; not overwriting it")
                 return Result.success()
             }
-            val text = LibrarySnapshotJson.encode(container.drive.snapshot())
+            // Another phone may have written it last: its books and podcasts that this phone lacks are kept.
+            val mine = container.drive.snapshot()
+            val merged = LibraryMerge.merge(mine, current?.let { LibrarySnapshotJson.decode(it) })
+            if (merged.books.size != mine.books.size || merged.podcasts.size != mine.podcasts.size) {
+                Log.w(TAG, "library.json was written by another install; keeping its extra books and podcasts")
+            }
+            val text = LibrarySnapshotJson.encode(merged)
             api.putSmallFile(existing?.id, DriveSync.LIBRARY_FILE, rootId, "application/json", text.toByteArray())
             container.settings.setLastBackupAt(System.currentTimeMillis())
             // A change that arrived while this ran has already queued a follow-up backup (DriveSync.scheduleBackup).

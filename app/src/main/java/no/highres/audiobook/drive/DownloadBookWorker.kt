@@ -75,6 +75,11 @@ class DownloadBookWorker(context: Context, params: WorkerParameters) : Coroutine
                 }
                 done += f.sizeBytes
             }
+            // Drive disconnected while the last file finished: disconnect already freed the book and deleted
+            // its files, so it must not come back as playable with audio that is gone.
+            val stillHere = container.settings.driveNow().connected &&
+                books.files(bookId).all { File(it.localPath).exists() }
+            if (!stillHere) return Result.failure()
             books.setStorage(bookId, StorageState.BACKED_UP)
             Result.success()
         } catch (_: DriveAuthException) {

@@ -85,6 +85,24 @@ interface PodcastDao {
     @Query("SELECT id FROM episodes WHERE podcastId = :podcastId")
     suspend fun episodeIds(podcastId: String): List<String>
 
+    @Query("SELECT id, audioUrl FROM episodes WHERE podcastId = :podcastId")
+    suspend fun episodeAddresses(podcastId: String): List<EpisodeAddress>
+
+    /**
+     * Episodes nothing depends on: never started, not played, not downloaded, not in Up next, no bookmark.
+     * Only these may go when they leave the feed.
+     */
+    @Query(
+        "SELECT id FROM episodes WHERE podcastId = :podcastId AND download = 'NONE' AND played = 0 " +
+            "AND positionMs = 0 AND lastPlayedAt IS NULL " +
+            "AND id NOT IN (SELECT itemId FROM queue_items) " +
+            "AND id NOT IN (SELECT episodeId FROM episode_bookmarks)"
+    )
+    suspend fun untouchedEpisodeIds(podcastId: String): List<String>
+
+    @Query("DELETE FROM episodes WHERE id IN (:ids)")
+    suspend fun deleteEpisodes(ids: List<String>)
+
     @Query("SELECT COUNT(*) FROM episodes WHERE podcastId = :podcastId")
     suspend fun episodeCount(podcastId: String): Int
 
@@ -117,11 +135,12 @@ interface PodcastDao {
      * instead of once per episode.
      */
     @Transaction
-    suspend fun applyFeedRefresh(known: List<Episode>, fresh: List<Episode>) {
+    suspend fun applyFeedRefresh(known: List<Episode>, fresh: List<Episode>, gone: List<String> = emptyList()) {
         known.forEach {
             updateEpisodeFromFeed(it.id, it.title, it.audioUrl, it.mimeType, it.publishedAt, it.imageUrl, it.durationMs)
         }
         insertEpisodes(fresh)
+        gone.chunked(DELETE_CHUNK).forEach { deleteEpisodes(it) }
     }
 
     /** The episode listened to most recently and not played to the end. */
@@ -160,6 +179,13 @@ interface PodcastDao {
     @Query("UPDATE episodes SET download = :state, localPath = :localPath WHERE id = :id")
     suspend fun setDownload(id: String, state: DownloadState, localPath: String?)
 
+    /**
+     * Marks a finished download, unless Remove download (which sets NONE) got there first. Returns the rows
+     * changed: 0 means the download was removed meanwhile and the file should go.
+     */
+    @Query("UPDATE episodes SET download = 'DONE', localPath = :localPath WHERE id = :id AND download != 'NONE'")
+    suspend fun finishDownload(id: String, localPath: String): Int
+
     @Query("SELECT * FROM episodes WHERE podcastId = :podcastId AND localPath IS NOT NULL")
     suspend fun withLocalFiles(podcastId: String): List<Episode>
 
@@ -168,4 +194,12 @@ interface PodcastDao {
 
     @Query("SELECT * FROM episodes WHERE download = 'QUEUED' OR download = 'DOWNLOADING'")
     suspend fun pendingDownloads(): List<Episode>
+
+    private companion object {
+        /** Stays well under SQLite's limit on query arguments. */
+        const val DELETE_CHUNK = 500
+    }
 }
+
+/** A stored episode's id and audio address, for matching feed items (see EpisodeMatch). */
+data class EpisodeAddress(val id: String, val audioUrl: String)

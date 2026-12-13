@@ -405,6 +405,19 @@ class DriveSync(
     /** Books from library.json that could not be restored (see [restoreMissing]). */
     private val carriedBooks = CarriedBooks(File(context.filesDir, "drive/carried-books.json"))
 
+    /**
+     * A random id for this install, kept in filesDir. library.json records it, so a backup can tell when another
+     * phone (for example the old one during a phone switch) wrote the file last.
+     */
+    suspend fun installId(): String = withContext(Dispatchers.IO) {
+        val file = File(context.filesDir, INSTALL_ID_FILE)
+        file.takeIf { it.exists() }?.readText()?.trim()?.takeIf { it.isNotEmpty() }
+            ?: java.util.UUID.randomUUID().toString().also {
+                file.parentFile?.mkdirs()
+                file.writeText(it)
+            }
+    }
+
     /** Builds what goes into library.json. */
     suspend fun snapshot(): LibrarySnapshot {
         val books = db.books().all()
@@ -415,6 +428,7 @@ class DriveSync(
         if (carried.size != loaded.size) carriedBooks.save(carried)
         return LibrarySnapshot(
             savedAt = System.currentTimeMillis(),
+            installId = installId(),
             books = carried + books.map { b ->
                 SnapshotBook(
                     id = b.id,
@@ -632,6 +646,8 @@ class DriveSync(
 
         /** In filesDir once this install has connected Drive; see [connectNow]. */
         private const val RESTORED_MARKER = "drive-restored"
+
+        private const val INSTALL_ID_FILE = "drive/install-id"
 
         fun uploadName(bookId: String) = "upload-$bookId"
 

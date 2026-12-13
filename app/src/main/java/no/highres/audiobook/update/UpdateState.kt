@@ -11,6 +11,9 @@ sealed interface UpdateState {
 
     data class UpToDate(val checkedAt: Long) : UpdateState
 
+    /** The chosen channel has never published a build (stable stays empty until main is released). */
+    data class NoReleaseYet(val checkedAt: Long) : UpdateState
+
     data class Available(val update: AvailableUpdate) : UpdateState
 
     data class Downloading(val update: AvailableUpdate, val fraction: Float) : UpdateState

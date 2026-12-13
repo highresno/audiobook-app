@@ -32,6 +32,7 @@ import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import no.highres.audiobook.auto.CarLibrary
+import no.highres.audiobook.auto.TrustedCallers
 import no.highres.audiobook.importer.ImportState
 import no.highres.audiobook.player.PlaybackService
 import no.highres.audiobook.settings.PlaybackPrefs
@@ -128,7 +129,7 @@ class MainActivity : ComponentActivity() {
             ACTION_OPEN_SLEEP -> container.playerRequest.value = PlayerRequest.SLEEP_TIMER
 
             MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH ->
-                playFromSearch(intent.getStringExtra(SearchManager.QUERY))
+                playFromSearch(intent.getStringExtra(SearchManager.QUERY), play = fromAssistant())
         }
         if (!UpdateNotification.isOwnInstallIntent(this, intent)) return
         val updater = (application as AudiobookApp).container.updater
@@ -140,8 +141,20 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    /** Plays what voice search asked for, or continues the last item when it named nothing, then opens the player. */
-    private fun playFromSearch(query: String?) {
+    /**
+     * Whether the voice search came from the assistant or the system. Any app can send this request; only those
+     * start sound on their own, anyone else just opens the player with the match ready to play.
+     */
+    private fun fromAssistant(): Boolean {
+        val from = referrer?.takeIf { it.scheme == "android-app" }?.host ?: return false
+        return from == packageName || from in TrustedCallers.KNOWN
+    }
+
+    /**
+     * Finds what voice search asked for, or the last item when it named nothing, and opens the player. Starts it
+     * when [play] (the assistant asked).
+     */
+    private fun playFromSearch(query: String?, play: Boolean) {
         val container = (application as AudiobookApp).container
         container.appScope.launch {
             val library = CarLibrary(applicationContext, container.db, container.upNext)
@@ -149,7 +162,7 @@ class MainActivity : ComponentActivity() {
                 ?: container.engine.loadedId()
                 ?: container.listening.lastPlayableId()
                 ?: return@launch
-            if (container.engine.load(id, play = true)) container.playerRequest.value = PlayerRequest.PLAYER
+            if (container.engine.load(id, play = play)) container.playerRequest.value = PlayerRequest.PLAYER
         }
     }
 
