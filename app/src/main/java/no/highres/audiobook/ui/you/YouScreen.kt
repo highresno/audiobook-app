@@ -33,7 +33,9 @@ import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import no.highres.audiobook.R
+import no.highres.audiobook.data.BookStatus
 import no.highres.audiobook.stats.Stats
 import no.highres.audiobook.ui.LocalContainer
 import no.highres.audiobook.ui.components.Group
@@ -63,8 +65,11 @@ fun YouScreen(onOpenPlayer: () -> Unit, onOpenSettings: () -> Unit) {
         // Recomputed when listening is saved and when the day changes, so "today" is never yesterday.
         val stats by remember {
             // Worked out off the main thread: a year of listening is thousands of rows, saved every few seconds.
-            combine(container.db.sessions().observeSince(since), dayChanges()) { sessions, _ ->
-                Stats.compute(sessions, System.currentTimeMillis(), ZoneId.systemDefault())
+            val notFinished = container.db.books().observeAll()
+                .map { books -> books.filter { it.status != BookStatus.FINISHED }.map { it.id }.toSet() }
+                .distinctUntilChanged()
+            combine(container.db.sessions().observeSince(since), notFinished, dayChanges()) { sessions, open, _ ->
+                Stats.compute(sessions, System.currentTimeMillis(), ZoneId.systemDefault(), open)
             }.conflate().flowOn(Dispatchers.Default).distinctUntilChanged()
         }.collectAsState(initial = null)
         stats?.let { StatsSection(it) }

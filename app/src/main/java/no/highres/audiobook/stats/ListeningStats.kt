@@ -26,7 +26,16 @@ object Stats {
     /** A day counts for the streak once this much was listened to. */
     const val STREAK_MIN_MS = 60_000L
 
-    fun compute(sessions: List<ListenSession>, nowMs: Long, zone: ZoneId): ListeningStats {
+    /**
+     * [notFinishedIds] are books in the library that are not finished now: a book marked "not finished" after it
+     * ended no longer counts as finished this year. A book deleted since still counts.
+     */
+    fun compute(
+        sessions: List<ListenSession>,
+        nowMs: Long,
+        zone: ZoneId,
+        notFinishedIds: Set<String> = emptySet()
+    ): ListeningStats {
         val today = day(nowMs, zone)
         val weekStart = today.minusDays(6)
         val byDay = sessions.groupBy { day(it.startedAt, zone) }.mapValues { (_, list) -> list.sumOf { it.listenedMs } }
@@ -37,6 +46,7 @@ object Stats {
             streakDays = streak(byDay, today),
             booksFinishedThisYear = sessions
                 .filter { it.endReason == SessionEnd.FINISHED && !isEpisode(it.itemId) }
+                .filter { it.itemId !in notFinishedIds }
                 .filter { day(it.endedAt, zone).year == today.year }
                 .map { it.itemId }
                 .distinct()

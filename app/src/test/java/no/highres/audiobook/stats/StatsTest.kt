@@ -68,6 +68,17 @@ class StatsTest {
     }
 
     @Test
+    fun aBookMarkedNotFinishedLaterNoLongerCountsAsFinished() {
+        val sessions = listOf(
+            session(1, 10, item = "b1", end = SessionEnd.FINISHED),
+            session(2, 10, item = "b2", end = SessionEnd.FINISHED)
+        )
+        assertEquals(1, Stats.compute(sessions, now, zone, notFinishedIds = setOf("b1")).booksFinishedThisYear)
+        // A book no longer in the library (deleted) still counts.
+        assertEquals(2, Stats.compute(sessions, now, zone, notFinishedIds = setOf("b3")).booksFinishedThisYear)
+    }
+
+    @Test
     fun timeSavedIsWhatSpeedSkippedButNeverMoreThanTopSpeedAllows() {
         // 30 minutes of book in 20 minutes of listening at 1.5x.
         assertEquals(10 * min, Stats.compute(listOf(session(0, 20, content = 30 * min)), now, zone).savedThisWeekMs)
