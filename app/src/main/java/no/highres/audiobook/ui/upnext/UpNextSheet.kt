@@ -2,6 +2,7 @@ package no.highres.audiobook.ui.upnext
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -14,6 +15,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -21,6 +23,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -46,12 +49,12 @@ import no.highres.audiobook.ui.components.Toast
 import no.highres.audiobook.ui.components.ToastHost
 import no.highres.audiobook.ui.format.hoursMinutes
 import no.highres.audiobook.ui.format.timeLeftMs
+import no.highres.audiobook.ui.theme.Panel
 import no.highres.audiobook.ui.theme.Radius
 import no.highres.audiobook.ui.theme.Space
 import no.highres.audiobook.ui.theme.Theme
 
 private val ROW_COVER = 44.dp
-private val LIST_MAX = 460.dp
 
 /**
  * Up next: books and episodes that play when the current item ends. Play now, remove, and long-press a row to
@@ -138,6 +141,8 @@ private fun QueueList(
     var dragged by remember { mutableStateOf<String?>(null) }
     var offset by remember { mutableFloatStateOf(0f) }
     var rowPx by remember { mutableFloatStateOf(0f) }
+    var viewportPx by remember { mutableFloatStateOf(0f) }
+    val scroll = rememberScrollState()
     val moveUp = stringResource(R.string.move_up)
     val moveDown = stringResource(R.string.move_down)
 
@@ -148,7 +153,26 @@ private fun QueueList(
         onMove(from, to)
     }
 
-    Column(Modifier.heightIn(max = LIST_MAX).verticalScroll(rememberScrollState())) {
+    // While a row is held near the top or bottom edge, the list scrolls under it, so a long queue can be reordered
+    // end to end. The row moves with the scroll, so it stays under the finger.
+    LaunchedEffect(dragged) {
+        val id = dragged ?: return@LaunchedEffect
+        while (true) {
+            withFrameNanos { }
+            val index = shown.indexOfFirst { it.itemId == id }
+            if (index < 0) break
+            val top = index * rowPx + offset - scroll.value
+            val step = QueueOrder.edgeScroll(top, rowPx, viewportPx)
+            if (step != 0f) offset += scroll.scrollBy(step)
+        }
+    }
+
+    Column(
+        Modifier
+            .heightIn(max = Panel.listMax)
+            .onSizeChanged { viewportPx = it.height.toFloat() }
+            .verticalScroll(scroll)
+    ) {
         shown.forEachIndexed { index, entry ->
             key(entry.itemId) {
                 val isDragged = dragged == entry.itemId

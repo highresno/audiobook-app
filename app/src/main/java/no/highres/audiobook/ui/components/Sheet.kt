@@ -18,6 +18,7 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import no.highres.audiobook.ui.theme.Mark
 import no.highres.audiobook.ui.theme.Radius
 import no.highres.audiobook.ui.theme.Space
 import no.highres.audiobook.ui.theme.Theme
@@ -66,7 +67,7 @@ fun Sheet(
 fun GrabHandle(modifier: Modifier = Modifier) {
     Box(
         modifier
-            .size(width = 36.dp, height = 4.dp)
-            .background(Theme.colors.borderControl, RoundedCornerShape(2.dp))
+            .size(width = Mark.handleWidth, height = Mark.handleHeight)
+            .background(Theme.colors.borderControl, RoundedCornerShape(Radius.full))
     )
 }

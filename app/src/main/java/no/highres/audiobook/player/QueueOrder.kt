@@ -19,6 +19,22 @@ object QueueOrder {
     }
 
     /**
+     * How far the list scrolls this frame while a row is held [topPx] below the top of a list [viewportPx] tall:
+     * towards the edge the row is within one row of, faster the closer it gets, so a row can reach any place.
+     */
+    fun edgeScroll(topPx: Float, rowPx: Float, viewportPx: Float): Float {
+        if (rowPx <= 0f || viewportPx <= rowPx * 2) return 0f
+        val maxStep = rowPx / 6
+        val intoTop = rowPx - topPx
+        val intoBottom = topPx + rowPx * 2 - viewportPx
+        return when {
+            intoTop > 0f -> -maxStep * (intoTop / rowPx).coerceAtMost(1f)
+            intoBottom > 0f -> maxStep * (intoBottom / rowPx).coerceAtMost(1f)
+            else -> 0f
+        }
+    }
+
+    /**
      * Which queued ids Up next may start after [endedId] finished: never the item that just ended (queued while it
      * played), which would start it over at once. That one is done, so it leaves the queue.
      */

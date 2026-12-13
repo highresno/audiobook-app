@@ -41,4 +41,5 @@ Reusable Compose building blocks. Check here before creating a new one. Add a ro
 | Http / Call.await | net/Http.kt | The one shared OkHttp base (`Http.base.newBuilder()` for own timeouts) and a call that stops when its coroutine is cancelled. |
 | ThinSlider | ui/components/ThinSlider.kt | The prototype's thin slider on Material's slider. `SliderLook.SCRUBBER` for the player's position, `SliderLook.CONTROL` for settings such as speed. |
 | ConfirmActions | ui/components/ConfirmActions.kt | The foot of a confirm sheet: quiet Cancel and the action as a pill, outlined red when `danger`. |
-| CoverSize | ui/theme/Tokens.kt | Every cover size (mini, edit, row, gridMin, podcast, book, playerMax). |
+| CoverSize | ui/theme/Tokens.kt | Every cover size (mini, edit, row, gridMin, podcast, book, playerMax, pick). |
+| LineWidth / Mark / Panel | ui/theme/Tokens.kt | Line widths (hairline, control, bold), small marks (grab handle, new dot) and fixed heights in sheets (`Panel.listMax` for every scrolling list in a sheet, `Panel.chart`). |

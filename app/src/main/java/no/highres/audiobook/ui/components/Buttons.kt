@@ -26,13 +26,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import no.highres.audiobook.R
 import no.highres.audiobook.ui.theme.IconSize
+import no.highres.audiobook.ui.theme.LineWidth
 import no.highres.audiobook.ui.theme.Radius
 import no.highres.audiobook.ui.theme.Space
 import no.highres.audiobook.ui.theme.Theme
@@ -71,7 +75,7 @@ fun SecondaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modi
         modifier
             .heightIn(min = TouchTarget + Space.s1)
             .clip(RoundedCornerShape(Radius.md))
-            .border(1.dp, c.borderControl, RoundedCornerShape(Radius.md))
+            .border(LineWidth.hairline, c.borderControl, RoundedCornerShape(Radius.md))
             .clickable(role = Role.Button, onClick = onClick)
             .padding(horizontal = Space.s5),
         contentAlignment = Alignment.Center
@@ -99,7 +103,15 @@ fun SmallButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier
                 .padding(vertical = gap)
                 .heightIn(min = TouchTarget - gap * 2)
                 .clip(shape)
-                .then(if (primary) Modifier.background(c.text) else Modifier.border(1.dp, c.borderControl, shape))
+                .then(
+                    if (primary) {
+                        Modifier.background(
+                            c.text
+                        )
+                    } else {
+                        Modifier.border(LineWidth.hairline, c.borderControl, shape)
+                    }
+                )
                 .indication(interaction, ripple())
                 .padding(horizontal = Space.s4),
             contentAlignment = Alignment.Center
@@ -139,12 +151,13 @@ fun RoundTextButton(text: String, label: String, onClick: () -> Unit, modifier: 
         modifier
             .size(size)
             .clip(CircleShape)
-            .border(1.5.dp, c.borderControl, CircleShape)
+            .border(LineWidth.control, c.borderControl, CircleShape)
             .clickable(role = Role.Button, onClick = onClick)
             .semantics { contentDescription = label },
         contentAlignment = Alignment.Center
     ) {
-        Text(text, style = Theme.type.bodyStrong, color = c.text)
+        // The label already says "Skip back 15 seconds"; the "-15" text is not read a second time.
+        Text(text, style = Theme.type.bodyStrong, color = c.text, modifier = Modifier.clearAndSetSemantics { })
     }
 }
 
@@ -160,6 +173,7 @@ fun PlayButton(
 ) {
     val c = Theme.colors
     val showRing = rememberSlowBuffering(buffering)
+    val loading = stringResource(R.string.loading)
     Box(modifier, contentAlignment = Alignment.Center) {
         Box(
             Modifier
@@ -169,7 +183,11 @@ fun PlayButton(
                 .clip(CircleShape)
                 .background(c.text)
                 .clickable(role = Role.Button, onClick = onClick)
-                .semantics { contentDescription = label },
+                .semantics {
+                    contentDescription = label
+                    // TalkBack says "Loading" while a stream connects, the same moment the ring shows.
+                    if (showRing) stateDescription = loading
+                },
             contentAlignment = Alignment.Center
         ) {
             Icon(
@@ -189,7 +207,7 @@ fun PlayButton(
             CircularProgressIndicator(
                 modifier = Modifier.size(size + Space.s2),
                 color = c.accent,
-                strokeWidth = 2.dp,
+                strokeWidth = LineWidth.bold,
                 trackColor = Color.Transparent
             )
         }

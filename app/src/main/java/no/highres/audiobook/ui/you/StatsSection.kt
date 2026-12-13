@@ -20,13 +20,13 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.dp
 import java.time.LocalDate
 import java.time.format.TextStyle
 import java.util.Locale
 import no.highres.audiobook.R
 import no.highres.audiobook.stats.ListeningStats
 import no.highres.audiobook.ui.format.hoursMinutes
+import no.highres.audiobook.ui.theme.Panel
 import no.highres.audiobook.ui.theme.Radius
 import no.highres.audiobook.ui.theme.Space
 import no.highres.audiobook.ui.theme.Theme
@@ -82,7 +82,7 @@ private fun WeekBars(days: List<Long>) {
     Row(
         Modifier
             .fillMaxWidth()
-            .height(120.dp)
+            .height(Panel.chart)
             .padding(top = Space.s4)
             .semantics { contentDescription = described },
         horizontalArrangement = Arrangement.spacedBy(Space.s2)

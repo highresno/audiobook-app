@@ -122,6 +122,32 @@ object CoverSize {
 
     /** The player, at most. */
     val playerMax = 360.dp
+
+    /** A cover offered while looking up a book's details. */
+    val pick = 112.dp
+}
+
+/** Line widths, one scale for the whole app: hairline borders, control outlines, and rings and progress lines. */
+object LineWidth {
+    val hairline = 1.dp
+    val control = 1.5.dp
+    val bold = 2.dp
+}
+
+/** Small fixed marks: the sheet grab handle and the dot that marks something new. */
+object Mark {
+    val handleWidth = 36.dp
+    val handleHeight = 4.dp
+    val dot = 6.dp
+}
+
+/** Fixed heights inside sheets and panels. */
+object Panel {
+    /** The tallest a scrolling list in a sheet gets, so the sheet never covers the whole screen. */
+    val listMax = 460.dp
+
+    /** The weekly listening chart. */
+    val chart = 120.dp
 }
 
 /** Minimum touch target on touch screens. */

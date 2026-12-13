@@ -62,6 +62,8 @@ import no.highres.audiobook.ui.format.speedLabel
 import no.highres.audiobook.ui.format.timeLeftMs
 import no.highres.audiobook.ui.theme.CoverSize
 import no.highres.audiobook.ui.theme.IconSize
+import no.highres.audiobook.ui.theme.LineWidth
+import no.highres.audiobook.ui.theme.Mark
 import no.highres.audiobook.ui.theme.Radius
 import no.highres.audiobook.ui.theme.Space
 import no.highres.audiobook.ui.theme.Theme
@@ -287,7 +289,7 @@ private fun EpisodeRow(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(Space.s1)
             ) {
-                if (e.isNew) Box(Modifier.size(6.dp).clip(CircleShape).background(c.accent))
+                if (e.isNew) Box(Modifier.size(Mark.dot).clip(CircleShape).background(c.accent))
                 Text(dayText(e.publishedAt), style = Theme.type.caption, color = c.textMuted)
             }
             Text(
@@ -357,7 +359,7 @@ private fun DownloadMark(e: Episode) {
                 if (f == null) {
                     CircularProgressIndicator(
                         color = c.textMuted,
-                        strokeWidth = 2.dp,
+                        strokeWidth = LineWidth.bold,
                         modifier = Modifier.size(IconSize.md)
                     )
                 } else {
@@ -365,7 +367,7 @@ private fun DownloadMark(e: Episode) {
                         progress = { f },
                         color = c.accent,
                         trackColor = c.border,
-                        strokeWidth = 2.dp,
+                        strokeWidth = LineWidth.bold,
                         modifier = Modifier.size(IconSize.md)
                     )
                 }

@@ -58,6 +58,7 @@ import no.highres.audiobook.ui.components.fieldColors
 import no.highres.audiobook.ui.format.clock
 import no.highres.audiobook.ui.format.speedLabel
 import no.highres.audiobook.ui.theme.IconSize
+import no.highres.audiobook.ui.theme.Panel
 import no.highres.audiobook.ui.theme.Space
 import no.highres.audiobook.ui.theme.Theme
 
@@ -273,7 +274,7 @@ fun ChaptersSheet(
                 )
             }
         }
-        LazyColumn(state = listState, modifier = Modifier.heightIn(max = 520.dp)) {
+        LazyColumn(state = listState, modifier = Modifier.heightIn(max = Panel.listMax)) {
             itemsIndexed(chapters, key = { _, ch -> ch.index }) { i, ch ->
                 ListRow(
                     title = ch.title,
@@ -549,7 +550,7 @@ fun BookmarksSheet(now: NowPlaying, onDismiss: () -> Unit) {
             )
         }
         if (editing == null) {
-            LazyColumn(Modifier.heightIn(max = 420.dp)) {
+            LazyColumn(Modifier.heightIn(max = Panel.listMax)) {
                 itemsIndexed(marks, key = { _, m -> m.id }) { _, m ->
                     val ch = now.chapters.getOrNull(chapterAt(now.chapters.map { it.startMs }, m.positionMs))
                     ListRow(

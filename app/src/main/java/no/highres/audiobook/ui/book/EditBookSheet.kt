@@ -246,7 +246,7 @@ fun EditBookSheet(
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         colors = fieldColors,
-                        modifier = Modifier.width(96.dp)
+                        modifier = Modifier.width(NUMBER_FIELD)
                     )
                 }
                 if (saveFailed) {
@@ -323,12 +323,12 @@ private fun OnlineMatches(
             items(matches) { m ->
                 Column(
                     Modifier
-                        .width(112.dp)
+                        .width(CoverSize.pick)
                         .clip(RoundedCornerShape(Radius.md))
                         .clickable(role = Role.Button) { onPick(m) },
-                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                    verticalArrangement = Arrangement.spacedBy(Space.s1)
                 ) {
-                    Box(Modifier.size(112.dp).clip(RoundedCornerShape(Radius.md)).background(c.surface)) {
+                    Box(Modifier.size(CoverSize.pick).clip(RoundedCornerShape(Radius.md)).background(c.surface)) {
                         if (m.coverUrl != null) {
                             AsyncImage(
                                 model = m.coverUrl,
@@ -367,3 +367,6 @@ private fun OnlineMatches(
         }
     }
 }
+
+/** Wide enough for a series number such as 12.5. */
+private val NUMBER_FIELD = 96.dp

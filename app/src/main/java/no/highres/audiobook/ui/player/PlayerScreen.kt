@@ -3,6 +3,7 @@ package no.highres.audiobook.ui.player
 import android.content.Context
 import android.media.MediaRouter2
 import android.os.Build
+import androidx.activity.compose.BackHandler
 import androidx.annotation.RequiresApi
 import androidx.annotation.StringRes
 import androidx.compose.animation.core.Animatable
@@ -90,6 +91,7 @@ import no.highres.audiobook.ui.podcasts.EditPodcastSheet
 import no.highres.audiobook.ui.podcasts.dayText
 import no.highres.audiobook.ui.theme.CoverSize
 import no.highres.audiobook.ui.theme.IconSize
+import no.highres.audiobook.ui.theme.LineWidth
 import no.highres.audiobook.ui.theme.Motion
 import no.highres.audiobook.ui.theme.Radius
 import no.highres.audiobook.ui.theme.Space
@@ -104,6 +106,8 @@ private enum class PlayerSheet { SPEED, SLEEP, CHAPTERS, MORE, BOOKMARKS, BOOKMA
 @Composable
 fun PlayerScreen(now: NowPlaying, onClose: () -> Unit, opening: Boolean = true) {
     val engine = LocalContainer.current.engine
+    // Composed after the screens underneath, so Back closes the player first, not a search or list it covers.
+    BackHandler(enabled = opening) { onClose() }
     // A light tick under the thumb confirms play, pause and skips, also with the eyes closed in bed.
     val haptics = LocalHapticFeedback.current
     val tick = { haptics.performHapticFeedback(HapticFeedbackType.VirtualKey) }
@@ -239,7 +243,7 @@ fun PlayerScreen(now: NowPlaying, onClose: () -> Unit, opening: Boolean = true) 
                         modifier = Modifier
                             .padding(top = Space.s2)
                             .clip(RoundedCornerShape(Radius.full))
-                            .border(1.dp, c.border, RoundedCornerShape(Radius.full))
+                            .border(LineWidth.hairline, c.border, RoundedCornerShape(Radius.full))
                             .padding(horizontal = Space.s3, vertical = Space.s1)
                     )
                 }
@@ -253,7 +257,7 @@ fun PlayerScreen(now: NowPlaying, onClose: () -> Unit, opening: Boolean = true) 
                     modifier = Modifier
                         .padding(top = Space.s2)
                         .clip(RoundedCornerShape(Radius.full))
-                        .border(1.dp, c.border, RoundedCornerShape(Radius.full))
+                        .border(LineWidth.hairline, c.border, RoundedCornerShape(Radius.full))
                         .clickable(role = Role.Button, onClickLabel = stringResource(R.string.chapters)) {
                             sheet = PlayerSheet.CHAPTERS
                         }
@@ -550,7 +554,7 @@ fun MiniPlayer(now: NowPlaying, onOpen: () -> Unit) {
         // While a stream connects the line moves on its own, so a silent Pause button never looks broken.
         if (rememberSlowBuffering(now.buffering)) {
             LinearProgressIndicator(
-                modifier = Modifier.fillMaxWidth().height(2.dp),
+                modifier = Modifier.fillMaxWidth().height(LineWidth.bold),
                 color = c.accent,
                 trackColor = c.border
             )
@@ -558,7 +562,7 @@ fun MiniPlayer(now: NowPlaying, onOpen: () -> Unit) {
             ProgressLine(
                 fraction = if (now.durationMs > 0) now.positionMs.toFloat() / now.durationMs else 0f,
                 active = true,
-                height = 2.dp
+                height = LineWidth.bold
             )
         }
     }

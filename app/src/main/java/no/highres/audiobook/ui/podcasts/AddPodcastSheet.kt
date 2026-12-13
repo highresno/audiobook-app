@@ -51,6 +51,8 @@ import no.highres.audiobook.ui.components.Segmented
 import no.highres.audiobook.ui.components.Sheet
 import no.highres.audiobook.ui.components.SmallButton
 import no.highres.audiobook.ui.components.fieldColors
+import no.highres.audiobook.ui.theme.LineWidth
+import no.highres.audiobook.ui.theme.Panel
 import no.highres.audiobook.ui.theme.Radius
 import no.highres.audiobook.ui.theme.Space
 import no.highres.audiobook.ui.theme.Theme
@@ -119,7 +121,7 @@ private fun SearchPane() {
         followFailed -> Note(stringResource(R.string.follow_failed))
         hits?.isEmpty() == true -> Note(stringResource(R.string.search_no_results))
     }
-    LazyColumn(Modifier.heightIn(max = 460.dp)) {
+    LazyColumn(Modifier.heightIn(max = Panel.listMax)) {
         items(hits.orEmpty(), key = { it.feedUrl }) { hit ->
             val id = PodcastIds.podcastId(hit.feedUrl)
             ResultRow(hit.imageUrl, hit.title, hit.author) {
@@ -286,7 +288,7 @@ internal fun Spinner(small: Boolean = false) {
     ) {
         CircularProgressIndicator(
             color = Theme.colors.accent,
-            strokeWidth = 2.dp,
+            strokeWidth = LineWidth.bold,
             modifier = Modifier.size(if (small) 20.dp else 28.dp)
         )
     }
