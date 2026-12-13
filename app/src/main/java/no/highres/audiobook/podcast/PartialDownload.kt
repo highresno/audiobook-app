@@ -81,7 +81,12 @@ object PartialDownload {
         meta: PartMeta?,
         contentRange: String?,
         /** The body before had no length: this request only checks that nothing more follows. */
-        verifying: Boolean = false
+        verifying: Boolean = false,
+        /** The answer's ETag and Last-Modified, to spot a server that ignores Range but has the same file. */
+        etag: String? = null,
+        lastModified: String? = null,
+        /** The answer's body length, or -1 when it has none. */
+        length: Long = -1
     ): PartOutcome? = when {
         code == HTTP_PARTIAL && asked -> {
             val range = contentRange(contentRange)
@@ -99,12 +104,26 @@ object PartialDownload {
             else -> PartOutcome.RESTART
         }
 
+        // Checking a body that had no length, the server ignored Range and sent the whole file again. When it is
+        // the same version (and not a known different size), what is on the phone is already all of it:
+        // don't download the episode once more.
+        code in 200..299 && code != HTTP_PARTIAL && verifying && asked &&
+            sameVersion(meta, etag, lastModified) && (length < 0 || length == have) -> PartOutcome.COMPLETE
+
         code in 200..299 && code != HTTP_PARTIAL -> PartOutcome.REPLACE
 
         // A 206 nobody asked for can't be placed in the file.
         code == HTTP_PARTIAL -> PartOutcome.RESTART
 
         else -> null
+    }
+
+    /** True when the answer's strong ETag, or else its Last-Modified, is the one the part file was saved with. */
+    fun sameVersion(meta: PartMeta?, etag: String?, lastModified: String?): Boolean {
+        if (meta == null) return false
+        val strong = meta.etag?.takeUnless { it.startsWith("W/") }
+        if (strong != null) return strong == etag
+        return meta.lastModified != null && meta.lastModified == lastModified
     }
 
     const val HTTP_PARTIAL = 206

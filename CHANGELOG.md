@@ -2,6 +2,15 @@
 
 Every change to the app, newest first. Each improvement round links its full audit report in `docs/audits/`.
 
+## Round 15 — 2026-12-13
+
+Audit: [docs/audits/round-15-2026-12-13.md](docs/audits/round-15-2026-12-13.md)
+
+### Fixed
+- A downloaded podcast episode is no longer thrown away at the very end when the server sent no length and no version for it. Before, the finished file was deleted, the download started again up to six times and then gave up (B1, a slip in round 14).
+- When the app checks that an episode without a stated length really is complete, a server that ignores the request and sends the whole file again is recognised by its version, and the file isn't downloaded a second, third and fourth time (B2).
+- The download loop now lives in `EpisodeFetch` and is tested against a fake podcast host: no length and no version, a server that ignores Range, 416 answers, and a body cut off half way that resumes on the next try.
+
 ## Round 14 — 2026-12-13
 
 Audit: [docs/audits/round-14-2026-12-13.md](docs/audits/round-14-2026-12-13.md)
