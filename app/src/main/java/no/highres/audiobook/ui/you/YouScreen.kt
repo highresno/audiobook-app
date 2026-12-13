@@ -37,7 +37,6 @@ import no.highres.audiobook.R
 import no.highres.audiobook.stats.Stats
 import no.highres.audiobook.ui.LocalContainer
 import no.highres.audiobook.ui.components.Group
-import no.highres.audiobook.ui.components.IconAction
 import no.highres.audiobook.ui.components.ListRow
 import no.highres.audiobook.ui.theme.IconSize
 import no.highres.audiobook.ui.theme.Space
@@ -58,7 +57,7 @@ fun YouScreen(onOpenPlayer: () -> Unit, onOpenSettings: () -> Unit) {
                 color = c.text,
                 modifier = Modifier.weight(1f).padding(vertical = Space.s2).semantics { heading() }
             )
-            IconAction(R.drawable.ic_settings, stringResource(R.string.settings), onOpenSettings, tint = c.textMuted)
+            // Settings has one way in, the row below, as the prototype's You tab has no header buttons.
         }
         val since = remember { System.currentTimeMillis() - STATS_DAYS * DAY_MS }
         // Recomputed when listening is saved and when the day changes, so "today" is never yesterday.

@@ -56,7 +56,18 @@ data class PlaybackPrefs(
     val skipForwardSec: Int = 30,
     val smartRewind: Boolean = true,
     val theme: ThemeMode = ThemeMode.SYSTEM
-)
+) {
+    /** Skip lengths moved to the nearest choice Settings offers (a hand-edited backup can hold anything). */
+    fun withinChoices(): PlaybackPrefs = copy(
+        skipBackSec = SKIP_BACK_CHOICES.minBy { kotlin.math.abs(it - skipBackSec) },
+        skipForwardSec = SKIP_FORWARD_CHOICES.minBy { kotlin.math.abs(it - skipForwardSec) }
+    )
+
+    companion object {
+        val SKIP_BACK_CHOICES = listOf(10, 15, 30)
+        val SKIP_FORWARD_CHOICES = listOf(15, 30, 60)
+    }
+}
 
 /** A car or earbuds chosen in "Resume when connected": an Android companion association on this phone. */
 @Serializable
@@ -112,7 +123,8 @@ class AppSettings(private val context: Context) {
     suspend fun setRemovePlayedAfterDays(days: Int) = context.store.edit { it[Keys.removePlayedAfterDays] = days }
 
     /** Puts back what library.json held, on a fresh install's first connect. */
-    suspend fun restorePlayback(prefs: PlaybackPrefs, wifiOnly: Boolean) = context.store.edit {
+    suspend fun restorePlayback(restored: PlaybackPrefs, wifiOnly: Boolean) = context.store.edit {
+        val prefs = restored.withinChoices()
         it[Keys.skipBackSec] = prefs.skipBackSec
         it[Keys.skipForwardSec] = prefs.skipForwardSec
         it[Keys.smartRewind] = prefs.smartRewind

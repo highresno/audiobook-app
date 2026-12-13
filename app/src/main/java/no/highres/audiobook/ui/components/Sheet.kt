@@ -44,14 +44,7 @@ fun Sheet(
         contentColor = c.text,
         shape = RoundedCornerShape(topStart = Radius.xl, topEnd = Radius.xl),
         tonalElevation = 0.dp,
-        dragHandle = {
-            Box(
-                Modifier
-                    .padding(vertical = Space.s3)
-                    .size(width = 36.dp, height = 4.dp)
-                    .background(c.borderControl, RoundedCornerShape(2.dp))
-            )
-        }
+        dragHandle = { GrabHandle(Modifier.padding(vertical = Space.s3)) }
     ) {
         val scroll = if (scrollable) Modifier.verticalScroll(rememberScrollState()) else Modifier
         Column(Modifier.navigationBarsPadding().then(scroll).padding(bottom = Space.s4)) {
@@ -66,4 +59,14 @@ fun Sheet(
             content()
         }
     }
+}
+
+/** The small bar that says "this can be dragged down": on sheets and on the full player. */
+@Composable
+fun GrabHandle(modifier: Modifier = Modifier) {
+    Box(
+        modifier
+            .size(width = 36.dp, height = 4.dp)
+            .background(Theme.colors.borderControl, RoundedCornerShape(2.dp))
+    )
 }

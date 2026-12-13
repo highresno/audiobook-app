@@ -51,8 +51,8 @@ import no.highres.audiobook.ui.theme.Space
 import no.highres.audiobook.ui.theme.Theme
 import no.highres.audiobook.ui.theme.TouchTarget
 
-private val SKIP_BACK_CHOICES = listOf(10, 15, 30)
-private val SKIP_FORWARD_CHOICES = listOf(15, 30, 60)
+private val SKIP_BACK_CHOICES = PlaybackPrefs.SKIP_BACK_CHOICES
+private val SKIP_FORWARD_CHOICES = PlaybackPrefs.SKIP_FORWARD_CHOICES
 
 /** Settings' Playback group: skip intervals and smart rewind. */
 @Composable

@@ -10,6 +10,36 @@ Audit: [docs/audits/round-15-2026-12-13.md](docs/audits/round-15-2026-12-13.md)
 - A downloaded podcast episode is no longer thrown away at the very end when the server sent no length and no version for it. Before, the finished file was deleted, the download started again up to six times and then gave up (B1, a slip in round 14).
 - When the app checks that an episode without a stated length really is complete, a server that ignores the request and sends the whole file again is recognised by its version, and the file isn't downloaded a second, third and fourth time (B2).
 - The download loop now lives in `EpisodeFetch` and is tested against a fake podcast host: no length and no version, a server that ignores Range, 416 answers, and a body cut off half way that resumes on the next try.
+- A sleep timer is no longer switched off without a word when you pick another book or episode. Minutes keep counting; "End of chapter" moves to the chapter (or episode) the new item starts in (B3).
+- Changing "Wi-Fi only" no longer restarts uploads that had given up (for example because Google Drive was full); they still wait for Retry (B4).
+- Covers found inside audio files or in an MP3 folder, and your own podcast images, are stored at up to 1024 px like picked covers, so backups stay small and fast (B5).
+- Loading a book or episode, tapping a chapter or using History's Go back while paused keeps the place but no longer moves the item to the top of Continue or marks a new book as In progress. Only listening does (B6).
+- Opening the player again while it is still sliding away after a drag no longer leaves it shifted down (B8).
+- Resume when connected now waits for the chosen car or earbuds to become the audio output, not just any Bluetooth device that was already connected (B9).
+- Episode links in a feed must be web addresses; a feed can no longer point the player at a file on the phone (B10).
+- Skip lengths restored from a backup are moved to the nearest choice Settings offers, so a damaged backup can't set 0 or 9999 seconds (B11).
+- A Drive download part that doesn't start where the file stopped is no longer spliced in; the next try starts clean (B12).
+- MP3 chapter marks are found in more files: a 2.4 tag frame written with a plain size (older iTunes) no longer stops the reader before the chapters (B13).
+- Starting an import can no longer crash the app when Android refuses to keep it in the foreground (Android 15's daily limit); the import simply runs without the keep-alive (B14).
+- An update is never downloaded twice at the same time by the hourly check and a tap (B15).
+
+### Changed
+- Play on the Library's Continue card now opens the player, as Play on the book page and in the prototype does. Pausing it there stays on the Library.
+- The full player has a small grab handle at the top, so it is clear it can be dragged down to close.
+- The sleep timer sheet is about half as tall: the minutes are one row of choices (5 · 10 · 15 · 30 · 45 · 60) instead of six rows.
+- The speed presets are a segmented row: the chosen one is filled and TalkBack reads it as selected, not shown by colour alone.
+- The You tab has one way into Settings, the Settings row, as the prototype's You header has no buttons. The Library keeps both its + and the dashed Import tile, as the prototype has both.
+- Library and Podcasts show quiet cover-shaped placeholders if their list takes more than a moment to load, instead of a blank screen.
+
+### Rejected
+- A progress bar on the book page (again): the prototype shows progress in the Play button.
+- Moving Download and Up next off the episode rows: the frozen prototype has them in each row (they were made quieter in round 11).
+- Wi-Fi only for episode downloads: rejected in rounds 9 and 11, still rejected.
+
+### Deferred
+- B7, episode listening state and episode bookmarks in the Drive backup: written up as a proposal in [docs/decisions/0005-episode-state-in-backup.md](docs/decisions/0005-episode-state-in-backup.md). It touches ADR 0003, so it needs Magnus's yes first.
+- B16, not creating the player at every app start: small gain, touches start-up order; later.
+- Needs Magnus's decision (frozen spec or prototype): a larger type scale (body 16 sp, titles 28–30 sp), a two-line player title, the SPEC's description of the player's bottom row, auto-resume on Android 12, also deleting a book's Drive copy, shipping the shrunk (R8) build.
 
 ## Round 14 — 2026-12-13
 

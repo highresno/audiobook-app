@@ -56,7 +56,7 @@ class AutoResumeService : CompanionDeviceService() {
             if (!go) return@launch
             lastResumeAt[associationId] = now
             // Never start on the phone speaker: wait until the car or earbuds are the audio output.
-            if (!waitForBluetoothAudio()) return@launch
+            if (!waitForBluetoothAudio(device?.address.orEmpty())) return@launch
             // The car or another app may have started its own audio while the route came up.
             if (otherAudioPlaying()) return@launch
             if (engine.loadedId() == null) {
@@ -84,11 +84,12 @@ class AutoResumeService : CompanionDeviceService() {
         return audio.isMusicActive || audio.mode != AudioManager.MODE_NORMAL
     }
 
-    private suspend fun waitForBluetoothAudio(): Boolean {
+    /** Waits until the chosen device (not just any earbuds already connected) is an audio output. */
+    private suspend fun waitForBluetoothAudio(address: String): Boolean {
         val audio = getSystemService(AudioManager::class.java) ?: return false
         repeat(WAIT_STEPS) {
-            val outputs = audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
-            if (outputs.any { it.type in BLUETOOTH_OUTPUTS }) return true
+            val bluetooth = audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS).filter { it.type in BLUETOOTH_OUTPUTS }
+            if (ResumeRules.isChosenOutput(bluetooth.map { it.address }, address)) return true
             delay(WAIT_STEP_MS)
         }
         return false

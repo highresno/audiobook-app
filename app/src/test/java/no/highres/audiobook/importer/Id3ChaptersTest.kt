@@ -74,6 +74,18 @@ class Id3ChaptersTest {
     }
 
     @Test
+    fun readsVersion4ChaptersAfterAFrameWithAPlainSize() {
+        val v = 4
+        // A cover frame of 300 bytes written with a plain 32-bit size, as older iTunes does in 2.4 tags.
+        val picture = ByteArray(300) { 7 }
+        val apic = "APIC".toByteArray(Charsets.ISO_8859_1) + int32(picture.size) + byteArrayOf(0, 0) + picture
+        val bytes =
+            tag(v, listOf(apic, chap("a", 0, 5_000, title("One", v), v), chap("b", 5_000, 9_000, title("Two", v), v)))
+        val marks = Id3Chapters.read(ArrayByteSource(bytes))
+        assertEquals(listOf(FileChapterMark("One", 0), FileChapterMark("Two", 5_000)), marks)
+    }
+
+    @Test
     fun noTagOrBrokenTagGivesNothing() {
         assertEquals(emptyList<FileChapterMark>(), Id3Chapters.read(ArrayByteSource(ByteArray(400) { 0x55 })))
         val cut = tag(3, listOf(chap("a", 0, 5_000, title("A", 3), 3))).copyOfRange(0, 20)

@@ -40,6 +40,7 @@ import no.highres.audiobook.ui.components.CoverImage
 import no.highres.audiobook.ui.components.GhostCover
 import no.highres.audiobook.ui.components.IconAction
 import no.highres.audiobook.ui.components.ListRow
+import no.highres.audiobook.ui.components.LoadingPlaceholder
 import no.highres.audiobook.ui.theme.IconSize
 import no.highres.audiobook.ui.theme.Radius
 import no.highres.audiobook.ui.theme.Space
@@ -61,7 +62,10 @@ fun PodcastsScreen(onOpenPodcast: (String) -> Unit, onOpenPlayer: () -> Unit) {
     // In the app's scope, so leaving the tab never cuts a refresh short.
     LaunchedEffect(Unit) { container.appScope.launch { container.podcasts.refreshAll(REFRESH_EVERY_MS) } }
 
-    val list = podcasts ?: return
+    val list = podcasts ?: run {
+        LoadingPlaceholder(columns = 3, rows = 2)
+        return
+    }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = Space.s8)) {
         item {
             Row(

@@ -173,18 +173,6 @@ fun AppShell() {
         }
     }
 
-    fun play(id: String) {
-        scope.launch {
-            if (container.engine.state.value?.item?.id ==
-                id
-            ) {
-                container.engine.togglePlay()
-            } else {
-                container.engine.load(id, play = true)
-            }
-        }
-    }
-
     // Back closes what is open, then goes to the Library tab, and only then leaves the app.
     BackHandler(enabled = (playerOpen && hasItem) || openBook != null || tab != Tab.Library) {
         when {
@@ -289,7 +277,22 @@ fun AppShell() {
                             Tab.Library -> LibraryScreen(
                                 onImport = { importChooser = true },
                                 onOpenBook = { openBook = it },
-                                onPlay = ::play
+                                onPlay = { id ->
+                                    // Like Play on the book page and in the prototype: starting opens the player,
+                                    // pausing the book that plays stays on the Library.
+                                    val now = container.engine.state.value
+                                    if (now?.item?.id == id && now?.isPlaying == true) {
+                                        container.engine.togglePlay()
+                                    } else {
+                                        scope.launch {
+                                            val loaded = now?.item?.id == id || container.engine.load(id, play = true)
+                                            if (loaded) {
+                                                if (now?.item?.id == id) container.engine.togglePlay()
+                                                playerOpen = true
+                                            }
+                                        }
+                                    }
+                                }
                             )
 
                             Tab.Podcasts -> PodcastsScreen(
@@ -312,7 +315,9 @@ fun AppShell() {
             enter = slideInVertically(tween(Motion.SPATIAL)) { it },
             exit = slideOutVertically(tween(Motion.PANEL)) { it }
         ) {
-            nowState.value?.let { PlayerScreen(it, onClose = { playerOpen = false }) }
+            // Opening again while the close animation still runs: the player must come back whole, not shifted.
+            val opening = playerOpen && hasItem
+            nowState.value?.let { PlayerScreen(it, onClose = { playerOpen = false }, opening = opening) }
         }
         // Just above the import banner, mini player and tabs, as in the prototype, however tall they are now.
         // Over the full player they sit clear of its controls.

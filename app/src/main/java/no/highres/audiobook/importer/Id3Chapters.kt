@@ -54,7 +54,7 @@ object Id3Chapters {
             if (first == 0) break // Padding.
             val id = String(tag, pos, 4, Charsets.ISO_8859_1)
             if (!id.all { it in 'A'..'Z' || it in '0'..'9' }) break
-            val size = if (version == 4) syncsafe(tag, pos + 4) else int32(tag, pos + 4)
+            val size = if (version == 4) v24Size(tag, pos, to) else int32(tag, pos + 4)
             val frameFlags = ((tag[pos + 8].toInt() and 0xFF) shl 8) or (tag[pos + 9].toInt() and 0xFF)
             val start = pos + HEADER
             if (size < 0 || start + size > to) break
@@ -67,6 +67,26 @@ object Id3Chapters {
             pos = start + size
         }
         return out
+    }
+
+    /**
+     * A 2.4 frame size is meant to be syncsafe, but common taggers (older iTunes among them) write a plain 32-bit
+     * number. The syncsafe reading is kept when it lands on the next frame, padding or the end; otherwise the
+     * plain one is tried, as TagLib and mutagen do. Without this, one cover frame stopped the reader before the
+     * chapters.
+     */
+    private fun v24Size(tag: ByteArray, pos: Int, to: Int): Int {
+        val safe = syncsafe(tag, pos + 4)
+        if (landsWell(tag, pos + HEADER + safe, to)) return safe
+        val plain = int32(tag, pos + 4)
+        return if (plain >= 0 && landsWell(tag, pos + HEADER + plain, to)) plain else safe
+    }
+
+    private fun landsWell(tag: ByteArray, next: Int, to: Int): Boolean = when {
+        next < 0 || next > to -> false
+        next == to || tag[next].toInt() == 0 -> true
+        next + 4 > to -> false
+        else -> String(tag, next, 4, Charsets.ISO_8859_1).all { it in 'A'..'Z' || it in '0'..'9' }
     }
 
     /** A CHAP frame: element id, start and end time in ms, two byte offsets, then frames such as TIT2. */

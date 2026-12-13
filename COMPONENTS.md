@@ -10,6 +10,8 @@ Reusable Compose building blocks. Check here before creating a new one. Add a ro
 | ToggleRow | ui/components/ToggleRow.kt | A ListRow with a switch; the whole row toggles. |
 | ProgressLine | ui/components/ProgressLine.kt | Thin progress bar. Accent only while active. |
 | Sheet | ui/components/Sheet.kt | Bottom sheet with optional title, for every choice and confirm. Scrolls its content; pass `scrollable = false` when the content scrolls itself. |
+| GrabHandle | ui/components/Sheet.kt | The small bar that says "drag me down", on every sheet and on the full player. |
+| LoadingPlaceholder | ui/components/LoadingPlaceholder.kt | Quiet cover-shaped blocks for a list that is still loading; appears only after 200 ms, so instant lists never flash it. |
 | PrimaryButton / SecondaryButton | ui/components/Buttons.kt | The one main action on a screen, and its quieter alternative. |
 | IconAction | ui/components/Buttons.kt | Icon-only button with a content description, 48 dp touch target. |
 | PlayButton / RoundTextButton | ui/components/Buttons.kt | Round play/pause, and round outline skip buttons with text (-15, +30). PlayButton takes `buffering` and then shows a thin turning ring once a stream has kept the listener waiting a moment. |
@@ -18,7 +20,7 @@ Reusable Compose building blocks. Check here before creating a new one. Add a ro
 | MiniPlayer | ui/player/PlayerScreen.kt | Bar above the tabs while something is loaded. |
 | ImportBanner | ui/library/ImportBanner.kt | Quiet, non-blocking bar above the mini player for import progress and short notes. |
 | RoundAction | ui/components/RoundAction.kt | Round outlined icon with a label below, for the quiet action row on book and podcast pages. |
-| Segmented | ui/components/Segmented.kt | A row of equal segments with one chosen (Search / RSS link, skip intro seconds). `nearestChoice` picks the segment closest to a value that isn't one of them. |
+| Segmented | ui/components/Segmented.kt | A row of equal segments with one chosen (Search / RSS link, skip intro seconds, speed presets, sleep minutes). `nearestChoice` picks the segment closest to a value that isn't one of them. |
 | SmallButton | ui/components/Buttons.kt | Compact pill button inside a row (Follow). `primary` fills it. The whole 48 dp height takes the tap. |
 | TextAction | ui/components/Buttons.kt | Short accent text action (Retry, See all, Search, Cancel) with a 48 dp touch target. Use it instead of a clickable Text. |
 | fieldColors | ui/components/Fields.kt | Colours for every text field. |

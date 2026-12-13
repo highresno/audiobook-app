@@ -221,7 +221,8 @@ class DriveSync(
         if (!settings.driveNow().connected) return
         db.books().all().forEach { b ->
             when (b.storage) {
-                StorageState.LOCAL, StorageState.UPLOADING, StorageState.UPLOAD_FAILED -> work.enqueueUniqueWork(
+                // An upload that gave up waits for Retry; a new network rule is no reason to try it again.
+                StorageState.LOCAL, StorageState.UPLOADING -> work.enqueueUniqueWork(
                     uploadName(b.id),
                     ExistingWorkPolicy.REPLACE,
                     transfer<UploadBookWorker>(b.id, value)

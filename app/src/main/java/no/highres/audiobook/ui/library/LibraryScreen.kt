@@ -62,6 +62,7 @@ import no.highres.audiobook.ui.components.CoverImage
 import no.highres.audiobook.ui.components.GhostTile
 import no.highres.audiobook.ui.components.IconAction
 import no.highres.audiobook.ui.components.ListRow
+import no.highres.audiobook.ui.components.LoadingPlaceholder
 import no.highres.audiobook.ui.components.PlayButton
 import no.highres.audiobook.ui.components.PrimaryButton
 import no.highres.audiobook.ui.components.ProgressLine
@@ -112,9 +113,14 @@ fun LibraryScreen(onImport: () -> Unit, onOpenBook: (String) -> Unit, onPlay: (S
     val drive by container.settings.drive.collectAsState(initial = null)
     val context = LocalContext.current
     val online by remember { context.online() }.collectAsState(initial = true)
-    val all = StableOrder.keep(order, books ?: return) { it.id }
+    val loaded = books
+    val driveState = drive
+    if (loaded == null || driveState == null) {
+        LoadingPlaceholder()
+        return
+    }
+    val all = StableOrder.keep(order, loaded) { it.id }
     SideEffect { order = all.map { it.id } }
-    val driveState = drive ?: return
     if (all.isEmpty() && !driveState.connected && !driveState.skipped) {
         WelcomeScreen()
         return

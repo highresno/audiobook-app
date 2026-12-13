@@ -148,6 +148,26 @@ class PlaybackEngineTest {
     }
 
     @Test
+    fun aSleepTimerKeepsRunningWhenTheListenerPicksSomethingElse() {
+        addBook("a", listOf(3_000))
+        addBook("b", listOf(3_000))
+        assertTrue(await { engine.load("a", play = false) })
+        engine.setSleepMinutes(15)
+        assertTrue(await { engine.load("b", play = false) })
+        assertTrue(engine.state.value!!.sleepMode is SleepTimerMode.Minutes)
+    }
+
+    @Test
+    fun endOfChapterMovesToTheNewItemsChapter() {
+        addBook("a", listOf(3_000), chapters = listOf(1_500L, 3_000L))
+        addBook("c", listOf(4_000), positionMs = 2_500, chapters = listOf(2_000L, 4_000L))
+        assertTrue(await { engine.load("a", play = false) })
+        engine.setSleepEndOfChapter()
+        assertTrue(await { engine.load("c", play = false) })
+        assertEquals(SleepTimerMode.EndOfChapter(4_000L), engine.state.value!!.sleepMode)
+    }
+
+    @Test
     fun aBookInSeveralFilesMapsPositionsAcrossThem() {
         addBook("m", listOf(1_000, 1_000), positionMs = 1_500)
         assertTrue(await { engine.load("m", play = false) })

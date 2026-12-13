@@ -29,6 +29,7 @@ import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import no.highres.audiobook.data.DownloadState
 import no.highres.audiobook.data.Episode
+import no.highres.audiobook.data.ImageShrink
 import no.highres.audiobook.data.Podcast
 import no.highres.audiobook.data.PodcastDao
 import no.highres.audiobook.net.Http
@@ -169,6 +170,7 @@ class Podcasts(private val context: Context, private val dao: PodcastDao, privat
         val target = File(dir, "image-${System.currentTimeMillis()}.jpg")
         context.contentResolver.openInputStream(uri)?.use { input -> target.outputStream().use { input.copyTo(it) } }
             ?: return@withContext
+        ImageShrink.shrink(target)
         p.customImagePath?.let { File(it).delete() }
         dao.setCustomImage(id, target.absolutePath)
     }

@@ -28,4 +28,23 @@ class ResumeRulesTest {
     fun neverStartsAFinishedItemOver() {
         assertFalse(ResumeRules.shouldResume(true, false, true, null, 1_000L, lastItemFinished = true))
     }
+
+    @Test
+    fun waitsForTheChosenDeviceNotOtherEarbuds() {
+        val car = "AA:BB:CC:DD:EE:01"
+        assertFalse(ResumeRules.isChosenOutput(listOf("11:22:33:44:55:66"), car))
+        assertTrue(ResumeRules.isChosenOutput(listOf("11:22:33:44:55:66", "aa:bb:cc:dd:ee:01"), car))
+    }
+
+    @Test
+    fun aHiddenAddressMatchesOnItsLastParts() {
+        assertTrue(ResumeRules.isChosenOutput(listOf("XX:XX:XX:XX:EE:01"), "AA:BB:CC:DD:EE:01"))
+        assertFalse(ResumeRules.isChosenOutput(listOf("XX:XX:XX:XX:EE:02"), "AA:BB:CC:DD:EE:01"))
+    }
+
+    @Test
+    fun withoutAddressesAnyBluetoothOutputCounts() {
+        assertTrue(ResumeRules.isChosenOutput(listOf(""), "AA:BB:CC:DD:EE:01"))
+        assertFalse(ResumeRules.isChosenOutput(emptyList(), "AA:BB:CC:DD:EE:01"))
+    }
 }

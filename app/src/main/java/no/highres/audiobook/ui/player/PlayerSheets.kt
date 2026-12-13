@@ -1,6 +1,5 @@
 package no.highres.audiobook.ui.player
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -30,9 +29,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
@@ -51,6 +48,7 @@ import no.highres.audiobook.ui.components.IconAction
 import no.highres.audiobook.ui.components.ListRow
 import no.highres.audiobook.ui.components.PrimaryButton
 import no.highres.audiobook.ui.components.SecondaryButton
+import no.highres.audiobook.ui.components.Segmented
 import no.highres.audiobook.ui.components.Sheet
 import no.highres.audiobook.ui.components.TextAction
 import no.highres.audiobook.ui.components.Toast
@@ -62,7 +60,6 @@ import no.highres.audiobook.ui.format.speedLabel
 import no.highres.audiobook.ui.theme.IconSize
 import no.highres.audiobook.ui.theme.Space
 import no.highres.audiobook.ui.theme.Theme
-import no.highres.audiobook.ui.theme.TouchTarget
 
 // The slider still goes from 0.5× to 3×; these are the speeds people pick most.
 private val SPEED_PRESETS = listOf(1f, 1.25f, 1.5f, 1.75f, 2f)
@@ -123,25 +120,16 @@ fun AudioSettingsSheet(
             // TalkBack reads "1.25×", not a raw number.
             modifier = Modifier.padding(horizontal = Space.s5).semantics { stateDescription = shownLabel }
         )
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = Space.s3),
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            SPEED_PRESETS.forEach { p ->
-                Text(
-                    speedLabel(p),
-                    style = Theme.type.bodyStrong,
-                    color = if (p == shown) c.accent else c.textMuted,
-                    modifier = Modifier
-                        .heightIn(min = TouchTarget)
-                        .clickable(role = Role.Button) {
-                            shown = p
-                            onSpeed(p)
-                        }
-                        .padding(Space.s3)
-                )
-            }
-        }
+        // The chosen preset is shown by a filled segment and read as selected, not by colour alone.
+        Segmented(
+            options = SPEED_PRESETS.map { speedLabel(it) },
+            selected = SPEED_PRESETS.indexOf(shown),
+            onSelect = { i ->
+                shown = SPEED_PRESETS[i]
+                onSpeed(SPEED_PRESETS[i])
+            },
+            modifier = Modifier.padding(horizontal = Space.s5, vertical = Space.s2)
+        )
         ToggleRow(stringResource(R.string.skip_silence), stringResource(R.string.skip_silence_hint), silence) {
             silence = it
             onSkipSilence(it)
@@ -182,16 +170,22 @@ fun SleepSheet(now: NowPlaying, onDismiss: () -> Unit) {
                 onDismiss()
             })
         }
-        SLEEP_MINUTES.forEach { m ->
-            ListRow(
-                pluralStringResource(R.plurals.minutes, m, m),
-                highlighted = now.sleepChoiceMinutes == m,
-                onClick = {
-                    engine.setSleepMinutes(m)
-                    onDismiss()
-                }
-            )
-        }
+        // The minutes as one row of choices instead of six rows: half the height, quicker in the dark.
+        Text(
+            stringResource(R.string.sleep_minutes_label),
+            style = Theme.type.caption,
+            color = c.textMuted,
+            modifier = Modifier.padding(start = Space.s5, end = Space.s5, top = Space.s3)
+        )
+        Segmented(
+            options = SLEEP_MINUTES.map { it.toString() },
+            selected = SLEEP_MINUTES.indexOf(now.sleepChoiceMinutes),
+            onSelect = { i ->
+                engine.setSleepMinutes(SLEEP_MINUTES[i])
+                onDismiss()
+            },
+            modifier = Modifier.padding(horizontal = Space.s5, vertical = Space.s2)
+        )
         ListRow(
             stringResource(if (now.item.isEpisode) R.string.sleep_end_of_episode else R.string.sleep_end_of_chapter),
             highlighted = now.sleepMode is SleepTimerMode.EndOfChapter,

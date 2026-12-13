@@ -10,6 +10,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.serialization.json.JsonPrimitive
 import no.highres.audiobook.net.Http
+import no.highres.audiobook.podcast.PartialDownload
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -138,6 +139,13 @@ class DriveApi(
                 r.code == 416 -> return
                 r.code == 401 -> throw DriveAuthException()
                 !r.isSuccessful -> throw HttpException(r.code, r.body.string())
+            }
+            // Only append a part that starts where the file stops. A part from elsewhere would be spliced in and
+            // cost a whole download before the checksum noticed: drop the file so the next try starts clean.
+            val rangeStart = PartialDownload.contentRange(r.header("Content-Range"))?.first
+            if (r.code == 206 && rangeStart != null && rangeStart != have) {
+                target.delete()
+                throw IOException("Drive sent the wrong part of the file")
             }
             val append = r.code == 206
             var written = if (append) have else 0L

@@ -22,6 +22,7 @@ import no.highres.audiobook.data.Book
 import no.highres.audiobook.data.BookDao
 import no.highres.audiobook.data.BookFile
 import no.highres.audiobook.data.Chapter
+import no.highres.audiobook.data.ImageShrink
 
 /** Something the user picked: one file, or a folder of files. */
 sealed interface ImportSource {
@@ -232,7 +233,10 @@ class BookImporter(private val context: Context, private val books: BookDao) {
     private fun copyCover(image: Picked, dir: File): String? = runCatching {
         if (image.size > MAX_COVER_BYTES) return null
         val bytes = resolver.openInputStream(image.uri)?.use { it.readNBytesCapped(MAX_COVER_BYTES) } ?: return null
-        File(dir, "cover.jpg").apply { writeBytes(bytes) }.absolutePath
+        File(dir, "cover.jpg").apply {
+            writeBytes(bytes)
+            ImageShrink.shrink(this)
+        }.absolutePath
     }.getOrNull()
 
     private fun InputStream.readNBytesCapped(max: Long): ByteArray? {
@@ -260,7 +264,11 @@ class BookImporter(private val context: Context, private val books: BookDao) {
             r.setDataSource(file.absolutePath)
             fun meta(key: Int) = r.extractMetadata(key)?.trim()?.ifBlank { null }
             val cover = r.embeddedPicture?.let { bytes ->
-                File(dir, "cover.jpg").apply { writeBytes(bytes) }.absolutePath
+                File(dir, "cover.jpg").apply {
+                    writeBytes(bytes)
+                    // A whole-album scan can be many MB: keep covers small for the phone and the Drive backup.
+                    ImageShrink.shrink(this)
+                }.absolutePath
             }
             Tags(
                 title = meta(MediaMetadataRetriever.METADATA_KEY_TITLE),

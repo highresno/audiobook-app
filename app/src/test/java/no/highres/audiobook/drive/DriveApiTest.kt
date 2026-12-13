@@ -134,10 +134,28 @@ class DriveApiTest {
     @Test
     fun `a partial download continues where it stopped`() = runTest {
         val target = File(dir, "part.mp3").apply { writeBytes(byteArrayOf(1, 2, 3)) }
-        server.enqueue(MockResponse().setResponseCode(206).setBody(okio.Buffer().write(byteArrayOf(4, 5))))
+        server.enqueue(
+            MockResponse().setResponseCode(206).setHeader("Content-Range", "bytes 3-4/5")
+                .setBody(okio.Buffer().write(byteArrayOf(4, 5)))
+        )
         api.download("f1", target) {}
         assertEquals("bytes=3-", server.takeRequest().getHeader("Range"))
         assertEquals(listOf<Byte>(1, 2, 3, 4, 5), target.readBytes().toList())
+    }
+
+    @Test
+    fun `a part from the wrong place is never spliced in`() = runTest {
+        val target = File(dir, "part.mp3").apply { writeBytes(byteArrayOf(1, 2, 3)) }
+        server.enqueue(
+            MockResponse().setResponseCode(206).setHeader("Content-Range", "bytes 0-4/5")
+                .setBody(okio.Buffer().write(byteArrayOf(1, 2, 3, 4, 5)))
+        )
+        try {
+            api.download("f1", target) {}
+            org.junit.Assert.fail("A wrong part must not be appended")
+        } catch (_: java.io.IOException) {
+        }
+        assertTrue(!target.exists())
     }
 
     @Test

@@ -156,7 +156,10 @@ object FeedParser {
                 }
 
                 "enclosure" -> item?.let { i ->
-                    val url = attrs.value("url")
+                    // Only web addresses: a feed must not point the player at files or content on the phone.
+                    val url = attrs.value("url")?.trim()?.takeIf { u ->
+                        u.startsWith("https://", ignoreCase = true) || u.startsWith("http://", ignoreCase = true)
+                    }
                     val type = attrs.value("type")
                     // Prefer an audio enclosure when an item has several.
                     if (url != null && (i.audioUrl == null || type?.startsWith("audio") == true)) {

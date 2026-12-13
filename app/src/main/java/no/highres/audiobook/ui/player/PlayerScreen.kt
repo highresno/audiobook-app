@@ -77,6 +77,7 @@ import no.highres.audiobook.player.SleepTimerMode
 import no.highres.audiobook.ui.LocalContainer
 import no.highres.audiobook.ui.book.EditBookSheet
 import no.highres.audiobook.ui.components.CoverImage
+import no.highres.audiobook.ui.components.GrabHandle
 import no.highres.audiobook.ui.components.IconAction
 import no.highres.audiobook.ui.components.PlayButton
 import no.highres.audiobook.ui.components.RoundTextButton
@@ -99,7 +100,7 @@ private enum class PlayerSheet { SPEED, SLEEP, CHAPTERS, MORE, BOOKMARKS, BOOKMA
 
 /** Full-screen player: big cover, chapter-relative scrubber, three round controls, speed and sleep. */
 @Composable
-fun PlayerScreen(now: NowPlaying, onClose: () -> Unit) {
+fun PlayerScreen(now: NowPlaying, onClose: () -> Unit, opening: Boolean = true) {
     val engine = LocalContainer.current.engine
     // A light tick under the thumb confirms play, pause and skips, also with the eyes closed in bed.
     val haptics = LocalHapticFeedback.current
@@ -138,6 +139,7 @@ fun PlayerScreen(now: NowPlaying, onClose: () -> Unit) {
     val dragScope = rememberCoroutineScope()
     var heightPx by remember { mutableIntStateOf(0) }
     val flingPx = with(LocalDensity.current) { CLOSE_FLING_DP.dp.toPx() }
+    LaunchedEffect(opening) { if (opening) dragDown.snapTo(0f) }
     Box(
         Modifier
             .fillMaxSize()
@@ -168,7 +170,9 @@ fun PlayerScreen(now: NowPlaying, onClose: () -> Unit) {
                 .padding(horizontal = Space.s6),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Row(Modifier.fillMaxWidth().padding(top = Space.s2), verticalAlignment = Alignment.CenterVertically) {
+            // Says the player can be dragged down to close; the chevron below does the same with one tap.
+            GrabHandle(Modifier.padding(top = Space.s2))
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 IconAction(R.drawable.ic_chevron_down, stringResource(R.string.close_player), onClose)
                 Text(
                     stringResource(if (now.item.isEpisode) R.string.kind_podcast else R.string.kind_audiobook),

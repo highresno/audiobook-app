@@ -298,6 +298,9 @@ class PlaybackEngine(
     /** True from Play until a real stop; a seek's buffering while playing is not a stop. */
     private var listening = false
 
+    /** Something has actually been heard since this item loaded (a load or seek alone is not listening). */
+    private var playedSinceLoad = false
+
     /** Counts loads, so an automatic Up next start never replaces something the listener just chose. */
     private var loadGeneration = 0
 
@@ -319,6 +322,7 @@ class PlaybackEngine(
                     if (isPlaying) {
                         if (!listening) {
                             listening = true
+                            playedSinceLoad = true
                             onStartedPlaying()
                         }
                     } else if (listening && !isBuffering()) {
@@ -708,6 +712,11 @@ class PlaybackEngine(
     }
 
     private fun apply(p: Prepared) {
+        // A sleep timer set before picking something else keeps going: minutes keep counting, and "end of
+        // chapter" moves to the chapter (or episode) the new item starts in. Before, it was silently turned off.
+        val keepMinutes = sleepMode as? SleepTimerMode.Minutes
+        val keepChoice = sleepChoiceMinutes
+        val keepEndOfChapter = sleepMode is SleepTimerMode.EndOfChapter
         item = p.item
         chapters = p.chapters
         chapterStarts = p.chapters.map { it.startMs }
@@ -718,11 +727,36 @@ class PlaybackEngine(
         playbackError = false
         playbackOffline = false
         readySinceLoad = false
+        playedSinceLoad = false
         setSleep(SleepTimerMode.Off)
         player.playbackParameters = PlaybackParameters(p.item.speed)
         player.skipSilenceEnabled = p.item.skipSilence
         applyVoiceBoost(p.item.voiceBoost)
         watchItem(p.item.id)
+        when {
+            keepMinutes != null -> {
+                setSleep(keepMinutes)
+                sleepChoiceMinutes = keepChoice
+                publish()
+            }
+
+            keepEndOfChapter -> setSleep(endOfChapterFrom(p.pendingStartMs ?: p.item.positionMs))
+        }
+    }
+
+    /** "End of chapter" for the item just loaded, counted from [startMs] (its saved place). */
+    private fun endOfChapterFrom(startMs: Long): SleepTimerMode {
+        if (chapters.isEmpty()) {
+            val total = knownDuration()
+            val end = if (total > 0) {
+                EndOfItem.episodeEndMs(total, item?.outroSkipSec ?: 0)
+            } else {
+                SleepTimerLogic.END_NOT_KNOWN_MS
+            }
+            return SleepTimerMode.EndOfChapter(end)
+        }
+        val chapter = chapters.getOrNull(chapterAt(chapterStarts, startMs)) ?: return SleepTimerMode.Off
+        return SleepTimerMode.EndOfChapter(chapter.endMs)
     }
 
     /**
@@ -998,7 +1032,12 @@ class PlaybackEngine(
         val pos = position()
         lastSavedAt = SystemClock.elapsedRealtime()
         item = it.copy(positionMs = pos)
-        scope.launch { store.savePosition(it, pos, System.currentTimeMillis()) }
+        // Only listening counts as "played": a load, a chapter tap or History's Go back while paused keeps the
+        // place but must not move the item to the top of Continue or mark a new book In progress.
+        val played = playedSinceLoad
+        scope.launch {
+            if (played) store.savePosition(it, pos, System.currentTimeMillis()) else store.setPosition(it, pos)
+        }
         sessions.checkpoint(pos)
     }
 

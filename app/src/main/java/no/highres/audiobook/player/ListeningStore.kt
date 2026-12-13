@@ -96,6 +96,11 @@ class ListeningStore(private val books: BookDao, private val podcasts: PodcastDa
         }
     }
 
+    /** Keeps a place without counting it as listening (no "last played", no In progress). */
+    suspend fun setPosition(item: PlayableItem, positionMs: Long) {
+        if (item.isEpisode) podcasts.setPosition(item.id, positionMs) else books.setPosition(item.id, positionMs)
+    }
+
     suspend fun setPausedAt(item: PlayableItem, at: Long?) {
         if (item.isEpisode) podcasts.setPausedAt(item.id, at) else books.setPausedAt(item.id, at)
     }

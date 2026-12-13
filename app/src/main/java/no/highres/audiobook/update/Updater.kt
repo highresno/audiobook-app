@@ -44,6 +44,7 @@ class Updater(
         .readTimeout(60, TimeUnit.SECONDS)
         .build()
     private val lock = Mutex()
+    private val downloadLock = Mutex()
     private val dir get() = File(context.noBackupFilesDir, "updates").apply { mkdirs() }
 
     private val _state = MutableStateFlow<UpdateState>(
@@ -113,8 +114,13 @@ class Updater(
         return Releases.pick(Releases.parse(text), channel, BuildConfig.VERSION_CODE)
     }
 
-    /** Downloads the APK into app storage and checks its size and SHA-256. */
-    suspend fun download(update: AvailableUpdate): Boolean = withContext(Dispatchers.IO) {
+    /**
+     * Downloads the APK into app storage and checks its size and SHA-256. One at a time: the hourly run and a tap
+     * would otherwise write the same file together; the second one finds it ready.
+     */
+    suspend fun download(update: AvailableUpdate): Boolean = downloadLock.withLock { downloadOnce(update) }
+
+    private suspend fun downloadOnce(update: AvailableUpdate): Boolean = withContext(Dispatchers.IO) {
         val target = apkFile(update)
         if (target.exists()) {
             _state.value = UpdateState.Ready(update)

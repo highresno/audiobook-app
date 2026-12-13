@@ -7,7 +7,6 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.IBinder
 import androidx.core.app.ServiceCompat
-import androidx.core.content.ContextCompat
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -86,7 +85,11 @@ class ImportService : Service() {
 
         /** Called right after the user picks files, while the app is on screen, which Android allows. */
         fun start(context: Context) {
-            runCatching { ContextCompat.startForegroundService(context, Intent(context, ImportService::class.java)) }
+            // Imports start from a tap, with the app on screen, so a plain start is allowed and the service then
+            // asks to stay in the foreground itself. Started this way, a refused startForeground (Android 15's
+            // daily dataSync limit, background rules) just stops the service; after startForegroundService it
+            // would crash the app. The import itself runs either way.
+            runCatching { context.startService(Intent(context, ImportService::class.java)) }
         }
     }
 }
