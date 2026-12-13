@@ -76,7 +76,6 @@ import no.highres.audiobook.player.SleepTimerMode
 import no.highres.audiobook.ui.LocalContainer
 import no.highres.audiobook.ui.book.EditBookSheet
 import no.highres.audiobook.ui.components.CoverImage
-import no.highres.audiobook.ui.components.GrabHandle
 import no.highres.audiobook.ui.components.IconAction
 import no.highres.audiobook.ui.components.PlayButton
 import no.highres.audiobook.ui.components.ProgressLine
@@ -146,24 +145,25 @@ fun PlayerScreen(now: NowPlaying, onClose: () -> Unit, opening: Boolean = true) 
     var heightPx by remember { mutableIntStateOf(0) }
     val flingPx = with(LocalDensity.current) { CLOSE_FLING_DP.dp.toPx() }
     LaunchedEffect(opening) { if (opening) dragDown.snapTo(0f) }
+    // Only the header and the cover take the drag, so the scrubber, the sheets and the system back gesture
+    // never close the player by accident.
+    val dragToClose = Modifier.draggable(
+        orientation = Orientation.Vertical,
+        state = rememberDraggableState { delta ->
+            dragScope.launch { dragDown.snapTo((dragDown.value + delta).coerceAtLeast(0f)) }
+        },
+        onDragStopped = { velocity ->
+            if (dragDown.value > heightPx * CLOSE_FRACTION || velocity > flingPx) {
+                onClose()
+            } else {
+                dragDown.animateTo(0f, tween(Motion.STANDARD))
+            }
+        }
+    )
     Box(
         Modifier
             .fillMaxSize()
             .onSizeChanged { heightPx = it.height }
-            .draggable(
-                orientation = Orientation.Vertical,
-                state = rememberDraggableState { delta ->
-                    dragScope.launch { dragDown.snapTo((dragDown.value + delta).coerceAtLeast(0f)) }
-                },
-                onDragStopped = { velocity ->
-                    if (dragDown.value > heightPx * CLOSE_FRACTION || velocity > flingPx) {
-                        onClose()
-                    } else {
-                        dragDown.animateTo(0f, tween(Motion.STANDARD))
-                    }
-                }
-            )
-            // After the drag handler, so the finger's movement is measured on the still screen, not the moving player.
             .offset { IntOffset(0, dragDown.value.roundToInt()) }
             .background(c.bg)
     ) {
@@ -176,31 +176,32 @@ fun PlayerScreen(now: NowPlaying, onClose: () -> Unit, opening: Boolean = true) 
                 .padding(horizontal = Space.s6),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            // Says the player can be dragged down to close; the chevron below does the same with one tap.
-            GrabHandle(Modifier.padding(top = Space.s2))
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                IconAction(R.drawable.ic_chevron_down, stringResource(R.string.close_player), onClose)
-                Text(
-                    stringResource(if (now.item.isEpisode) R.string.kind_podcast else R.string.kind_audiobook),
-                    style = Theme.type.label,
-                    color = c.textMuted,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.weight(1f)
-                )
-                IconAction(R.drawable.ic_dots, stringResource(R.string.more), { sheet = PlayerSheet.MORE })
-            }
-            // The cover takes the room the controls leave, so large text shrinks the cover instead of pushing the
-            // controls off the screen.
-            Box(
-                Modifier.weight(1f).fillMaxWidth().padding(vertical = Space.s5),
-                contentAlignment = Alignment.Center
-            ) {
-                CoverImage(
-                    now.item.artwork,
-                    now.item.title,
-                    Modifier.fillMaxWidth(0.82f).widthIn(max = CoverSize.playerMax),
-                    corner = Radius.xl
-                )
+            // The prototype's header: close, what is playing, more. The chevron also closes for TalkBack.
+            Column(Modifier.weight(1f).fillMaxWidth().then(dragToClose)) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    IconAction(R.drawable.ic_chevron_down, stringResource(R.string.close_player), onClose)
+                    Text(
+                        stringResource(if (now.item.isEpisode) R.string.kind_podcast else R.string.kind_audiobook),
+                        style = Theme.type.label,
+                        color = c.textMuted,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.weight(1f)
+                    )
+                    IconAction(R.drawable.ic_dots, stringResource(R.string.more), { sheet = PlayerSheet.MORE })
+                }
+                // The cover takes the room the controls leave, so large text shrinks the cover instead of pushing the
+                // controls off the screen.
+                Box(
+                    Modifier.weight(1f).fillMaxWidth().padding(vertical = Space.s5),
+                    contentAlignment = Alignment.Center
+                ) {
+                    CoverImage(
+                        now.item.artwork,
+                        now.item.title,
+                        Modifier.fillMaxWidth(0.82f).widthIn(max = CoverSize.playerMax),
+                        corner = Radius.xl
+                    )
+                }
             }
             Text(
                 now.item.title,
