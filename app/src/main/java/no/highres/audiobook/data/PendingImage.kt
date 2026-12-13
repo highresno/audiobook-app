@@ -14,17 +14,36 @@ import kotlinx.coroutines.withContext
 object PendingImage {
     private const val TAG = "PendingImage"
     private const val PREFIX = "pending-image-"
+    private const val MAX_PICKED_BYTES = 30L * 1024 * 1024
 
     /** Copies a picked image into the cache. Null when it can't be read. */
     suspend fun copy(context: Context, key: String, uri: Uri): String? = withContext(Dispatchers.IO) {
         runCatching {
             val target = file(context, key)
-            context.contentResolver.openInputStream(uri)?.use { input ->
-                target.outputStream().use { input.copyTo(it) }
+            val copied = context.contentResolver.openInputStream(uri)?.use { input ->
+                target.outputStream().use { out -> copyCapped(input, out) }
             } ?: return@runCatching null
+            // Bigger than any real photo: not filling the phone with something that will never decode.
+            if (!copied) {
+                target.delete()
+                return@runCatching null
+            }
             ImageShrink.shrink(target)
             target.absolutePath
         }.onFailure { Log.w(TAG, "Couldn't copy the picked image", it) }.getOrNull()
+    }
+
+    /** Copies at most [MAX_PICKED_BYTES]. False when the source is bigger (the copy is then incomplete). */
+    private fun copyCapped(input: java.io.InputStream, out: java.io.OutputStream): Boolean {
+        val buf = ByteArray(64 * 1024)
+        var total = 0L
+        while (true) {
+            val n = input.read(buf)
+            if (n < 0) return true
+            total += n
+            if (total > MAX_PICKED_BYTES) return false
+            out.write(buf, 0, n)
+        }
     }
 
     /** Keeps downloaded image bytes in the cache. Null when they can't be written. */

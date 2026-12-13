@@ -36,6 +36,7 @@ import no.highres.audiobook.data.BookFile
 import no.highres.audiobook.data.BookStatus
 import no.highres.audiobook.data.Bookmark
 import no.highres.audiobook.data.Chapter
+import no.highres.audiobook.data.ImageShrink
 import no.highres.audiobook.data.Podcast
 import no.highres.audiobook.data.StorageState
 import no.highres.audiobook.importer.BookImporter
@@ -588,7 +589,10 @@ class DriveSync(
             s.coverDriveId?.let { id ->
                 runCatching {
                     dir.mkdirs()
-                    File(dir, "cover-restored.jpg").apply { writeBytes(api.downloadBytes(id)) }.absolutePath
+                    File(dir, "cover-restored.jpg").apply {
+                        writeBytes(api.downloadBytes(id))
+                        ImageShrink.shrink(this)
+                    }.absolutePath
                 }.getOrNull()?.let { path ->
                     db.books().setCover(s.id, path)
                     db.books().setCoverDrive(s.id, id, path)

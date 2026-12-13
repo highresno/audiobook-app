@@ -5,10 +5,10 @@ import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Matrix
-import android.media.ExifInterface
 import android.util.Log
 import androidx.core.graphics.createBitmap
 import androidx.core.graphics.scale
+import androidx.exifinterface.media.ExifInterface
 import java.io.File
 import kotlin.math.max
 import kotlin.math.roundToInt
@@ -76,7 +76,9 @@ object ImageShrink {
             }
             val tmp = File(file.path + ".small")
             tmp.outputStream().use { opaque.compress(Bitmap.CompressFormat.JPEG, QUALITY, it) }
-            if (tmp.length() > 0 && tmp.length() < file.length()) {
+            // Keep the rewrite when it is smaller, or always when the pixels were turned: the original only looks
+            // upright to code that reads its EXIF note, and the widget and Android Auto don't.
+            if (tmp.length() > 0 && (!alreadyUpright || tmp.length() < file.length())) {
                 file.delete()
                 tmp.renameTo(file)
             } else {
