@@ -17,10 +17,10 @@ import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -143,6 +143,7 @@ private fun PlayerBody(now: NowPlaying, cover: CoverColors, onClose: () -> Unit,
     val tick = { haptics.performHapticFeedback(HapticFeedbackType.VirtualKey) }
     val prefs by LocalContainer.current.playbackPrefs.collectAsState()
     val c = Theme.colors
+    val pillOutline = c.accent.copy(alpha = PILL_OUTLINE_ALPHA)
     var sheet by rememberSaveable { mutableStateOf<PlayerSheet?>(null) }
     var bookmarkAt by rememberSaveable { mutableLongStateOf(0L) }
     // The widget's sleep button opens the player with the sleep timer sheet.
@@ -291,7 +292,7 @@ private fun PlayerBody(now: NowPlaying, cover: CoverColors, onClose: () -> Unit,
                         modifier = Modifier
                             .padding(top = Space.s2)
                             .clip(RoundedCornerShape(Radius.full))
-                            .border(LineWidth.hairline, c.accent.copy(alpha = PILL_OUTLINE_ALPHA), RoundedCornerShape(Radius.full))
+                            .border(LineWidth.hairline, pillOutline, RoundedCornerShape(Radius.full))
                             .padding(horizontal = Space.s3, vertical = Space.s1)
                     )
                 }
@@ -305,7 +306,7 @@ private fun PlayerBody(now: NowPlaying, cover: CoverColors, onClose: () -> Unit,
                     modifier = Modifier
                         .padding(top = Space.s2)
                         .clip(RoundedCornerShape(Radius.full))
-                        .border(LineWidth.hairline, c.accent.copy(alpha = PILL_OUTLINE_ALPHA), RoundedCornerShape(Radius.full))
+                        .border(LineWidth.hairline, pillOutline, RoundedCornerShape(Radius.full))
                         .clickable(role = Role.Button, onClickLabel = stringResource(R.string.chapters)) {
                             sheet = PlayerSheet.CHAPTERS
                         }
