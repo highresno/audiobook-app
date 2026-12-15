@@ -42,4 +42,16 @@ class CoverAccentTest {
         val (r, _, b) = channels(CoverAccent.pick(pixels, dark = false)!!)
         assertTrue(b > r)
     }
+
+    @Test
+    fun theWashIsAPaleTintOfTheCoversColour() {
+        val navy = 0xFF14246E.toInt()
+        val black = 0xFF000000.toInt()
+        val pixels = IntArray(100) { if (it % 2 == 0) navy else black }
+        val (r, g, b) = channels(CoverAccent.wash(pixels)!!)
+        // Blue leads, and it is pale enough for dark text on top.
+        assertTrue("blue leads: $r $g $b", b > r && b > g)
+        assertTrue("pale: $r $g $b", r > 180 && g > 180)
+        assertNull(CoverAccent.wash(IntArray(100) { black }))
+    }
 }

@@ -33,7 +33,7 @@ import no.highres.audiobook.ui.theme.Theme
 
 /**
  * The prototype's two sliders on Material's slider (which keeps dragging, tapping, TalkBack and 48 dp touch):
- * - [SliderLook.SCRUBBER]: the player's position. A 3 dp line, the played part in the text colour, and a small
+ * - [SliderLook.SCRUBBER]: the player's position. A 3 dp line, the played part in the accent colour, and a small
  *   round accent thumb with a soft glow that grows while held (prototype `.scrub`).
  * - [SliderLook.CONTROL]: settings such as speed. A 4 dp accent line and a raised round thumb ringed in accent
  *   (prototype `.rf-slider`).
@@ -105,7 +105,7 @@ fun ThinSlider(
         track = { state ->
             val (played, rest, thickness) = when (look) {
                 SliderLook.SCRUBBER -> Triple(
-                    if (enabled) c.text else c.border,
+                    if (enabled) c.accent else c.border,
                     c.text.copy(alpha = WASH_ALPHA),
                     SCRUB_TRACK
                 )

@@ -42,14 +42,15 @@ fun CoverImage(
     title: String,
     modifier: Modifier = Modifier,
     corner: Dp = Radius.md,
-    dimmed: Boolean = false
+    dimmed: Boolean = false,
+    outlined: Boolean = true
 ) {
     val shape = RoundedCornerShape(corner)
     Box(
         modifier
             .aspectRatio(1f)
             .clip(shape)
-            .border(LineWidth.hairline, Theme.colors.border, shape)
+            .then(if (outlined) Modifier.border(LineWidth.hairline, Theme.colors.border, shape) else Modifier)
             .alpha(if (dimmed) 0.45f else 1f)
     ) {
         // A deleted file or an image that won't load falls back to the generated cover, never an empty box.

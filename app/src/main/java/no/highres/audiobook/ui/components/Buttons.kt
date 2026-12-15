@@ -145,13 +145,20 @@ fun IconAction(
 
 /** Round outline button with text inside, used for -15 / +30 in the player. */
 @Composable
-fun RoundTextButton(text: String, label: String, onClick: () -> Unit, modifier: Modifier = Modifier, size: Dp = 60.dp) {
+fun RoundTextButton(
+    text: String,
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    size: Dp = 60.dp,
+    outline: Color = Theme.colors.borderControl
+) {
     val c = Theme.colors
     Box(
         modifier
             .size(size)
             .clip(CircleShape)
-            .border(LineWidth.control, c.borderControl, CircleShape)
+            .border(LineWidth.control, outline, CircleShape)
             .clickable(role = Role.Button, onClick = onClick)
             .semantics { contentDescription = label },
         contentAlignment = Alignment.Center
@@ -161,7 +168,7 @@ fun RoundTextButton(text: String, label: String, onClick: () -> Unit, modifier: 
     }
 }
 
-/** Filled round play/pause button. While [buffering] lasts a moment, a thin ring turns around it. */
+/** Filled round play/pause button, text-coloured unless [fill] says otherwise (the player uses the cover's colour). While [buffering] lasts a moment, a thin ring turns around it. */
 @Composable
 fun PlayButton(
     playing: Boolean,
@@ -169,7 +176,9 @@ fun PlayButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     size: Dp = 76.dp,
-    buffering: Boolean = false
+    buffering: Boolean = false,
+    fill: Color = Theme.colors.text,
+    ink: Color = Theme.colors.bg
 ) {
     val c = Theme.colors
     val showRing = rememberSlowBuffering(buffering)
@@ -181,7 +190,7 @@ fun PlayButton(
                 .minimumInteractiveComponentSize()
                 .size(size)
                 .clip(CircleShape)
-                .background(c.text)
+                .background(fill)
                 .clickable(role = Role.Button, onClick = onClick)
                 .semantics {
                     contentDescription = label
@@ -199,7 +208,7 @@ fun PlayButton(
                     }
                 ),
                 null,
-                tint = c.bg,
+                tint = ink,
                 modifier = Modifier.size(size * 0.38f)
             )
         }

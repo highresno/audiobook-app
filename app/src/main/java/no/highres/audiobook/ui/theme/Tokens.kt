@@ -130,6 +130,11 @@ object CoverSize {
     val list = 64.dp
 }
 
+/** Shadow depths. [cover] is the player's floating cover, like the kit's shadow-lg. */
+object Elevation {
+    val cover = 24.dp
+}
+
 /** Line widths, one scale for the whole app: hairline borders, control outlines, and rings and progress lines. */
 object LineWidth {
     val hairline = 1.dp

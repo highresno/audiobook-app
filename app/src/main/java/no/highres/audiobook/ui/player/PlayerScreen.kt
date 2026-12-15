@@ -6,6 +6,7 @@ import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.annotation.RequiresApi
 import androidx.annotation.StringRes
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -16,6 +17,7 @@ import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -52,7 +54,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.BlurredEdgeTreatment
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
@@ -97,6 +102,7 @@ import no.highres.audiobook.ui.format.timeLeftMs
 import no.highres.audiobook.ui.podcasts.EditPodcastSheet
 import no.highres.audiobook.ui.podcasts.dayText
 import no.highres.audiobook.ui.theme.CoverSize
+import no.highres.audiobook.ui.theme.Elevation
 import no.highres.audiobook.ui.theme.IconSize
 import no.highres.audiobook.ui.theme.LineWidth
 import no.highres.audiobook.ui.theme.LocalColors
@@ -113,18 +119,22 @@ private enum class PlayerSheet { SPEED, SLEEP, CHAPTERS, MORE, BOOKMARKS, BOOKMA
 /** Full-screen player: big cover, chapter-relative scrubber, three round controls, speed and sleep. */
 @Composable
 fun PlayerScreen(now: NowPlaying, onClose: () -> Unit, opening: Boolean = true) {
-    // The player takes its accent from the cover, so the scrubber and active controls match what plays.
-    val accent = rememberCoverAccent(now.item.artwork)
-    val colors = Theme.colors.copy(accent = accent, accentStrong = accent)
+    // The player takes its accent from the cover, so the play button, scrubber and active controls match what plays.
+    // The accent is dark on the light theme and light on the dark one, so the ink on it flips the same way.
+    val cover = rememberCoverColors(now.item.artwork)
+    val accent = cover.accent
+    val base = Theme.colors
+    val onAccent = if (base.isDark) base.bg else base.onAccent
+    val colors = base.copy(accent = accent, accentStrong = accent, onAccent = onAccent)
     CompositionLocalProvider(LocalColors provides colors) {
-        MaterialTheme(colorScheme = MaterialTheme.colorScheme.copy(primary = accent)) {
-            PlayerBody(now, onClose, opening)
+        MaterialTheme(colorScheme = MaterialTheme.colorScheme.copy(primary = accent, onPrimary = onAccent)) {
+            PlayerBody(now, cover, onClose, opening)
         }
     }
 }
 
 @Composable
-private fun PlayerBody(now: NowPlaying, onClose: () -> Unit, opening: Boolean) {
+private fun PlayerBody(now: NowPlaying, cover: CoverColors, onClose: () -> Unit, opening: Boolean) {
     val engine = LocalContainer.current.engine
     // Composed after the screens underneath, so Back closes the player first, not a search or list it covers.
     BackHandler(enabled = opening) { onClose() }
@@ -188,7 +198,11 @@ private fun PlayerBody(now: NowPlaying, onClose: () -> Unit, opening: Boolean) {
             .offset { IntOffset(0, dragDown.value.roundToInt()) }
             .background(c.bg)
     ) {
-        AmbientGlow(now.item.artwork, now.item.title)
+        if (c.isDark) {
+            AmbientGlow(now.item.artwork, now.item.title)
+        } else {
+            PastelWash(cover, now.item.artwork, now.item.title)
+        }
         Column(
             Modifier
                 .fillMaxSize()
@@ -216,11 +230,23 @@ private fun PlayerBody(now: NowPlaying, onClose: () -> Unit, opening: Boolean) {
                     Modifier.weight(1f).fillMaxWidth().padding(vertical = Space.s5),
                     contentAlignment = Alignment.Center
                 ) {
+                    // No outline: the cover floats on a soft shadow tinted by its own colour, so no frame sits
+                    // between the cover and the wash behind it.
                     CoverImage(
                         now.item.artwork,
                         now.item.title,
-                        Modifier.fillMaxWidth(0.82f).widthIn(max = CoverSize.playerMax),
-                        corner = Radius.xl
+                        Modifier
+                            .fillMaxWidth(0.82f)
+                            .widthIn(max = CoverSize.playerMax)
+                            .aspectRatio(1f)
+                            .shadow(
+                                Elevation.cover,
+                                RoundedCornerShape(Radius.xl),
+                                ambientColor = c.accent,
+                                spotColor = c.accent
+                            ),
+                        corner = Radius.xl,
+                        outlined = false
                     )
                 }
             }
@@ -265,7 +291,7 @@ private fun PlayerBody(now: NowPlaying, onClose: () -> Unit, opening: Boolean) {
                         modifier = Modifier
                             .padding(top = Space.s2)
                             .clip(RoundedCornerShape(Radius.full))
-                            .border(LineWidth.hairline, c.border, RoundedCornerShape(Radius.full))
+                            .border(LineWidth.hairline, c.accent.copy(alpha = PILL_OUTLINE_ALPHA), RoundedCornerShape(Radius.full))
                             .padding(horizontal = Space.s3, vertical = Space.s1)
                     )
                 }
@@ -279,7 +305,7 @@ private fun PlayerBody(now: NowPlaying, onClose: () -> Unit, opening: Boolean) {
                     modifier = Modifier
                         .padding(top = Space.s2)
                         .clip(RoundedCornerShape(Radius.full))
-                        .border(LineWidth.hairline, c.border, RoundedCornerShape(Radius.full))
+                        .border(LineWidth.hairline, c.accent.copy(alpha = PILL_OUTLINE_ALPHA), RoundedCornerShape(Radius.full))
                         .clickable(role = Role.Button, onClickLabel = stringResource(R.string.chapters)) {
                             sheet = PlayerSheet.CHAPTERS
                         }
@@ -330,7 +356,8 @@ private fun PlayerBody(now: NowPlaying, onClose: () -> Unit, opening: Boolean) {
                     {
                         tick()
                         engine.skipBack()
-                    }
+                    },
+                    outline = c.accent.copy(alpha = SKIP_OUTLINE_ALPHA)
                 )
                 PlayButton(
                     now.isPlaying,
@@ -339,7 +366,9 @@ private fun PlayerBody(now: NowPlaying, onClose: () -> Unit, opening: Boolean) {
                         tick()
                         engine.togglePlay()
                     },
-                    buffering = now.buffering
+                    buffering = now.buffering,
+                    fill = c.accent,
+                    ink = c.onAccent
                 )
                 RoundTextButton(
                     stringResource(R.string.skip_forward_label, forward),
@@ -347,7 +376,8 @@ private fun PlayerBody(now: NowPlaying, onClose: () -> Unit, opening: Boolean) {
                     {
                         tick()
                         engine.skipForward()
-                    }
+                    },
+                    outline = c.accent.copy(alpha = SKIP_OUTLINE_ALPHA)
                 )
             }
             Row(
@@ -447,7 +477,7 @@ private fun EditFromPlayer(now: NowPlaying, onDismiss: () -> Unit) {
 }
 
 /**
- * The cover's colours as a soft wash behind the player, like Apple Music: the cover fills the whole width, blurred
+ * The dark theme's wash: the cover's colours as a soft glow behind the player, like Apple Music: the cover fills the whole width, blurred
  * until only its colours are left, and fades into the background towards the controls. Only where Android can blur
  * (12 and later); older phones keep the plain background rather than a sharp copy of the cover.
  */
@@ -455,13 +485,12 @@ private fun EditFromPlayer(now: NowPlaying, onDismiss: () -> Unit) {
 private fun AmbientGlow(artwork: String?, title: String, modifier: Modifier = Modifier) {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
     val c = Theme.colors
-    val strength = if (c.isDark) GLOW_ALPHA_DARK else GLOW_ALPHA_LIGHT
     Box(modifier.fillMaxSize().clearAndSetSemantics { }) {
         Box(
             Modifier
                 .fillMaxWidth()
                 .fillMaxHeight(GLOW_HEIGHT)
-                .graphicsLayer { alpha = strength }
+                .graphicsLayer { alpha = GLOW_ALPHA }
                 // Rectangle keeps the colour right out to the screen's edges instead of fading them to a frame.
                 .blur(GLOW_BLUR, BlurredEdgeTreatment.Rectangle)
         ) {
@@ -491,6 +520,35 @@ private fun AmbientGlow(artwork: String?, title: String, modifier: Modifier = Mo
     }
 }
 
+/**
+ * The light theme's wash: pale tints of the cover's upper and lower colours, from the top of the screen down to
+ * the plain background above the title. A blurred copy of the cover looks muddy on a light background, because its
+ * dark parts turn grey; pastel tints keep it fresh. Covers without colour keep the plain background.
+ */
+@Composable
+private fun PastelWash(cover: CoverColors, artwork: String?, title: String) {
+    val c = Theme.colors
+    val top = cover.washTop ?: cover.washBottom ?: if (artwork == null) generatedWash(title) else c.bg
+    val bottom = cover.washBottom ?: top
+    val shownTop by animateColorAsState(top, tween(Motion.PANEL), label = "washTop")
+    val shownBottom by animateColorAsState(bottom, tween(Motion.PANEL), label = "washBottom")
+    Box(
+        Modifier
+            .fillMaxSize()
+            .clearAndSetSemantics { }
+            .background(
+                Brush.verticalGradient(
+                    0f to shownTop,
+                    WASH_MIDDLE to shownBottom,
+                    GLOW_FADE_END to c.bg
+                )
+            )
+    )
+}
+
+/** A pale tint of the generated cover's colour, for books without an image. */
+private fun generatedWash(title: String): Color = lerp(generatedCoverTint(title), Color.White, GENERATED_WASH_MIX)
+
 /** Dragged further down than this share of the screen, the player closes when let go. */
 private const val CLOSE_FRACTION = 0.25f
 
@@ -501,9 +559,14 @@ private const val CLOSE_FLING_DP = 1200
 private const val GLOW_HEIGHT = 0.75f
 private const val GLOW_FADE_START = 0.3f
 private const val GLOW_FADE_END = 0.7f
-private const val GLOW_ALPHA_DARK = 0.55f
-private const val GLOW_ALPHA_LIGHT = 0.4f
+private const val GLOW_ALPHA = 0.55f
 private val GLOW_BLUR = 100.dp
+private const val WASH_MIDDLE = 0.4f
+private const val GENERATED_WASH_MIX = 0.75f
+
+/** The cover's colour, faint, around the skip buttons and the date or chapter pill. */
+private const val SKIP_OUTLINE_ALPHA = 0.55f
+private const val PILL_OUTLINE_ALPHA = 0.35f
 
 /** "End of chapter" for books, "End of episode" for episodes. */
 private fun endLabel(now: NowPlaying): Int =

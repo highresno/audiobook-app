@@ -4,6 +4,11 @@ Every change to the app, newest first. Each improvement round links its full aud
 
 ## Magnus's requests — 2026-12-15
 
+### Changed
+- The player's cover no longer has a thin frame around it. It floats on a soft shadow tinted by its own colour.
+- The player's light theme has a fresh pastel background instead of a blurred, greyish copy of the cover: pale tints of the cover's upper and lower colours fade into the background above the title. The dark theme keeps its blurred glow. Tested by `CoverAccentTest`.
+- The play button, the scrubber's played part, the outlines of the skip buttons and the date or chapter pill take the cover's colour, so the whole player matches what plays.
+
 ### Added
 - The player takes its accent colour from the cover: the scrubber, the speed and sleep controls and the player's sheets use the cover's main colour, made readable on light and dark backgrounds. Grey, black or white covers keep the usual blue. Tested by `CoverAccentTest`.
 - Settings → Appearance has two sliders, "Books per row" and "Podcasts per row", from 1 to 4. 1 shows a list with small covers; 2 to 4 show a grid of covers. Books start at 2 (as before on a phone) and podcasts at 1 (the list as before). Both travel in the Drive backup.
