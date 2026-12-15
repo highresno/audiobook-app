@@ -478,7 +478,8 @@ private fun EditFromPlayer(now: NowPlaying, onDismiss: () -> Unit) {
 }
 
 /**
- * The dark theme's wash: the cover's colours as a soft glow behind the player, like Apple Music: the cover fills the whole width, blurred
+ * The dark theme's wash: the cover's colours as a soft glow behind the player, like Apple Music: the cover fills
+ * the whole width, blurred
  * until only its colours are left, and fades into the background towards the controls. Only where Android can blur
  * (12 and later); older phones keep the plain background rather than a sharp copy of the cover.
  */

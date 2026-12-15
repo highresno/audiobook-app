@@ -168,7 +168,10 @@ fun RoundTextButton(
     }
 }
 
-/** Filled round play/pause button, text-coloured unless [fill] says otherwise (the player uses the cover's colour). While [buffering] lasts a moment, a thin ring turns around it. */
+/**
+ * Filled round play/pause button, text-coloured unless [fill] says otherwise (the player uses the cover's colour).
+ * While [buffering] lasts a moment, a thin ring turns around it.
+ */
 @Composable
 fun PlayButton(
     playing: Boolean,
