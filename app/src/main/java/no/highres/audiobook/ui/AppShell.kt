@@ -16,7 +16,6 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
-import androidx.compose.animation.using
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -261,7 +260,8 @@ fun AppShell() {
             AnimatedContent(
                 targetState = screen,
                 modifier = Modifier.fillMaxSize().padding(inner),
-                transitionSpec = { screenTransition(initialState, targetState) },
+                // No size animation (see screenTransition).
+                transitionSpec = { screenTransition(initialState, targetState) using null },
                 label = "screen"
             ) { shown ->
                 // Each screen keeps its own saved state (scroll position, filters) while another is shown, so
@@ -463,7 +463,7 @@ private fun screenTransition(from: Screen, to: Screen): ContentTransform {
 
         else -> (slideInVertically(tween(Motion.PANEL), rise) + fadeIn(tween(Motion.STANDARD))) togetherWith
             fadeOut(tween(Motion.MICRO))
-    }.using(null)
+    }
 }
 
 /** A page slides in from a quarter of the screen's width: a hint of movement, not a full swipe. */
