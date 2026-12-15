@@ -442,11 +442,15 @@ private sealed interface Screen {
 }
 
 /**
- * A page opening slides in a little from the side and fades in; going back does the reverse. Switching tabs only
- * cross-fades, as tabs sit side by side, not on top of each other.
+ * A page opening slides in a little from the side and fades in; going back does the reverse. Switching tabs fades
+ * the new tab in while it rises a little from below, never from a corner.
+ *
+ * Every transition keeps the screen's full size (no size animation): a tab that is still loading measures smaller
+ * for a moment, and animating that size made the new screen grow out of the top-left corner.
  */
 private fun screenTransition(from: Screen, to: Screen): ContentTransform {
     val nudge = { width: Int -> width / PAGE_NUDGE_DIVISOR }
+    val rise = { height: Int -> height / TAB_RISE_DIVISOR }
     return when {
         to.depth > from.depth ->
             (slideInHorizontally(tween(Motion.PANEL), nudge) + fadeIn(tween(Motion.PANEL))) togetherWith
@@ -456,12 +460,16 @@ private fun screenTransition(from: Screen, to: Screen): ContentTransform {
             fadeIn(tween(Motion.PANEL)) togetherWith
                 (slideOutHorizontally(tween(Motion.PANEL), nudge) + fadeOut(tween(Motion.STANDARD)))
 
-        else -> fadeIn(tween(Motion.STANDARD)) togetherWith fadeOut(tween(Motion.MICRO))
-    }
+        else -> (slideInVertically(tween(Motion.PANEL), rise) + fadeIn(tween(Motion.STANDARD))) togetherWith
+            fadeOut(tween(Motion.MICRO))
+    }.using(null)
 }
 
 /** A page slides in from a quarter of the screen's width: a hint of movement, not a full swipe. */
 private const val PAGE_NUDGE_DIVISOR = 4
+
+/** A tab rises from 1/24 of the screen's height below: just enough to read as moving up, not as a slide. */
+private const val TAB_RISE_DIVISOR = 24
 
 /** Reads the ticking player state in its own scope, so only the mini player redraws while something plays. */
 @Composable
