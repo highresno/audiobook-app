@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -32,8 +33,10 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -49,8 +52,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.BlurredEdgeTreatment
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -67,6 +72,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import coil3.compose.AsyncImage
+import java.io.File
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 import no.highres.audiobook.PlayerRequest
@@ -82,6 +89,7 @@ import no.highres.audiobook.ui.components.ProgressLine
 import no.highres.audiobook.ui.components.RoundTextButton
 import no.highres.audiobook.ui.components.SliderLook
 import no.highres.audiobook.ui.components.ThinSlider
+import no.highres.audiobook.ui.components.generatedCoverTint
 import no.highres.audiobook.ui.components.rememberSlowBuffering
 import no.highres.audiobook.ui.format.clock
 import no.highres.audiobook.ui.format.speedLabel
@@ -91,6 +99,7 @@ import no.highres.audiobook.ui.podcasts.dayText
 import no.highres.audiobook.ui.theme.CoverSize
 import no.highres.audiobook.ui.theme.IconSize
 import no.highres.audiobook.ui.theme.LineWidth
+import no.highres.audiobook.ui.theme.LocalColors
 import no.highres.audiobook.ui.theme.Motion
 import no.highres.audiobook.ui.theme.Radius
 import no.highres.audiobook.ui.theme.Space
@@ -104,6 +113,18 @@ private enum class PlayerSheet { SPEED, SLEEP, CHAPTERS, MORE, BOOKMARKS, BOOKMA
 /** Full-screen player: big cover, chapter-relative scrubber, three round controls, speed and sleep. */
 @Composable
 fun PlayerScreen(now: NowPlaying, onClose: () -> Unit, opening: Boolean = true) {
+    // The player takes its accent from the cover, so the scrubber and active controls match what plays.
+    val accent = rememberCoverAccent(now.item.artwork)
+    val colors = Theme.colors.copy(accent = accent, accentStrong = accent)
+    CompositionLocalProvider(LocalColors provides colors) {
+        MaterialTheme(colorScheme = MaterialTheme.colorScheme.copy(primary = accent)) {
+            PlayerBody(now, onClose, opening)
+        }
+    }
+}
+
+@Composable
+private fun PlayerBody(now: NowPlaying, onClose: () -> Unit, opening: Boolean) {
     val engine = LocalContainer.current.engine
     // Composed after the screens underneath, so Back closes the player first, not a search or list it covers.
     BackHandler(enabled = opening) { onClose() }
@@ -167,7 +188,7 @@ fun PlayerScreen(now: NowPlaying, onClose: () -> Unit, opening: Boolean = true) 
             .offset { IntOffset(0, dragDown.value.roundToInt()) }
             .background(c.bg)
     ) {
-        AmbientGlow(now.item.artwork, now.item.title, Modifier.align(Alignment.TopCenter))
+        AmbientGlow(now.item.artwork, now.item.title)
         Column(
             Modifier
                 .fillMaxSize()
@@ -426,24 +447,48 @@ private fun EditFromPlayer(now: NowPlaying, onDismiss: () -> Unit) {
 }
 
 /**
- * The prototype's soft glow of the cover behind the player. Only where Android can blur (12 and later); older
- * phones keep the plain background rather than a sharp faded copy of the cover.
+ * The cover's colours as a soft wash behind the player, like Apple Music: the cover fills the whole width, blurred
+ * until only its colours are left, and fades into the background towards the controls. Only where Android can blur
+ * (12 and later); older phones keep the plain background rather than a sharp copy of the cover.
  */
 @Composable
 private fun AmbientGlow(artwork: String?, title: String, modifier: Modifier = Modifier) {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
-    val dark = Theme.colors.isDark
-    CoverImage(
-        artwork,
-        title,
-        modifier
-            .padding(top = Space.s16)
-            .fillMaxWidth(GLOW_WIDTH)
-            .clearAndSetSemantics { }
-            .graphicsLayer { alpha = if (dark) GLOW_ALPHA_DARK else GLOW_ALPHA_LIGHT }
-            .blur(GLOW_BLUR, BlurredEdgeTreatment.Unbounded),
-        corner = Radius.xl
-    )
+    val c = Theme.colors
+    val strength = if (c.isDark) GLOW_ALPHA_DARK else GLOW_ALPHA_LIGHT
+    Box(modifier.fillMaxSize().clearAndSetSemantics { }) {
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .fillMaxHeight(GLOW_HEIGHT)
+                .graphicsLayer { alpha = strength }
+                // Rectangle keeps the colour right out to the screen's edges instead of fading them to a frame.
+                .blur(GLOW_BLUR, BlurredEdgeTreatment.Rectangle)
+        ) {
+            if (artwork != null) {
+                AsyncImage(
+                    model = if (artwork.startsWith("http")) artwork else File(artwork),
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
+            } else {
+                Box(Modifier.fillMaxSize().background(generatedCoverTint(title)))
+            }
+        }
+        // The wash ends softly well above the title, so text and controls sit on the plain background.
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        0f to c.bg.copy(alpha = 0f),
+                        GLOW_FADE_START to c.bg.copy(alpha = 0f),
+                        GLOW_FADE_END to c.bg
+                    )
+                )
+        )
+    }
 }
 
 /** Dragged further down than this share of the screen, the player closes when let go. */
@@ -452,10 +497,13 @@ private const val CLOSE_FRACTION = 0.25f
 /** A downward flick faster than this (dp per second) closes the player however short the drag. */
 private const val CLOSE_FLING_DP = 1200
 
-private const val GLOW_WIDTH = 0.95f
-private const val GLOW_ALPHA_DARK = 0.45f
-private const val GLOW_ALPHA_LIGHT = 0.28f
-private val GLOW_BLUR = 70.dp
+/** The wash covers the top of the screen; the fade below hides where it ends. */
+private const val GLOW_HEIGHT = 0.75f
+private const val GLOW_FADE_START = 0.3f
+private const val GLOW_FADE_END = 0.7f
+private const val GLOW_ALPHA_DARK = 0.55f
+private const val GLOW_ALPHA_LIGHT = 0.4f
+private val GLOW_BLUR = 100.dp
 
 /** "End of chapter" for books, "End of episode" for episodes. */
 private fun endLabel(now: NowPlaying): Int =

@@ -18,6 +18,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
+import java.util.Locale
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import no.highres.audiobook.R
@@ -56,22 +57,25 @@ fun rememberDriveConnector(): DriveConnector {
             finish(drive.auth.fromIntent(result.data))
             return@rememberLauncherForActivityResult
         }
-        // Google often puts its real reason in the result even when it says "cancelled": read it first.
+        // Google's screen closed without a yes. Its result says INTERNAL_ERROR (8) both when the listener backed
+        // out and when Google refused the app, so how long the screen stayed open is the better clue.
         val reason = result.data?.let { drive.auth.fromIntent(it) }
         val shownFor = SystemClock.elapsedRealtime() - launchedAt[0]
+        val detail = listOfNotNull(
+            (reason as? DriveAccess.Failed)?.detail,
+            "screen open %.1f s".format(Locale.ROOT, shownFor / 1000.0)
+        ).joinToString(", ")
         when {
             reason is DriveAccess.Granted -> finish(reason)
 
-            reason is DriveAccess.Failed && reason.kind != ConnectFailure.CANCELLED ->
-                drive.connectFailed(reason.kind, reason.detail)
+            reason is DriveAccess.Failed && reason.kind in REAL_REASONS -> drive.connectFailed(reason.kind, detail)
 
             // Nobody answers Google's screen this fast: it closed itself, which is what a Google Cloud setup
             // problem looks like (no Android OAuth client for this signing key, or the account isn't allowed).
-            shownFor < CLOSED_BY_ITSELF_MS ->
-                drive.connectFailed(ConnectFailure.SETUP, "screen closed after $shownFor ms")
+            shownFor < CLOSED_BY_ITSELF_MS -> drive.connectFailed(ConnectFailure.SETUP, detail)
 
             // Backing out of Google's screen is a cancel, not an error.
-            else -> drive.connectFailed(ConnectFailure.CANCELLED, (reason as? DriveAccess.Failed)?.detail)
+            else -> drive.connectFailed(ConnectFailure.CANCELLED, detail)
         }
     }
 
@@ -100,6 +104,9 @@ fun rememberDriveConnector(): DriveConnector {
 
 /** Google's screen answering "cancelled" sooner than this was never seen by the listener. */
 private const val CLOSED_BY_ITSELF_MS = 1_500L
+
+/** Reasons in a closed screen's result that say more than "it closed": no network, or a setup Google rejected. */
+private val REAL_REASONS = setOf(ConnectFailure.NETWORK, ConnectFailure.SETUP)
 
 /** Advice that fits why connecting failed. */
 @StringRes

@@ -69,10 +69,15 @@ fun CoverImage(
     }
 }
 
+/** The main colour of the cover made for a book without one, for washes such as the player's glow. */
+fun generatedCoverTint(title: String): Color {
+    val hue = ((title.hashCode() % 360) + 360) % 360
+    return Color.hsv(hue.toFloat(), 0.35f, 0.42f)
+}
+
 @Composable
 private fun GeneratedCover(title: String) {
-    val hue = ((title.hashCode() % 360) + 360) % 360
-    val base = Color.hsv(hue.toFloat(), 0.35f, 0.42f)
+    val base = generatedCoverTint(title)
     val dark = lerp(base, GeneratedCoverInk.shade, 0.45f)
     Box(
         Modifier

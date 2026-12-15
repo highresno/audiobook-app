@@ -5,13 +5,15 @@ Every change to the app, newest first. Each improvement round links its full aud
 ## Magnus's requests — 2026-12-15
 
 ### Added
+- The player takes its accent colour from the cover: the scrubber, the speed and sleep controls and the player's sheets use the cover's main colour, made readable on light and dark backgrounds. Grey, black or white covers keep the usual blue. Tested by `CoverAccentTest`.
 - Settings → Appearance has two sliders, "Books per row" and "Podcasts per row", from 1 to 4. 1 shows a list with small covers; 2 to 4 show a grid of covers. Books start at 2 (as before on a phone) and podcasts at 1 (the list as before). Both travel in the Drive backup.
 
 ### Changed
+- The player's background glow fills the whole width and fades softly into the background above the title, like Apple Music. It used to be a blurred copy of the cover with hard edges that stopped halfway down the cover.
 - Switching tabs fades the new tab in while it rises a little from below. It used to look like it grew out of the top-left corner: a tab that was still loading measured smaller for a moment and the screen's size was animated. Screen changes no longer animate size at all.
 
 ### Fixed
-- Connecting Google Drive tells a real "not now" apart from a Google screen that closes by itself. When Google's screen closes within 1.5 seconds, or Google sends back a reason, the app says the app's Google Cloud setup needs a look and shows Google's reason in small text below, instead of "Google Drive wasn’t connected. Try again when you’re ready." A Drive API that is turned off in Google Cloud is also reported as a setup problem, not as a network problem.
+- Connecting Google Drive tells a real "not now" apart from a Google screen that closes by itself. When Google's screen closes within 1.5 seconds, or Google sends back a reason, the app says the app's Google Cloud setup needs a look and shows Google's reason in small text below, instead of "Google Drive wasn’t connected. Try again when you’re ready." After a closed Google screen the app shows how long it was open next to Google's code, because Google answers INTERNAL_ERROR (8) both when you back out and when it refuses the app. A Drive API that is turned off in Google Cloud is also reported as a setup problem, not as a network problem.
 
 ## Round 20 — 2026-12-13
 
