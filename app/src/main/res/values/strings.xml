@@ -171,6 +171,7 @@
     <string name="connect_failed_cancelled">Google Drive wasn’t connected. Try again when you’re ready.</string>
     <string name="connect_failed_setup">Google didn’t accept this app. The app’s Google Cloud setup needs a look.</string>
     <string name="connect_failed_library">Your library backup in Google Drive couldn’t be read, so nothing was changed. Update the app and try again.</string>
+    <string name="connect_failed_detail">Google’s reason: %1$s</string>
     <string name="connect_failed_other">Couldn’t connect to Google Drive. Try again.</string>
     <string name="drive_scope_hint">The app can only see files it creates.</string>
     <string name="drive_not_connected">Books stay on this phone only until you connect.</string>
@@ -369,6 +370,9 @@
     <string name="theme_system">System</string>
     <string name="theme_light">Light</string>
     <string name="theme_dark">Dark</string>
+    <string name="books_per_row">Books per row</string>
+    <string name="podcasts_per_row">Podcasts per row</string>
+    <string name="per_row_list">List</string>
     <!-- Chapter names, removing a resume device, disconnecting Drive -->
     <string name="rename">Rename</string>
     <string name="done">Done</string>

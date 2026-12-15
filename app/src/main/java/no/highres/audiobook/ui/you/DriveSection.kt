@@ -25,8 +25,8 @@ import no.highres.audiobook.ui.components.Group
 import no.highres.audiobook.ui.components.ListRow
 import no.highres.audiobook.ui.components.Sheet
 import no.highres.audiobook.ui.components.ToggleRow
+import no.highres.audiobook.ui.drive.ConnectFailedNote
 import no.highres.audiobook.ui.drive.DriveConnector
-import no.highres.audiobook.ui.drive.connectFailedText
 import no.highres.audiobook.ui.drive.rememberDriveConnector
 import no.highres.audiobook.ui.theme.Space
 import no.highres.audiobook.ui.theme.Theme
@@ -170,11 +170,6 @@ private fun ConnectNotes(connector: DriveConnector) {
         )
     }
     (connector.state as? ConnectState.Failed)?.let {
-        Text(
-            stringResource(connectFailedText(it.reason)),
-            style = Theme.type.caption,
-            color = c.warning,
-            modifier = Modifier.padding(horizontal = Space.s5, vertical = Space.s2)
-        )
+        ConnectFailedNote(it, Modifier.padding(horizontal = Space.s5, vertical = Space.s2))
     }
 }

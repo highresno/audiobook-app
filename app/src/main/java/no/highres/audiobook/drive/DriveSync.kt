@@ -68,7 +68,8 @@ sealed interface ConnectState {
 
     data class Done(val restored: Int) : ConnectState
 
-    data class Failed(val reason: ConnectFailure) : ConnectState
+    /** [detail] is Google's own reason (a status name and code), shown small so a setup problem can be traced. */
+    data class Failed(val reason: ConnectFailure, val detail: String? = null) : ConnectState
 }
 
 /** library.json exists in Drive but this version of the app cannot read it. */
@@ -115,20 +116,27 @@ class DriveSync(
                 } catch (e: Exception) {
                     Log.w(TAG, "Connecting to Drive failed", e)
                     ConnectState.Failed(
-                        when (e) {
-                            is UnreadableLibraryException -> ConnectFailure.UNREADABLE_LIBRARY
-                            is DriveAuthException -> ConnectFailure.SETUP
-                            is IOException -> ConnectFailure.NETWORK
+                        when {
+                            e is UnreadableLibraryException -> ConnectFailure.UNREADABLE_LIBRARY
+
+                            e is DriveAuthException -> ConnectFailure.SETUP
+
+                            // The Drive API is not turned on in the app's Google Cloud project.
+                            e is DriveApi.HttpException && e.apiDisabled -> ConnectFailure.SETUP
+
+                            e is IOException -> ConnectFailure.NETWORK
+
                             else -> ConnectFailure.OTHER
-                        }
+                        },
+                        detail = (e as? DriveApi.HttpException)?.let { "Drive ${it.code}" }
                     )
                 }
             }
         }
     }
 
-    fun connectFailed(reason: ConnectFailure) {
-        _connectState.value = ConnectState.Failed(reason)
+    fun connectFailed(reason: ConnectFailure, detail: String? = null) {
+        _connectState.value = ConnectState.Failed(reason, detail)
     }
 
     fun connectStarted() {

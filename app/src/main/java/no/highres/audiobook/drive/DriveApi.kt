@@ -259,6 +259,10 @@ class DriveApi(
     class HttpException(val code: Int, body: String) : IOException("Drive error $code: ${body.take(300)}") {
         /** Set when waiting won't help (Drive is full, access refused): stop retrying and tell the listener. */
         val problem: DriveProblem? = DriveProblem.of(code, body)
+
+        /** The Drive API is turned off in the app's Google Cloud project: only the project's owner can fix it. */
+        val apiDisabled: Boolean =
+            code == 403 && (body.contains("accessNotConfigured") || body.contains("SERVICE_DISABLED"))
     }
 
     companion object {

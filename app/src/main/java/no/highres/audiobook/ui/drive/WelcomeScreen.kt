@@ -57,11 +57,8 @@ fun WelcomeScreen() {
             modifier = Modifier.widthIn(min = 260.dp).padding(top = Space.s2)
         )
         (connector.state as? ConnectState.Failed)?.let {
-            Text(
-                stringResource(connectFailedText(it.reason)),
-                style = Theme.type.caption,
-                // A failed connect can simply be tried again: a calm note, not an alarm.
-                color = c.warning,
+            ConnectFailedNote(
+                it,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.widthIn(max = 320.dp).padding(top = Space.s4)
             )

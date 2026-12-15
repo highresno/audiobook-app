@@ -24,7 +24,12 @@ sealed interface DriveAccess {
     /** The user must confirm in a Google dialog. Launch [intent] and pass the result to [DriveAuth.fromIntent]. */
     data class NeedsUser(val intent: PendingIntent) : DriveAccess
 
-    data class Failed(val message: String, val kind: ConnectFailure = ConnectFailure.OTHER) : DriveAccess
+    /** [detail] names Google's status (for example "DEVELOPER_ERROR (10)"), shown small under the advice. */
+    data class Failed(
+        val message: String,
+        val kind: ConnectFailure = ConnectFailure.OTHER,
+        val detail: String? = null
+    ) : DriveAccess
 }
 
 /** Why connecting to Drive failed, so the screen can give advice that fits. */
@@ -55,13 +60,20 @@ class DriveAuth(private val context: Context) {
 
     private fun failed(e: Exception): DriveAccess.Failed {
         Log.w(TAG, "Drive authorization failed", e)
-        val kind = when ((e as? ApiException)?.statusCode) {
+        val status = (e as? ApiException)?.statusCode
+        val kind = when (status) {
             CommonStatusCodes.CANCELED -> ConnectFailure.CANCELLED
+
             CommonStatusCodes.NETWORK_ERROR -> ConnectFailure.NETWORK
-            CommonStatusCodes.DEVELOPER_ERROR -> ConnectFailure.SETUP
+
+            // DEVELOPER_ERROR: no Android OAuth client in Google Cloud matches this app's package and signing key.
+            // SIGN_IN_REQUIRED here means Google refused the app for this account (consent screen in Testing).
+            CommonStatusCodes.DEVELOPER_ERROR, CommonStatusCodes.SIGN_IN_REQUIRED -> ConnectFailure.SETUP
+
             else -> if (e is IOException) ConnectFailure.NETWORK else ConnectFailure.OTHER
         }
-        return DriveAccess.Failed(e.message ?: e.javaClass.simpleName, kind)
+        val detail = status?.let { "${CommonStatusCodes.getStatusCodeString(it)} ($it)" }
+        return DriveAccess.Failed(e.message ?: e.javaClass.simpleName, kind, detail)
     }
 
     /**
