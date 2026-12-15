@@ -64,17 +64,26 @@ data class PlaybackPrefs(
     /** Shaking the phone while a sleep timer runs adds ten minutes. */
     val shakeToExtend: Boolean = true,
     /** The sleep timer lowers the volume over its last 10 seconds instead of stopping abruptly. */
-    val fadeOut: Boolean = true
+    val fadeOut: Boolean = true,
+    /** Covers side by side in the Library. 1 shows a list with small covers. */
+    val booksPerRow: Int = 2,
+    /** Covers side by side in Podcasts. 1 shows a list with small covers. */
+    val podcastsPerRow: Int = 1
 ) {
     /** Skip lengths moved to the nearest choice Settings offers (a hand-edited backup can hold anything). */
     fun withinChoices(): PlaybackPrefs = copy(
         skipBackSec = SKIP_BACK_CHOICES.minBy { kotlin.math.abs(it - skipBackSec) },
-        skipForwardSec = SKIP_FORWARD_CHOICES.minBy { kotlin.math.abs(it - skipForwardSec) }
+        skipForwardSec = SKIP_FORWARD_CHOICES.minBy { kotlin.math.abs(it - skipForwardSec) },
+        booksPerRow = booksPerRow.coerceIn(PER_ROW),
+        podcastsPerRow = podcastsPerRow.coerceIn(PER_ROW)
     )
 
     companion object {
         val SKIP_BACK_CHOICES = listOf(10, 15, 30)
         val SKIP_FORWARD_CHOICES = listOf(15, 30, 60)
+
+        /** How many covers a row in the Library or Podcasts can hold. */
+        val PER_ROW = 1..4
     }
 }
 
@@ -104,6 +113,8 @@ class AppSettings(private val context: Context) {
         val shakeToExtend = booleanPreferencesKey("sleep_shake")
         val fadeOut = booleanPreferencesKey("sleep_fade")
         val theme = stringPreferencesKey("theme")
+        val booksPerRow = intPreferencesKey("books_per_row")
+        val podcastsPerRow = intPreferencesKey("podcasts_per_row")
         val resumeDevices = stringPreferencesKey("resume_devices")
         val removePlayedAfterDays = intPreferencesKey("remove_played_downloads_days")
     }
@@ -122,7 +133,9 @@ class AppSettings(private val context: Context) {
             smartRewind = it[Keys.smartRewind] ?: true,
             theme = it[Keys.theme]?.let { t -> runCatching { ThemeMode.valueOf(t) }.getOrNull() } ?: ThemeMode.SYSTEM,
             shakeToExtend = it[Keys.shakeToExtend] ?: true,
-            fadeOut = it[Keys.fadeOut] ?: true
+            fadeOut = it[Keys.fadeOut] ?: true,
+            booksPerRow = (it[Keys.booksPerRow] ?: 2).coerceIn(PlaybackPrefs.PER_ROW),
+            podcastsPerRow = (it[Keys.podcastsPerRow] ?: 1).coerceIn(PlaybackPrefs.PER_ROW)
         )
     }.distinctUntilChanged()
 
@@ -140,6 +153,11 @@ class AppSettings(private val context: Context) {
 
     suspend fun setTheme(mode: ThemeMode) = context.store.edit { it[Keys.theme] = mode.name }
 
+    suspend fun setBooksPerRow(n: Int) = context.store.edit { it[Keys.booksPerRow] = n.coerceIn(PlaybackPrefs.PER_ROW) }
+
+    suspend fun setPodcastsPerRow(n: Int) =
+        context.store.edit { it[Keys.podcastsPerRow] = n.coerceIn(PlaybackPrefs.PER_ROW) }
+
     /** Days after which a played episode's download is removed; 0 keeps downloads until removed by hand. */
     val removePlayedAfterDays: Flow<Int> =
         data.map { it[Keys.removePlayedAfterDays] ?: 0 }.distinctUntilChanged()
@@ -156,6 +174,8 @@ class AppSettings(private val context: Context) {
             it[Keys.theme] = prefs.theme.name
             it[Keys.shakeToExtend] = prefs.shakeToExtend
             it[Keys.fadeOut] = prefs.fadeOut
+            it[Keys.booksPerRow] = prefs.booksPerRow
+            it[Keys.podcastsPerRow] = prefs.podcastsPerRow
             it[Keys.wifiOnly] = wifiOnly
             // Only the choices Settings offers; anything else in a hand-edited backup means never.
             it[Keys.removePlayedAfterDays] =

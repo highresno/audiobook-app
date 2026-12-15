@@ -10,8 +10,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridItemSpanScope
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -31,12 +34,14 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import no.highres.audiobook.R
 import no.highres.audiobook.data.PodcastWithNew
 import no.highres.audiobook.ui.LocalContainer
 import no.highres.audiobook.ui.components.CoverImage
-import no.highres.audiobook.ui.components.GhostCover
+import no.highres.audiobook.ui.components.GhostRow
+import no.highres.audiobook.ui.components.GhostTile
 import no.highres.audiobook.ui.components.IconAction
 import no.highres.audiobook.ui.components.ListRow
 import no.highres.audiobook.ui.components.LoadingPlaceholder
@@ -57,6 +62,7 @@ fun PodcastsScreen(onOpenPodcast: (String) -> Unit, onOpenPlayer: () -> Unit) {
     val queued by remember { container.upNext.entries }.collectAsState(initial = emptyList())
     var adding by rememberSaveable { mutableStateOf(false) }
     var upNextOpen by rememberSaveable { mutableStateOf(false) }
+    val prefs by container.playbackPrefs.collectAsState()
 
     // In the app's scope, so leaving the tab never cuts a refresh short.
     LaunchedEffect(Unit) { container.appScope.launch { container.podcasts.refreshAll(REFRESH_EVERY_MS) } }
@@ -65,10 +71,18 @@ fun PodcastsScreen(onOpenPodcast: (String) -> Unit, onOpenPlayer: () -> Unit) {
         LoadingPlaceholder(columns = 3, rows = 2)
         return
     }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = Space.s8)) {
-        item {
+    val perRow = prefs.podcastsPerRow
+    val full: LazyGridItemSpanScope.() -> GridItemSpan = { GridItemSpan(maxLineSpan) }
+    LazyVerticalGrid(
+        columns = GridCells.Fixed(perRow),
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = Space.s5, end = Space.s5, bottom = Space.s8),
+        horizontalArrangement = Arrangement.spacedBy(Space.s4),
+        verticalArrangement = Arrangement.spacedBy(if (perRow == 1) 0.dp else Space.s5)
+    ) {
+        item(span = full) {
             Row(
-                Modifier.fillMaxWidth().padding(start = Space.s5, end = Space.s3, top = Space.s6, bottom = Space.s2),
+                Modifier.fillMaxWidth().padding(top = Space.s6, bottom = Space.s2),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
@@ -80,7 +94,7 @@ fun PodcastsScreen(onOpenPodcast: (String) -> Unit, onOpenPlayer: () -> Unit) {
                 IconAction(R.drawable.ic_plus, stringResource(R.string.add_podcast), { adding = true })
             }
         }
-        item {
+        item(span = full) {
             ListRow(
                 stringResource(R.string.up_next),
                 subtitle = if (queued.isEmpty()) {
@@ -89,6 +103,7 @@ fun PodcastsScreen(onOpenPodcast: (String) -> Unit, onOpenPlayer: () -> Unit) {
                     pluralStringResource(R.plurals.up_next_count, queued.size, queued.size)
                 },
                 icon = R.drawable.ic_playlist,
+                horizontalPadding = 0.dp,
                 onClick = { upNextOpen = true }
             ) {
                 Icon(
@@ -100,9 +115,21 @@ fun PodcastsScreen(onOpenPodcast: (String) -> Unit, onOpenPlayer: () -> Unit) {
             }
         }
         items(list, key = { it.podcast.id }) { row ->
-            PodcastRow(row, onClick = { onOpenPodcast(row.podcast.id) })
+            if (perRow == 1) {
+                PodcastRow(row, onClick = { onOpenPodcast(row.podcast.id) })
+            } else {
+                PodcastTile(row, onClick = { onOpenPodcast(row.podcast.id) })
+            }
         }
-        item { AddPodcastRow(onClick = { adding = true }) }
+        item {
+            val title = stringResource(R.string.add_podcast)
+            val hint = stringResource(R.string.add_podcast_hint)
+            if (perRow == 1) {
+                GhostRow(title, hint, { adding = true })
+            } else {
+                GhostTile(title, hint, { adding = true })
+            }
+        }
     }
 
     if (upNextOpen) {
@@ -134,8 +161,9 @@ private fun PodcastRow(row: PodcastWithNew, onClick: () -> Unit) {
         Modifier
             .fillMaxWidth()
             .heightIn(min = CoverSize.list + Space.s5)
+            .clip(RoundedCornerShape(Radius.md))
             .clickable(role = Role.Button, onClick = onClick)
-            .padding(horizontal = Space.s5, vertical = Space.s2),
+            .padding(vertical = Space.s2),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(Space.s4)
     ) {
@@ -174,23 +202,40 @@ private fun PodcastRow(row: PodcastWithNew, onClick: () -> Unit) {
     }
 }
 
+/** A podcast as a cover with its name below, when Podcasts shows two or more per row. */
 @Composable
-private fun AddPodcastRow(onClick: () -> Unit) {
+private fun PodcastTile(row: PodcastWithNew, onClick: () -> Unit) {
     val c = Theme.colors
-    Row(
+    val p = row.podcast
+    Column(
         Modifier
-            .fillMaxWidth()
-            .padding(horizontal = Space.s3)
             .clip(RoundedCornerShape(Radius.md))
-            .clickable(role = Role.Button, onClick = onClick)
-            .padding(horizontal = Space.s2, vertical = Space.s2),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(Space.s4)
+            .clickable(role = Role.Button, onClick = onClick),
+        verticalArrangement = Arrangement.spacedBy(Space.s1)
     ) {
-        GhostCover(Modifier.size(CoverSize.list))
-        Column(Modifier.weight(1f)) {
-            Text(stringResource(R.string.add_podcast), style = Theme.type.bodyStrong, color = c.textMuted)
-            Text(stringResource(R.string.add_podcast_hint), style = Theme.type.caption, color = c.textMuted)
+        CoverImage(p.artwork, p.shownTitle, Modifier.fillMaxWidth())
+        Text(
+            p.shownTitle,
+            style = Theme.type.bodyStrong,
+            color = c.text,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis
+        )
+        if (row.newCount > 0) {
+            Text(
+                pluralStringResource(R.plurals.new_episodes, row.newCount, row.newCount),
+                style = Theme.type.caption,
+                color = c.accent,
+                maxLines = 1
+            )
+        } else if (p.author.isNotBlank()) {
+            Text(
+                p.author,
+                style = Theme.type.caption,
+                color = c.textMuted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
         }
     }
 }

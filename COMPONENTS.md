@@ -5,7 +5,9 @@ Reusable Compose building blocks. Check here before creating a new one. Add a ro
 | Component | File | Use for |
 | --- | --- | --- |
 | CoverImage | ui/components/CoverImage.kt | A book cover, or a generated cover with the title when there is none. `dimmed` for books in Drive only. |
-| GhostTile | ui/components/GhostTile.kt | Dashed "add" tile at the end of a grid or list. |
+| GhostTile / GhostRow | ui/components/GhostTile.kt | Dashed "add" tile at the end of a grid, and the row version for lists that show one item per row. |
+| BookTile | ui/library/BookTile.kt | One book in the Library: cover with title below, or a row with a small cover when Books per row is 1 (`asRow`). |
+| ConnectFailedNote | ui/drive/DriveConnector.kt | Why connecting Drive failed: the advice, and Google's own reason in small muted text. |
 | ListRow | ui/components/ListRow.kt | Every tappable row: icon, title, subtitle, trailing content. Pass `onClick = null` for a row that can't be tapped. `highlighted` reads as selected; `toggled` makes the row one switch for TalkBack. |
 | ToggleRow | ui/components/ToggleRow.kt | A ListRow with a switch; the whole row toggles. |
 | ProgressLine | ui/components/ProgressLine.kt | Thin progress bar. Accent only while active. |

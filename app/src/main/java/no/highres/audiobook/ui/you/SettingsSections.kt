@@ -24,6 +24,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -33,8 +34,11 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import no.highres.audiobook.R
@@ -48,6 +52,8 @@ import no.highres.audiobook.ui.components.ListRow
 import no.highres.audiobook.ui.components.LocalRowInset
 import no.highres.audiobook.ui.components.Segmented
 import no.highres.audiobook.ui.components.Sheet
+import no.highres.audiobook.ui.components.SliderLook
+import no.highres.audiobook.ui.components.ThinSlider
 import no.highres.audiobook.ui.components.ToggleRow
 import no.highres.audiobook.ui.components.nearestChoice
 import no.highres.audiobook.ui.theme.IconSize
@@ -140,7 +146,7 @@ fun PodcastsSection() {
     }
 }
 
-/** Settings' Appearance group: System, Light or Dark. */
+/** Settings' Appearance group: System, Light or Dark, and how many covers sit side by side. */
 @Composable
 fun AppearanceSection() {
     val container = LocalContainer.current
@@ -158,6 +164,46 @@ fun AppearanceSection() {
                 container.appScope.launch { container.settings.setTheme(modes[i]) }
             }, width)
         }
+        PerRowSlider(stringResource(R.string.books_per_row), prefs.booksPerRow) { n ->
+            container.appScope.launch { container.settings.setBooksPerRow(n) }
+        }
+        PerRowSlider(stringResource(R.string.podcasts_per_row), prefs.podcastsPerRow) { n ->
+            container.appScope.launch { container.settings.setPodcastsPerRow(n) }
+        }
+    }
+}
+
+/** How many covers sit side by side, 1 (a list) to 4, with the number shown beside the label. */
+@Composable
+private fun PerRowSlider(label: String, value: Int, onChange: (Int) -> Unit) {
+    val range = PlaybackPrefs.PER_ROW
+    // Keyed on the stored value, so a restore from Drive shows here too.
+    var shown by remember(value) { mutableIntStateOf(value) }
+    val shownLabel = if (shown == 1) stringResource(R.string.per_row_list) else shown.toString()
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = LocalRowInset.current)
+            .padding(top = Space.s3)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(label, style = Theme.type.body, color = Theme.colors.text, modifier = Modifier.weight(1f))
+            Text(shownLabel, style = Theme.type.body, color = Theme.colors.textMuted)
+        }
+        ThinSlider(
+            value = shown.toFloat(),
+            onValueChange = { v ->
+                val n = v.roundToInt().coerceIn(range)
+                if (n != shown) {
+                    shown = n
+                    onChange(n)
+                }
+            },
+            look = SliderLook.CONTROL,
+            valueRange = range.first.toFloat()..range.last.toFloat(),
+            steps = range.last - range.first - 1,
+            modifier = Modifier.semantics { stateDescription = shownLabel }
+        )
     }
 }
 

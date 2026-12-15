@@ -2,6 +2,17 @@
 
 Every change to the app, newest first. Each improvement round links its full audit report in `docs/audits/`.
 
+## Magnus's requests — 2026-12-15
+
+### Added
+- Settings → Appearance has two sliders, "Books per row" and "Podcasts per row", from 1 to 4. 1 shows a list with small covers; 2 to 4 show a grid of covers. Books start at 2 (as before on a phone) and podcasts at 1 (the list as before). Both travel in the Drive backup.
+
+### Changed
+- Switching tabs fades the new tab in while it rises a little from below. It used to look like it grew out of the top-left corner: a tab that was still loading measured smaller for a moment and the screen's size was animated. Screen changes no longer animate size at all.
+
+### Fixed
+- Connecting Google Drive tells a real "not now" apart from a Google screen that closes by itself. When Google's screen closes within 1.5 seconds, or Google sends back a reason, the app says the app's Google Cloud setup needs a look and shows Google's reason in small text below, instead of "Google Drive wasn’t connected. Try again when you’re ready." A Drive API that is turned off in Google Cloud is also reported as a setup problem, not as a network problem.
+
 ## Round 20 — 2026-12-13
 
 Audit: [docs/audits/round-20-2026-12-13.md](docs/audits/round-20-2026-12-13.md)

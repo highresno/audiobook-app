@@ -1,6 +1,7 @@
 package no.highres.audiobook.drive
 
 import java.io.File
+import no.highres.audiobook.settings.PlaybackPrefs
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -141,6 +142,23 @@ class DrivePureTest {
         assertEquals(snap, LibrarySnapshotJson.decode(LibrarySnapshotJson.encode(snap)))
         // Files from before settings were backed up still read, without settings.
         assertNull(LibrarySnapshotJson.decode("""{"version":1,"savedAt":1,"books":[]}""")?.settings)
+    }
+
+    @Test
+    fun coversPerRowTravelAndOldFilesKeepTheDefaults() {
+        val snap = LibrarySnapshot(
+            savedAt = 1,
+            books = emptyList(),
+            settings = SnapshotSettings(booksPerRow = 3, podcastsPerRow = 2)
+        )
+        assertEquals(snap, LibrarySnapshotJson.decode(LibrarySnapshotJson.encode(snap)))
+        val old = LibrarySnapshotJson.decode("""{"version":1,"savedAt":1,"books":[],"settings":{"theme":"DARK"}}""")
+        assertEquals(2, old?.settings?.booksPerRow)
+        assertEquals(1, old?.settings?.podcastsPerRow)
+        // A hand-edited backup can't ask for more covers than a row holds.
+        val prefs = PlaybackPrefs(booksPerRow = 9, podcastsPerRow = 0).withinChoices()
+        assertEquals(4, prefs.booksPerRow)
+        assertEquals(1, prefs.podcastsPerRow)
     }
 
     @Test

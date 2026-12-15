@@ -505,7 +505,9 @@ class DriveSync(
                     wifiOnly = settings.driveNow().wifiOnly,
                     shakeToExtend = p.shakeToExtend,
                     fadeOut = p.fadeOut,
-                    removePlayedAfterDays = settings.removePlayedAfterDays.first()
+                    removePlayedAfterDays = settings.removePlayedAfterDays.first(),
+                    booksPerRow = p.booksPerRow,
+                    podcastsPerRow = p.podcastsPerRow
                 )
             },
             podcasts = db.podcasts().all().map { p ->
@@ -618,7 +620,9 @@ class DriveSync(
                     smartRewind = st.smartRewind,
                     theme = theme,
                     shakeToExtend = st.shakeToExtend,
-                    fadeOut = st.fadeOut
+                    fadeOut = st.fadeOut,
+                    booksPerRow = st.booksPerRow,
+                    podcastsPerRow = st.podcastsPerRow
                 ),
                 st.wifiOnly,
                 st.removePlayedAfterDays

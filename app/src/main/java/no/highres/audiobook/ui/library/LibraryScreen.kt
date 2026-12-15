@@ -4,7 +4,6 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -44,21 +43,17 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import no.highres.audiobook.R
 import no.highres.audiobook.data.Book
 import no.highres.audiobook.data.BookStatus
-import no.highres.audiobook.data.StorageState
-import no.highres.audiobook.drive.TransferState
 import no.highres.audiobook.net.online
 import no.highres.audiobook.player.NowPlaying
 import no.highres.audiobook.ui.LocalContainer
 import no.highres.audiobook.ui.components.CoverImage
+import no.highres.audiobook.ui.components.GhostRow
 import no.highres.audiobook.ui.components.GhostTile
 import no.highres.audiobook.ui.components.IconAction
 import no.highres.audiobook.ui.components.ListRow
@@ -112,6 +107,9 @@ fun LibraryScreen(onImport: () -> Unit, onOpenBook: (String) -> Unit, onPlay: (S
     }
 
     val drive by container.settings.drive.collectAsState(initial = null)
+    val prefs by container.playbackPrefs.collectAsState()
+    val perRow = prefs.booksPerRow
+    val asRows = perRow == 1
     val context = LocalContext.current
     val online by remember { context.online() }.collectAsState(initial = true)
     val loaded = books
@@ -141,7 +139,7 @@ fun LibraryScreen(onImport: () -> Unit, onOpenBook: (String) -> Unit, onPlay: (S
     }
 
     LazyVerticalGrid(
-        columns = GridCells.Adaptive(minSize = CoverSize.gridMin),
+        columns = GridCells.Fixed(perRow),
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(
             start = Space.s5,
@@ -239,21 +237,20 @@ fun LibraryScreen(onImport: () -> Unit, onOpenBook: (String) -> Unit, onPlay: (S
                         b,
                         active = nowId == b.id,
                         seriesNumber = b.seriesIndex?.let(::formatIndex),
+                        asRow = asRows,
                         onClick = { onOpenBook(b.id) }
                     )
                 }
             }
         } else {
             items(shown, key = { it.id }) { b ->
-                BookTile(b, active = nowId == b.id, onClick = { onOpenBook(b.id) })
+                BookTile(b, active = nowId == b.id, asRow = asRows, onClick = { onOpenBook(b.id) })
             }
             if (!searching && filter == LibraryFilter.ALL) {
                 item {
-                    GhostTile(
-                        title = stringResource(R.string.import_audiobook),
-                        hint = stringResource(R.string.import_hint),
-                        onClick = onImport
-                    )
+                    val title = stringResource(R.string.import_audiobook)
+                    val hint = stringResource(R.string.import_hint)
+                    if (asRows) GhostRow(title, hint, onImport) else GhostTile(title, hint, onImport)
                 }
             }
             if (shown.isEmpty() && (searchActive || (!searching && filter != LibraryFilter.ALL))) {
@@ -427,106 +424,6 @@ private fun FilterRow(filter: LibraryFilter, author: String?, count: Int, onClic
             style = Theme.type.caption,
             color = c.textMuted
         )
-    }
-}
-
-@Composable
-private fun BookTile(book: Book, active: Boolean, seriesNumber: String? = null, onClick: () -> Unit) {
-    val c = Theme.colors
-    Column(
-        Modifier
-            .clip(RoundedCornerShape(Radius.md))
-            .clickable(role = Role.Button, onClick = onClick),
-        verticalArrangement = Arrangement.spacedBy(Space.s1)
-    ) {
-        Box {
-            CoverImage(book.coverPath, book.title, Modifier.fillMaxWidth(), dimmed = book.storage == StorageState.FREED)
-        }
-        val container = LocalContainer.current
-        val transfer by remember(book.id, book.storage) {
-            if (book.storage == StorageState.DOWNLOADING) {
-                container.drive.downloadState(book.id)
-            } else {
-                container.drive.transferState(book.id)
-            }
-        }.collectAsState(initial = TransferState.None)
-        when {
-            transfer is TransferState.Running && book.storage != StorageState.BACKED_UP -> ProgressLine(
-                (transfer as TransferState.Running).fraction,
-                active = true,
-                modifier = Modifier.padding(top = Space.s1)
-            )
-
-            book.status == BookStatus.IN_PROGRESS ->
-                ProgressLine(book.progress, active = active, modifier = Modifier.padding(top = Space.s1))
-        }
-        if (book.storage == StorageState.UPLOAD_FAILED) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(Space.s1)
-            ) {
-                Icon(
-                    painterResource(R.drawable.ic_alert_triangle),
-                    null,
-                    tint = c.warning,
-                    modifier = Modifier.size(IconSize.xs)
-                )
-                Text(stringResource(R.string.upload_failed), style = Theme.type.caption, color = c.textMuted)
-            }
-        }
-        Text(
-            buildAnnotatedString {
-                // In the series view the book's number leads, quietly, as in the prototype.
-                if (seriesNumber != null) {
-                    withStyle(SpanStyle(color = c.textMuted)) { append(seriesNumber) }
-                    append("\u00A0 ")
-                }
-                append(book.title)
-            },
-            style = Theme.type.bodyStrong,
-            color = c.text,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis
-        )
-        val running = transfer as? TransferState.Running
-        // Where the audio is comes first, as in the prototype: a freed book says "In Drive" next to the Drive mark,
-        // so it is plain to see (and to TalkBack) why it needs a download before it plays.
-        val (metaIcon, meta) = when {
-            book.storage == StorageState.DOWNLOADING && running != null ->
-                R.drawable.ic_download to stringResource(R.string.downloading_pct, (running.fraction * 100).toInt())
-
-            book.storage == StorageState.DOWNLOADING ->
-                R.drawable.ic_download to stringResource(R.string.waiting_to_download)
-
-            book.storage == StorageState.FREED -> R.drawable.ic_brand_google_drive to stringResource(R.string.in_drive)
-
-            running != null && book.storage != StorageState.BACKED_UP ->
-                R.drawable.ic_cloud_upload to stringResource(R.string.uploading_short, (running.fraction * 100).toInt())
-
-            else -> null to when (book.status) {
-                BookStatus.FINISHED -> stringResource(R.string.status_finished)
-
-                BookStatus.IN_PROGRESS -> stringResource(
-                    R.string.time_left,
-                    hoursMinutes(timeLeftMs(book.durationMs - book.positionMs, book.speed))
-                )
-
-                BookStatus.NOT_STARTED -> listOf(book.author, hoursMinutes(book.durationMs))
-                    .filter { it.isNotBlank() }.joinToString(" · ")
-            }
-        }
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.s1)) {
-            if (metaIcon != null) {
-                Icon(painterResource(metaIcon), null, tint = c.textMuted, modifier = Modifier.size(IconSize.xs))
-            }
-            Text(
-                meta,
-                style = Theme.type.caption,
-                color = c.textMuted,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
     }
 }
 

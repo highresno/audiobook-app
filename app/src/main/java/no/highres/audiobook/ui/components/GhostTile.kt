@@ -4,8 +4,10 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
@@ -22,6 +24,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import no.highres.audiobook.R
+import no.highres.audiobook.ui.theme.CoverSize
 import no.highres.audiobook.ui.theme.IconSize
 import no.highres.audiobook.ui.theme.Radius
 import no.highres.audiobook.ui.theme.Space
@@ -70,5 +73,25 @@ fun GhostTile(title: String, hint: String, onClick: () -> Unit, modifier: Modifi
         GhostCover(Modifier.fillMaxWidth())
         Text(title, style = Theme.type.bodyStrong, color = Theme.colors.textMuted)
         Text(hint, style = Theme.type.caption, color = Theme.colors.textMuted)
+    }
+}
+
+/** List version: a small ghost cover with the title and hint beside it, for lists that show one item per row. */
+@Composable
+fun GhostRow(title: String, hint: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    Row(
+        modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(Radius.md))
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(vertical = Space.s2),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(Space.s4)
+    ) {
+        GhostCover(Modifier.size(CoverSize.list))
+        Column(Modifier.weight(1f)) {
+            Text(title, style = Theme.type.bodyStrong, color = Theme.colors.textMuted)
+            Text(hint, style = Theme.type.caption, color = Theme.colors.textMuted)
+        }
     }
 }
