@@ -2,6 +2,23 @@
 
 Every change to the app, newest first. Each improvement round links its full audit report in `docs/audits/`.
 
+## Listening extras — 2026-12-16
+
+Chosen by Magnus from the research on other audiobook, podcast and music apps. Plan: [docs/specs/listening-extras.md](docs/specs/listening-extras.md), decision: [ADR 0006](docs/decisions/0006-listening-extras.md).
+
+### Added
+- **Sleep timer at night** (Settings → Playback, off by default): pressing play between 22:00 and 06:00 starts the sleep timer by itself, with the length you picked last in the sleep sheet (30 minutes if you never picked one). The hours can be changed (from 21:00–00:00, until 05:00–08:00). Turning the timer off keeps it off until you next press play. Tested by `NightSleepTest`.
+- When Android Auto connects, a running sleep timer stops, and the night timer never starts in the car.
+- **Download new episodes** (each podcast's settings, off by default): keeps the next 3 unplayed episodes on the phone, over Wi-Fi only. Newest first, or the next three in order for a podcast heard oldest first. It runs when you turn it on and after every feed check. Tested by `AutoDownloadTest`.
+- **Notify about new episodes** (each podcast's settings, off by default): one notification per podcast when its feed has new episodes. Tapping it opens the app.
+- **Feed chapters:** episodes whose feed has Podcasting 2.0 chapters (`podcast:chapters`) get chapters like a book: the chapter pill, the chapter list with each chapter's picture, and "End of chapter" in the sleep timer. They are fetched when the episode starts and kept on the phone.
+- **Transcript** (More, for episodes whose feed has one): the publisher's transcript. WebVTT, SRT and Podcast Index JSON follow the audio: the line playing now is highlighted and kept in view, and tapping a line jumps there. HTML and plain text are shown as text. Nothing is transcribed on the phone. Tested by `TranscriptTest` and `PodcastingTwoTest`.
+- **Sound** part in the speed sheet: Skip silence and Voice boost moved under it, joined by **Mono** (both sides in each ear), **Even volume** (lifts quiet voices, tames loud parts) and **EQ** (Off, Clarity, Less boom). All are remembered per book and per podcast and travel in the Drive backup (database version 8). Tested by `SoundProfileTest`.
+
+### Changed
+- "Remove played downloads" now starts at 1 day instead of Never, so played episodes no longer pile up on the phone. A choice you already made stays.
+- The player library Media3 moved from 1.8 to 1.11. All playback still runs through the app's media service, which keeps it inside Android 17's new rules for background audio.
+
 ## Magnus's requests — 2026-12-16
 
 ### Added

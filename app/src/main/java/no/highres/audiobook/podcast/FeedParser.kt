@@ -35,7 +35,12 @@ data class FeedItem(
     val mimeType: String?,
     val sizeBytes: Long,
     val durationMs: Long,
-    val imageUrl: String?
+    val imageUrl: String?,
+    /** Podcasting 2.0 `podcast:chapters` (JSON chapters). */
+    val chaptersUrl: String? = null,
+    /** The best `podcast:transcript` the item offers ([Transcript.rank]) and its type. */
+    val transcriptUrl: String? = null,
+    val transcriptType: String? = null
 )
 
 /** Reads RSS 2.0 podcast feeds with iTunes tags. Pure (JDK SAX only), so it is unit tested without a phone. */
@@ -158,6 +163,17 @@ object FeedParser {
                     if (i != null) i.image = href else imageUrl = href
                 }
 
+                "podcast:chapters" -> item?.let { i -> webUrl(attrs.value("url"))?.let { i.chaptersUrl = it } }
+
+                "podcast:transcript" -> item?.let { i ->
+                    val url = webUrl(attrs.value("url"))
+                    val type = attrs.value("type")
+                    if (url != null && Transcript.rank(type) > Transcript.rank(i.transcriptType)) {
+                        i.transcriptUrl = url
+                        i.transcriptType = type
+                    }
+                }
+
                 "enclosure" -> item?.let { i ->
                     // Only web addresses: a feed must not point the player at files or content on the phone.
                     val url = attrs.value("url")?.trim()?.takeIf { u ->
@@ -220,10 +236,15 @@ object FeedParser {
 
                 "http://purl.org/dc/elements/1.1/" -> "dc:$local"
 
-                null, "" -> qName?.takeIf { it.startsWith("itunes:") || it.startsWith("dc:") } ?: local
+                null, "" -> qName?.takeIf {
+                    it.startsWith("itunes:") || it.startsWith("dc:") || it.startsWith("podcast:")
+                } ?: local
 
                 else -> when {
                     uri.contains("itunes", ignoreCase = true) -> "itunes:$local"
+
+                    // Podcasting 2.0: "https://podcastindex.org/namespace/1.0", or the GitHub address some feeds use.
+                    uri.contains("podcastindex", ignoreCase = true) -> "podcast:$local"
 
                     // A feed that declares a default namespace on <rss> (RSS 0.9/1.0/2.0 variants): its own
                     // unprefixed elements are the plain RSS ones.
@@ -232,6 +253,11 @@ object FeedParser {
                     else -> "x:$local"
                 }
             }
+        }
+
+        /** Only web addresses: a feed must not point the app at files or content on the phone. */
+        private fun webUrl(url: String?): String? = url?.trim()?.takeIf { u ->
+            u.startsWith("https://", ignoreCase = true) || u.startsWith("http://", ignoreCase = true)
         }
 
         private fun Attributes.value(name: String): String? =
@@ -248,6 +274,9 @@ object FeedParser {
         var mimeType: String? = null
         var size = 0L
         var image: String? = null
+        var chaptersUrl: String? = null
+        var transcriptUrl: String? = null
+        var transcriptType: String? = null
 
         fun build(): FeedItem? {
             val url = audioUrl ?: return null
@@ -262,7 +291,10 @@ object FeedParser {
                 mimeType = mimeType,
                 sizeBytes = size,
                 durationMs = duration,
-                imageUrl = image
+                imageUrl = image,
+                chaptersUrl = chaptersUrl,
+                transcriptUrl = transcriptUrl,
+                transcriptType = transcriptType
             )
         }
     }

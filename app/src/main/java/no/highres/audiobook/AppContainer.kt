@@ -98,7 +98,12 @@ class AppContainer(val context: Context) {
             upNext,
             SessionRecorder(db.sessions(), appScope),
             // A pause sends the place you stopped to the Drive backup a few minutes later.
-            onPaused = { appScope.launch { if (settings.driveNow().connected) drive.scheduleBackup() } }
+            onPaused = { appScope.launch { if (settings.driveNow().connected) drive.scheduleBackup() } },
+            feedChapters = { item ->
+                val url = item.chaptersUrl
+                val podcastId = item.podcastId
+                if (url == null || podcastId == null) emptyList() else podcasts.extras.chapters(podcastId, item.id, url)
+            }
         ).also { engine ->
             // Skip intervals and smart rewind follow the You tab at once.
             appScope.launch { settings.playback.collect { engine.settings = PlaybackSettings.from(it) } }

@@ -44,6 +44,7 @@ import no.highres.audiobook.player.SleepTimerMode
 import no.highres.audiobook.player.SoundChoices
 import no.highres.audiobook.player.chapterAt
 import no.highres.audiobook.ui.LocalContainer
+import no.highres.audiobook.ui.components.CoverImage
 import no.highres.audiobook.ui.components.IconAction
 import no.highres.audiobook.ui.components.ListRow
 import no.highres.audiobook.ui.components.PrimaryButton
@@ -59,8 +60,10 @@ import no.highres.audiobook.ui.components.ToggleRow
 import no.highres.audiobook.ui.components.fieldColors
 import no.highres.audiobook.ui.format.clock
 import no.highres.audiobook.ui.format.speedLabel
+import no.highres.audiobook.ui.theme.CoverSize
 import no.highres.audiobook.ui.theme.IconSize
 import no.highres.audiobook.ui.theme.Panel
+import no.highres.audiobook.ui.theme.Radius
 import no.highres.audiobook.ui.theme.Space
 import no.highres.audiobook.ui.theme.Theme
 
@@ -232,7 +235,13 @@ fun SleepSheet(now: NowPlaying, onDismiss: () -> Unit) {
             spoken = spokenMinutes
         )
         ListRow(
-            stringResource(if (now.item.isEpisode) R.string.sleep_end_of_episode else R.string.sleep_end_of_chapter),
+            stringResource(
+                if (now.item.isEpisode && now.chapters.isEmpty()) {
+                    R.string.sleep_end_of_episode
+                } else {
+                    R.string.sleep_end_of_chapter
+                }
+            ),
             highlighted = now.sleepMode is SleepTimerMode.EndOfChapter,
             onClick = {
                 engine.setSleepEndOfChapter()
@@ -272,6 +281,7 @@ fun SleepSheet(now: NowPlaying, onDismiss: () -> Unit) {
 fun ChaptersSheet(
     chapters: List<Chapter>,
     current: Int,
+    images: List<String?> = emptyList(),
     onPick: (Int) -> Unit,
     onDismiss: () -> Unit,
     onRename: ((index: Int, title: String) -> Unit)? = null
@@ -323,9 +333,15 @@ fun ChaptersSheet(
         }
         LazyColumn(state = listState, modifier = Modifier.heightIn(max = Panel.listMax)) {
             itemsIndexed(chapters, key = { _, ch -> ch.index }) { i, ch ->
+                val image = images.getOrNull(i)
                 ListRow(
                     title = ch.title,
                     highlighted = if (renameMode) ch.index == editing else i == current,
+                    leading = if (images.any { it != null }) {
+                        { CoverImage(image, ch.title, Modifier.size(CoverSize.mini), corner = Radius.sm) }
+                    } else {
+                        null
+                    },
                     onClick = {
                         if (renameMode) {
                             editing = ch.index
@@ -355,6 +371,7 @@ fun ChaptersSheet(
 fun MoreSheet(
     now: NowPlaying,
     onChapters: () -> Unit,
+    onTranscript: () -> Unit,
     onBookmarks: () -> Unit,
     onAddBookmark: (Long) -> Unit,
     onUpNext: () -> Unit,
@@ -363,7 +380,17 @@ fun MoreSheet(
     onDismiss: () -> Unit
 ) {
     if (now.item.isEpisode) {
-        EpisodeMoreSheet(now, onBookmarks, onAddBookmark, onUpNext, onHistory, onEdit, onDismiss)
+        EpisodeMoreSheet(
+            now,
+            onChapters,
+            onTranscript,
+            onBookmarks,
+            onAddBookmark,
+            onUpNext,
+            onHistory,
+            onEdit,
+            onDismiss
+        )
         return
     }
     Sheet(onDismiss) {
@@ -481,10 +508,12 @@ private fun UpNextRow(onClick: () -> Unit) {
     }
 }
 
-/** An episode has no chapters: bookmarks, played state and the download instead. */
+/** An episode: played state, the download, and its feed chapters and transcript when it has them. */
 @Composable
 private fun EpisodeMoreSheet(
     now: NowPlaying,
+    onChapters: () -> Unit,
+    onTranscript: () -> Unit,
     onBookmarks: () -> Unit,
     onAddBookmark: (Long) -> Unit,
     onUpNext: () -> Unit,
@@ -557,6 +586,18 @@ private fun EpisodeMoreSheet(
                     )
                 }
             }
+        }
+        if (now.chapters.isNotEmpty()) {
+            ListRow(stringResource(R.string.chapters), icon = R.drawable.ic_list, onClick = onChapters) {
+                Text(
+                    stringResource(R.string.chapter_of, now.chapterIndex + 1, now.chapters.size),
+                    style = Theme.type.caption,
+                    color = Theme.colors.textMuted
+                )
+            }
+        }
+        if (e?.transcriptUrl != null) {
+            ListRow(stringResource(R.string.transcript), icon = R.drawable.ic_file_text, onClick = onTranscript)
         }
         ListRow(stringResource(R.string.bookmarks), icon = R.drawable.ic_bookmarks, onClick = onBookmarks)
         UpNextRow(onUpNext)

@@ -188,7 +188,8 @@ class ListeningStore(private val books: BookDao, private val podcasts: PodcastDa
             introSkipSec = p.introSkipSec,
             outroSkipSec = p.outroSkipSec,
             publishedAt = e.publishedAt.takeIf { it > 0 },
-            sound = SoundChoices(p.mono, p.evenVolume, EqPreset.of(p.eqPreset))
+            sound = SoundChoices(p.mono, p.evenVolume, EqPreset.of(p.eqPreset)),
+            chaptersUrl = e.chaptersUrl
         )
     }
 }

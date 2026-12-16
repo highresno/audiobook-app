@@ -26,7 +26,9 @@ data class PlayableItem(
     /** When an episode came out; null for a book. */
     val publishedAt: Long? = null,
     /** Mono, even volume and EQ, from the book or the episode's podcast. */
-    val sound: SoundChoices = SoundChoices()
+    val sound: SoundChoices = SoundChoices(),
+    /** An episode's feed chapters link (`podcast:chapters`), if any. */
+    val chaptersUrl: String? = null
 ) {
     val isEpisode: Boolean get() = kind == ItemKind.EPISODE
 }

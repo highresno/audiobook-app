@@ -434,4 +434,9 @@
         <item quantity="one">%d new episode</item>
         <item quantity="other">%d new episodes</item>
     </plurals>
+    <string name="transcript">Transcript</string>
+    <string name="transcript_loading">Loading the transcript…</string>
+    <string name="transcript_failed">The transcript couldn’t be loaded. Check your connection and try again.</string>
+    <string name="transcript_empty">This transcript has no text.</string>
+    <string name="transcript_read_only">This transcript has no times, so it doesn’t follow the audio.</string>
 </resources>

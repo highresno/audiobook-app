@@ -42,6 +42,8 @@ fun ListRow(
     onClick: (() -> Unit)? = null,
     /** Set for a row that switches something on or off: TalkBack then reads the whole row as one switch. */
     toggled: Boolean? = null,
+    /** Shown before the title instead of [icon], such as a small picture. */
+    leading: (@Composable () -> Unit)? = null,
     trailing: @Composable RowScope.() -> Unit = {}
 ) {
     val c = Theme.colors
@@ -62,7 +64,9 @@ fun ListRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(Space.s3)
     ) {
-        if (icon != null) {
+        if (leading != null) {
+            leading()
+        } else if (icon != null) {
             Icon(
                 painterResource(icon),
                 null,

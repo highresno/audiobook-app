@@ -114,7 +114,18 @@ import no.highres.audiobook.ui.theme.TouchTarget
 import no.highres.audiobook.ui.upnext.UpNextSheet
 import no.highres.audiobook.ui.you.HistorySheet
 
-private enum class PlayerSheet { SPEED, SLEEP, CHAPTERS, MORE, BOOKMARKS, BOOKMARK_ADDED, UP_NEXT, HISTORY, EDIT }
+private enum class PlayerSheet {
+    SPEED,
+    SLEEP,
+    CHAPTERS,
+    TRANSCRIPT,
+    MORE,
+    BOOKMARKS,
+    BOOKMARK_ADDED,
+    UP_NEXT,
+    HISTORY,
+    EDIT
+}
 
 /** Full-screen player: big cover, chapter-relative scrubber, three round controls, speed and sleep. */
 @Composable
@@ -280,7 +291,7 @@ private fun PlayerBody(now: NowPlaying, cover: CoverColors, onClose: () -> Unit,
                     textAlign = TextAlign.Center,
                     modifier = Modifier.fillMaxWidth().padding(top = Space.s2)
                 )
-            } else if (now.item.isEpisode && now.item.publishedAt != null) {
+            } else if (now.item.isEpisode && now.item.publishedAt != null && chapter == null) {
                 // The prototype's date pill: when the episode came out.
                 val day = dayText(now.item.publishedAt)
                 if (day.isNotEmpty()) {
@@ -420,6 +431,7 @@ private fun PlayerBody(now: NowPlaying, cover: CoverColors, onClose: () -> Unit,
         PlayerSheet.CHAPTERS -> ChaptersSheet(
             now.chapters,
             now.chapterIndex,
+            images = now.chapterImages,
             onPick = {
                 engine.seekToChapter(it)
                 sheet = null
@@ -437,6 +449,7 @@ private fun PlayerBody(now: NowPlaying, cover: CoverColors, onClose: () -> Unit,
         PlayerSheet.MORE -> MoreSheet(
             now,
             onChapters = { sheet = PlayerSheet.CHAPTERS },
+            onTranscript = { sheet = PlayerSheet.TRANSCRIPT },
             onBookmarks = { sheet = PlayerSheet.BOOKMARKS },
             onAddBookmark = { at ->
                 haptics.performHapticFeedback(HapticFeedbackType.Confirm)
@@ -448,6 +461,8 @@ private fun PlayerBody(now: NowPlaying, cover: CoverColors, onClose: () -> Unit,
             onEdit = { sheet = PlayerSheet.EDIT },
             onDismiss = { sheet = null }
         )
+
+        PlayerSheet.TRANSCRIPT -> TranscriptSheet(now, onDismiss = { sheet = null })
 
         PlayerSheet.BOOKMARKS -> BookmarksSheet(now, onDismiss = { sheet = null })
 

@@ -41,15 +41,19 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import no.highres.audiobook.R
 import no.highres.audiobook.auto.CoverProvider
 import no.highres.audiobook.data.Chapter
 import no.highres.audiobook.data.SessionEnd
+import no.highres.audiobook.podcast.FeedChapters
 import no.highres.audiobook.podcast.IntroOutro
 
 /** What the UI shows about the loaded item (a book or an episode). Positions are in the whole item. */
 data class NowPlaying(
     val item: PlayableItem,
     val chapters: List<Chapter>,
+    /** Each chapter's image, by index, for an episode's feed chapters; empty for books. */
+    val chapterImages: List<String?> = emptyList(),
     val positionMs: Long,
     /** 0 while a stream's length is not known yet. */
     val durationMs: Long,
@@ -89,6 +93,8 @@ class PlaybackEngine(
     private val sessions: SessionRecorder,
     /** Called when the listener pauses, so the place they stopped reaches the Drive backup soon. */
     private val onPaused: () -> Unit = {},
+    /** An episode's feed chapters (`podcast:chapters`); empty when it has none or they can't be fetched. */
+    private val feedChapters: suspend (PlayableItem) -> List<FeedChapters.Entry> = { emptyList() },
     /** Mixes to mono when the book or podcast asks for it; part of the player's audio chain. */
     private val mono: MonoAudioProcessor = MonoAudioProcessor(),
     /** Where the player is built from. Tests hand in one with a fake clock and fake renderers. */
@@ -283,6 +289,8 @@ class PlaybackEngine(
     private val loadLock = Mutex()
     private var item: PlayableItem? = null
     private var chapters: List<Chapter> = emptyList()
+    private var chapterImages: List<String?> = emptyList()
+    private var feedEntries: List<FeedChapters.Entry> = emptyList()
     private var chapterStarts: List<Long> = emptyList()
     private var timeline = BookTimeline(emptyList())
     private var sleepMode: SleepTimerMode = SleepTimerMode.Off
@@ -700,6 +708,8 @@ class PlaybackEngine(
         pendingPlayingSince = null
         chapters = emptyList()
         chapterStarts = emptyList()
+        chapterImages = emptyList()
+        feedEntries = emptyList()
         timeline = BookTimeline(emptyList())
         _state.value = null
     }
@@ -789,6 +799,8 @@ class PlaybackEngine(
         item = p.item
         chapters = p.chapters
         chapterStarts = p.chapters.map { it.startMs }
+        chapterImages = emptyList()
+        feedEntries = emptyList()
         timeline = p.timeline
         pausedAtWallMs = p.item.pausedAt
         pendingStartMs = p.pendingStartMs
@@ -803,6 +815,7 @@ class PlaybackEngine(
         applyVoiceBoost(p.item.voiceBoost)
         applySound(p.item.sound)
         watchItem(p.item.id)
+        loadFeedChapters(p.item)
         when {
             keepMinutes != null -> {
                 setSleep(keepMinutes)
@@ -812,6 +825,29 @@ class PlaybackEngine(
 
             keepEndOfChapter -> setSleep(endOfChapterFrom(p.pendingStartMs ?: p.item.positionMs))
         }
+    }
+
+    /** An episode with feed chapters gets them once fetched; until then (or without them) it has none. */
+    private fun loadFeedChapters(loaded: PlayableItem) {
+        if (!loaded.isEpisode || loaded.chaptersUrl == null) return
+        scope.launch {
+            val entries = runCatching { feedChapters(loaded) }.getOrDefault(emptyList())
+            if (entries.isEmpty() || item?.id != loaded.id) return@launch
+            feedEntries = entries
+            showFeedChapters()
+        }
+    }
+
+    /** Builds the episode's chapters from the feed's, ending the last at the episode's length once known. */
+    private fun showFeedChapters() {
+        val it = item ?: return
+        if (feedEntries.isEmpty()) return
+        val total = knownDuration().takeIf { d -> d > 0 } ?: it.durationMs
+        val shown = FeedChapters.toChapters(feedEntries, it.id, total) { n -> context.getString(R.string.chapter_n, n) }
+        chapters = shown.map { s -> s.chapter }
+        chapterImages = shown.map { s -> s.imageUrl }
+        chapterStarts = chapters.map { c -> c.startMs }
+        publish()
     }
 
     /** "End of chapter" for the item just loaded, counted from [startMs] (its saved place). */
@@ -895,6 +931,7 @@ class PlaybackEngine(
         if (real == C.TIME_UNSET || real <= 0 || real == timeline.totalMs) return
         timeline = BookTimeline(listOf(real))
         item = it.copy(durationMs = real)
+        showFeedChapters()
         if (SleepTimerLogic.waitsForLength(sleepMode)) {
             setSleep(SleepTimerMode.EndOfChapter(EndOfItem.episodeEndMs(real, it.outroSkipSec)))
         }
@@ -1224,6 +1261,7 @@ class PlaybackEngine(
         _state.value = NowPlaying(
             item = it,
             chapters = chapters,
+            chapterImages = chapterImages,
             positionMs = pos,
             // Until an episode's length is measured, the feed's figure is shown (but never acted on).
             durationMs = knownDuration().takeIf { d -> d > 0 } ?: if (it.isEpisode) it.durationMs else 0L,

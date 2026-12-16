@@ -67,6 +67,9 @@ class Podcasts(private val context: Context, private val dao: PodcastDao, privat
         .readTimeout(30, TimeUnit.SECONDS)
         .build()
     val search = PodcastSearch(http)
+
+    /** Feed chapters and transcripts, fetched once and kept on the phone. */
+    val extras = EpisodeExtras(context, http)
     private val refreshLock = Mutex()
     private val validators = FeedValidators(context)
     private var lastRefreshAllAt = 0L
@@ -364,7 +367,10 @@ class Podcasts(private val context: Context, private val dao: PodcastDao, privat
         sizeBytes = sizeBytes,
         durationMs = durationMs,
         imageUrl = imageUrl,
-        isNew = isNew
+        isNew = isNew,
+        chaptersUrl = chaptersUrl,
+        transcriptUrl = transcriptUrl,
+        transcriptType = transcriptType
     )
 
     companion object {

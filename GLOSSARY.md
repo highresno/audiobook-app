@@ -82,3 +82,9 @@ One row per concept. Code names are generic and stable. UI names can change.
 | Remove played downloads | `PlayedDownloads`, `PlayedDownloadsWorker` | podcast/ | You-tab setting (Never, 1 day, 7 days): a daily job removes the downloads of episodes played that long ago. |
 | Install id | `DriveSync.installId()`, `LibrarySnapshot.installId` | drive/ | A random id for this install, written into `library.json`. A backup from another install is merged (`LibraryMerge`), never overwritten. |
 | Episode match | `EpisodeMatch` | podcast/EpisodeMatch.kt | How a refresh finds an episode it already has: by guid, then by its normalised audio address. |
+| Sleep timer at night | `NightSleep` | player/NightSleep.kt | Optional: play inside the night's hours starts the sleep timer with the last length (`lastSleepChoice`). Never while a car is connected. |
+| Download new episodes | `AutoDownload`, `Podcasts.autoDownload` | podcast/AutoDownload.kt | Per podcast: keeps the next 3 unplayed episodes downloaded over Wi-Fi. |
+| Notify about new episodes | `NewEpisodesNotification`, `Podcast.notifyNew` | podcast/NewEpisodesNotification.kt | Per podcast: one notification when a refresh finds new episodes. |
+| Feed chapters | `FeedChapters` | podcast/FeedChapters.kt | Podcasting 2.0 JSON chapters (`podcast:chapters`) shown as an episode's chapters, with pictures. Fetched and kept by `EpisodeExtras`. |
+| Transcript | `Transcript`, `TranscriptSheet` | podcast/Transcript.kt, ui/player/TranscriptSheet.kt | The publisher's transcript (`podcast:transcript`). Timed ones follow the audio. Never made on the phone. |
+| Sound | `SoundChoices`, `EqPreset`, `SoundEffects`, `MonoAudioProcessor` | player/ | Mono, Even volume and EQ (Off, Clarity, Less boom) per book and podcast, beside skip silence and voice boost. |
