@@ -2,6 +2,16 @@
 
 Every change to the app, newest first. Each improvement round links its full audit report in `docs/audits/`.
 
+## More podcast feeds and covers — 2026-12-16
+
+From the research doc "Podkastfeeder og cover: hva appen må tåle" (points 1–5, no spec change).
+
+### Added
+- **Covers from more places:** a show's or episode's picture is now also read from `podcast:image` (square, widest first, not banners or social cards), `podcast:images`, `media:thumbnail`, `media:content` and Atom's logo and icon. The iTunes image still wins when a feed has one. Tested by `FeedImagesTest` and `FeedParserTest`.
+- **A cover even when the feed has none:** a pasted feed without a show image borrows its newest episode's picture, or else the same podcast's artwork from Apple's catalogue (matched by feed address, or by title and publisher). Tested by `PodcastSearchTest`.
+- **Atom feeds** can be followed: entries with an enclosure link become episodes.
+- **Media RSS episodes:** an episode whose only sound is a `media:content` now plays.
+
 ## Listening extras — 2026-12-16
 
 Chosen by Magnus from the research on other audiobook, podcast and music apps. Plan: [docs/specs/listening-extras.md](docs/specs/listening-extras.md), decision: [ADR 0006](docs/decisions/0006-listening-extras.md).

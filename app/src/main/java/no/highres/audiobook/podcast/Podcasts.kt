@@ -74,9 +74,21 @@ class Podcasts(private val context: Context, private val dao: PodcastDao, privat
     private val validators = FeedValidators(context)
     private var lastRefreshAllAt = 0L
 
-    /** Fetches and reads a feed. Throws [FeedException]. */
-    suspend fun fetch(link: String): FeedPreview = fetchFeed(link, null)
-        ?: throw FeedException(FeedProblem.NETWORK)
+    /** Fetches and reads a feed. Throws [FeedException]. [findCover] fills in a show image the feed lacks. */
+    suspend fun fetch(link: String, findCover: Boolean = true): FeedPreview {
+        val preview = fetchFeed(link, null) ?: throw FeedException(FeedProblem.NETWORK)
+        if (!findCover || preview.feed.imageUrl != null) return preview
+        // No show image in the feed: the newest episode's picture, else the same podcast's art in Apple's catalogue.
+        val cover = FeedImages.newestEpisodeImage(preview.feed.items) ?: catalogueCover(preview)
+        return preview.copy(feed = preview.feed.copy(imageUrl = cover))
+    }
+
+    /** The podcast's artwork from the iTunes catalogue, when a search finds the same feed or title. */
+    private suspend fun catalogueCover(preview: FeedPreview): String? {
+        val f = preview.feed
+        val hits = runCatching { search.search(f.title) }.getOrNull() ?: return null
+        return PodcastSearch.coverFor(hits, preview.feedUrl, f.title, f.author)
+    }
 
     /**
      * Fetches a feed, asking the host to answer "not changed" (304) when it still has the version described by
@@ -141,7 +153,9 @@ class Podcasts(private val context: Context, private val dao: PodcastDao, privat
         return id
     }
 
-    suspend fun followUrl(link: String, fallbackImage: String? = null): String = follow(fetch(link), fallbackImage)
+    suspend fun followUrl(link: String, fallbackImage: String? = null): String =
+        // A search hit brings its own catalogue artwork, which beats an episode's picture.
+        follow(fetch(link, findCover = fallbackImage == null), fallbackImage)
 
     /** Brings a podcast's episode list up to date. New episodes are marked new. Fails quietly when offline. */
     suspend fun refresh(id: String): Boolean {
@@ -158,7 +172,14 @@ class Podcasts(private val context: Context, private val dao: PodcastDao, privat
             return true
         }
         val f = preview.feed
-        dao.updateFromFeed(id, f.title, f.author, f.description, f.imageUrl ?: p.imageUrl, System.currentTimeMillis())
+        dao.updateFromFeed(
+            id,
+            f.title,
+            f.author,
+            f.description,
+            f.imageUrl ?: p.imageUrl ?: FeedImages.newestEpisodeImage(f.items),
+            System.currentTimeMillis()
+        )
         // The publisher moved the feed: follow it there from now on. The podcast keeps its id and episodes.
         PodcastIds.movedFeed(p.feedUrl, f.newFeedUrl)?.let { dao.setFeedUrl(id, it) }
         val stored = dao.episodeAddresses(id)

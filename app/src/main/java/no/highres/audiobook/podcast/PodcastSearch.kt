@@ -45,6 +45,22 @@ class PodcastSearch(private val http: OkHttpClient) {
 
         private fun JsonElement?.str() = (this as? JsonPrimitive)?.contentOrNull?.trim()?.ifEmpty { null }
 
+        /**
+         * The artwork of the hit that is this podcast: the same feed address, or else the same title by the same
+         * publisher (or, when the feed names none, the only hit with that title). Null when none matches surely.
+         */
+        fun coverFor(hits: List<PodcastHit>, feedUrl: String, title: String, author: String): String? {
+            val key = PodcastIds.feedKey(feedUrl)
+            hits.firstOrNull { PodcastIds.feedKey(it.feedUrl) == key }?.let { return it.imageUrl }
+            val sameTitle = hits.filter { it.title.trim().equals(title.trim(), ignoreCase = true) }
+            val match = if (author.isNotBlank()) {
+                sameTitle.firstOrNull { it.author.trim().equals(author.trim(), ignoreCase = true) }
+            } else {
+                sameTitle.singleOrNull()
+            }
+            return match?.imageUrl
+        }
+
         /** Pure: turns an iTunes Search response into hits. Results without a feed can't be followed and are dropped. */
         fun parse(body: String): List<PodcastHit> {
             val root = runCatching { json.parseToJsonElement(body) }.getOrNull() as? JsonObject ?: return emptyList()

@@ -43,12 +43,17 @@ data class FeedItem(
     val transcriptType: String? = null
 )
 
-/** Reads RSS 2.0 podcast feeds with iTunes tags. Pure (JDK SAX only), so it is unit tested without a phone. */
+/**
+ * Reads podcast feeds: RSS 2.0 (and 0.9x) with iTunes, Podcasting 2.0 and Media RSS tags, and Atom feeds. Pure (JDK
+ * SAX only), so it is unit tested without a phone.
+ */
 object FeedParser {
     private const val ITUNES = "http://www.itunes.com/dtds/podcast-1.0.dtd"
+    private const val ATOM = "http://www.w3.org/2005/Atom"
+    private const val MEDIA = "http://search.yahoo.com/mrss/"
     private const val MAX_DESCRIPTION = 600
 
-    /** Null when the text is not an RSS feed with a channel. */
+    /** Null when the text is not a feed: an RSS channel or an Atom feed. */
     fun parse(xml: String): Feed? = parse(xml.toByteArray(Charsets.UTF_8))
 
     /** Parses raw bytes, so the encoding the feed declares (for example ISO-8859-1) is honoured. */
@@ -69,7 +74,7 @@ object FeedParser {
             title = handler.title.ifBlank { "Podcast" },
             author = handler.author,
             description = plainText(handler.description).take(MAX_DESCRIPTION),
-            imageUrl = handler.imageUrl,
+            imageUrl = handler.image.url,
             items = handler.items.distinctBy { it.guid },
             newFeedUrl = handler.newFeedUrl,
             complete = ok
@@ -137,10 +142,13 @@ object FeedParser {
 
     private class Handler : DefaultHandler() {
         var sawChannel = false
+
+        /** True for an Atom feed, where episodes are <entry> elements. */
+        var atom = false
         var title = ""
         var author = ""
         var description = ""
-        var imageUrl: String? = null
+        val image = ImagePick()
         var newFeedUrl: String? = null
         val items = mutableListOf<FeedItem>()
 
@@ -155,13 +163,42 @@ object FeedParser {
             when (name) {
                 "channel" -> sawChannel = true
 
+                // An Atom feed: <feed> at the top, one <entry> per episode.
+                "feed" -> if (path.size == 1) {
+                    sawChannel = true
+                    atom = true
+                }
+
                 "item" -> item = ItemBuilder()
 
-                "itunes:image" -> attrs.value("href")?.let { href ->
-                    val i = item
-                    // The channel's iTunes image wins over the plain RSS <image>.
-                    if (i != null) i.image = href else imageUrl = href
+                "entry" -> if (atom) item = ItemBuilder()
+
+                "itunes:image" -> imageFor().offer(attrs.value("href"), ImageSource.ITUNES)
+
+                "podcast:image" -> {
+                    val width = attrs.value("width")?.toIntOrNull() ?: 0
+                    val height = attrs.value("height")?.toIntOrNull() ?: 0
+                    val cover = FeedImages.isCover(
+                        attrs.value("type"),
+                        attrs.value("aspect-ratio"),
+                        width,
+                        height,
+                        attrs.value("purpose")
+                    )
+                    if (cover) imageFor().offer(attrs.value("href"), ImageSource.PODCAST_IMAGE, width)
                 }
+
+                "podcast:images" -> FeedImages.widestInSrcset(attrs.value("srcset"))?.let { (url, width) ->
+                    imageFor().offer(url, ImageSource.PODCAST_IMAGES, width)
+                }
+
+                "media:thumbnail" -> imageFor().offer(
+                    attrs.value("url"),
+                    ImageSource.MEDIA_THUMBNAIL,
+                    attrs.value("width")?.toIntOrNull() ?: 0
+                )
+
+                "media:content" -> mediaContent(attrs)
 
                 "podcast:chapters" -> item?.let { i -> webUrl(attrs.value("url"))?.let { i.chaptersUrl = it } }
 
@@ -174,20 +211,46 @@ object FeedParser {
                     }
                 }
 
-                "enclosure" -> item?.let { i ->
-                    // Only web addresses: a feed must not point the player at files or content on the phone.
-                    val url = attrs.value("url")?.trim()?.takeIf { u ->
-                        u.startsWith("https://", ignoreCase = true) || u.startsWith("http://", ignoreCase = true)
-                    }
-                    val type = attrs.value("type")
-                    // Prefer an audio enclosure when an item has several.
-                    if (url != null && (i.audioUrl == null || type?.startsWith("audio") == true)) {
-                        i.audioUrl = url
-                        i.mimeType = type
-                        i.size = attrs.value("length")?.trim()?.toLongOrNull() ?: 0
-                    }
+                "enclosure" -> enclosure(attrs.value("url"), attrs.value("type"), attrs.value("length"))
+
+                // Atom's enclosure, in an Atom entry or (as atom:link) in an RSS item.
+                "link", "atom:link" -> if (attrs.value("rel").equals("enclosure", ignoreCase = true)) {
+                    enclosure(attrs.value("href"), attrs.value("type"), attrs.value("length"))
                 }
             }
+        }
+
+        /** The image being collected: the current episode's, or the show's outside an episode. */
+        private fun imageFor(): ImagePick = item?.image ?: image
+
+        private fun enclosure(link: String?, type: String?, length: String?) {
+            val i = item ?: return
+            // Only web addresses: a feed must not point the player at files or content on the phone.
+            val url = webUrl(link) ?: return
+            // Prefer an audio enclosure when an item has several.
+            if (i.audioUrl == null || type?.startsWith("audio") == true) {
+                i.audioUrl = url
+                i.mimeType = type
+                i.size = length?.trim()?.toLongOrNull() ?: 0
+            }
+        }
+
+        /** Media RSS: either a picture of the show or episode, or the episode's sound when it has no enclosure. */
+        private fun mediaContent(attrs: Attributes) {
+            val type = attrs.value("type")
+            val medium = attrs.value("medium")
+            val url = attrs.value("url")
+            if (FeedImages.isImage(type, medium)) {
+                imageFor().offer(url, ImageSource.MEDIA_CONTENT, attrs.value("width")?.toIntOrNull() ?: 0)
+                return
+            }
+            val i = item ?: return
+            val link = webUrl(url) ?: return
+            if (i.mediaUrl != null || !FeedImages.isPlayable(type, medium)) return
+            i.mediaUrl = link
+            i.mediaType = type
+            i.mediaSize = attrs.value("fileSize")?.toLongOrNull() ?: 0
+            i.mediaDurationMs = (attrs.value("duration")?.toDoubleOrNull() ?: 0.0).times(1000).toLong()
         }
 
         override fun characters(ch: CharArray, start: Int, length: Int) {
@@ -200,30 +263,37 @@ object FeedParser {
             val parent = path.elementAtOrNull(path.size - 2)
             val i = item
             when {
-                name == "item" && i != null -> {
+                (name == "item" || (atom && name == "entry")) && i != null -> {
                     i.build()?.let { items += it }
                     item = null
                 }
 
-                i != null && parent == "item" -> when (name) {
+                i != null && (parent == "item" || (atom && parent == "entry")) -> when (name) {
                     "title" -> if (i.title.isBlank()) i.title = value
                     "itunes:title" -> if (value.isNotBlank()) i.itunesTitle = value
                     "guid" -> i.guid = value
-                    "pubDate", "dc:date" -> if (i.published == 0L) i.published = parseDate(value)
+                    "id" -> if (atom) i.guid = value
+                    "pubDate", "dc:date", "published" -> if (i.published == 0L) i.published = parseDate(value)
+                    "updated" -> if (atom) i.updated = parseDate(value)
                     "itunes:duration" -> i.duration = parseDuration(value)
                 }
 
-                parent == "channel" -> when (name) {
+                parent == "channel" || (atom && parent == "feed") -> when (name) {
                     "title" -> if (title.isBlank()) title = value
                     "itunes:author" -> author = value
                     "author", "managingEditor" -> if (author.isBlank()) author = value
-                    "description" -> if (description.isBlank()) description = value
+                    "description", "subtitle" -> if (description.isBlank()) description = value
                     "itunes:summary" -> if (description.isBlank()) description = value
                     "itunes:new-feed-url" -> if (value.isNotBlank()) newFeedUrl = value
+                    "logo" -> if (atom) image.offer(value, ImageSource.ATOM_LOGO)
+                    "icon" -> if (atom) image.offer(value, ImageSource.ATOM_ICON)
                 }
 
+                // Atom names its author in <author><name>.
+                atom && i == null && name == "name" && parent == "author" -> if (author.isBlank()) author = value
+
                 name == "url" && parent == "image" && path.elementAtOrNull(path.size - 3) == "channel" ->
-                    if (imageUrl == null && value.isNotBlank()) imageUrl = value
+                    image.offer(value, ImageSource.RSS_IMAGE)
             }
             path.removeLastOrNull()
             text.setLength(0)
@@ -236,8 +306,14 @@ object FeedParser {
 
                 "http://purl.org/dc/elements/1.1/" -> "dc:$local"
 
+                MEDIA -> "media:$local"
+
+                // Atom's own elements keep their plain names in an Atom feed; inside RSS they are atom:link and so on.
+                ATOM -> if (qName?.contains(':') == true) "atom:$local" else local
+
                 null, "" -> qName?.takeIf {
-                    it.startsWith("itunes:") || it.startsWith("dc:") || it.startsWith("podcast:")
+                    it.startsWith("itunes:") || it.startsWith("dc:") || it.startsWith("podcast:") ||
+                        it.startsWith("media:")
                 } ?: local
 
                 else -> when {
@@ -255,10 +331,7 @@ object FeedParser {
             }
         }
 
-        /** Only web addresses: a feed must not point the app at files or content on the phone. */
-        private fun webUrl(url: String?): String? = url?.trim()?.takeIf { u ->
-            u.startsWith("https://", ignoreCase = true) || u.startsWith("http://", ignoreCase = true)
-        }
+        private fun webUrl(url: String?): String? = FeedImages.webUrl(url)
 
         private fun Attributes.value(name: String): String? =
             (getValue("", name) ?: getValue(name))?.trim()?.ifEmpty { null }
@@ -273,25 +346,33 @@ object FeedParser {
         var audioUrl: String? = null
         var mimeType: String? = null
         var size = 0L
-        var image: String? = null
+        val image = ImagePick()
+        var updated = 0L
+
+        /** A Media RSS `media:content` sound, used when the item has no enclosure. */
+        var mediaUrl: String? = null
+        var mediaType: String? = null
+        var mediaSize = 0L
+        var mediaDurationMs = 0L
         var chaptersUrl: String? = null
         var transcriptUrl: String? = null
         var transcriptType: String? = null
 
         fun build(): FeedItem? {
-            val url = audioUrl ?: return null
+            val fromMedia = audioUrl == null
+            val url = audioUrl ?: mediaUrl ?: return null
             val shown = title.ifBlank { itunesTitle.orEmpty() }.ifBlank { return null }
             return FeedItem(
                 // No guid: the audio link without its query, since hosts add tracking values that change on
                 // every fetch and would make the same episode look new each time.
                 guid = guid.ifBlank { url.substringBefore('?') },
                 title = plainText(shown),
-                publishedAt = published,
+                publishedAt = published.takeIf { it != 0L } ?: updated,
                 audioUrl = url,
-                mimeType = mimeType,
-                sizeBytes = size,
-                durationMs = duration,
-                imageUrl = image,
+                mimeType = if (fromMedia) mediaType else mimeType,
+                sizeBytes = if (fromMedia) mediaSize else size,
+                durationMs = duration.takeIf { it != 0L } ?: mediaDurationMs,
+                imageUrl = image.url,
                 chaptersUrl = chaptersUrl,
                 transcriptUrl = transcriptUrl,
                 transcriptType = transcriptType

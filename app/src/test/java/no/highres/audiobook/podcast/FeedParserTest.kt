@@ -197,4 +197,118 @@ class FeedParserTest {
         assertEquals("Use &lt;b&gt; for bold", FeedParser.plainText("Use &amp;lt;b&amp;gt; for bold"))
         assertEquals("News & more", FeedParser.plainText("<p>News &amp; more</p>"))
     }
+
+    @Test
+    fun readsAtomFeeds() {
+        val f = FeedParser.parse(
+            """
+            <?xml version="1.0" encoding="utf-8"?>
+            <feed xmlns="http://www.w3.org/2005/Atom">
+              <title>Atom Cast</title>
+              <subtitle>Talk in Atom</subtitle>
+              <author><name>Jane Host</name></author>
+              <icon>https://example.com/icon.png</icon>
+              <logo>https://example.com/logo.png</logo>
+              <link rel="self" href="https://example.com/feed.atom"/>
+              <entry>
+                <title type="html">First &amp; best</title>
+                <id>urn:uuid:1</id>
+                <updated>2026-12-01T10:00:00Z</updated>
+                <published>2026-11-30T08:00:00+01:00</published>
+                <author><name>Guest</name></author>
+                <link rel="alternate" href="https://example.com/1"/>
+                <link rel="enclosure" href="https://cdn.example.com/1.mp3" type="audio/mpeg" length="999"/>
+              </entry>
+              <entry>
+                <title>Only updated</title>
+                <id>urn:uuid:2</id>
+                <updated>2026-12-02T10:00:00Z</updated>
+                <link rel="enclosure" href="https://cdn.example.com/2.m4a" type="audio/mp4"/>
+              </entry>
+              <entry><title>No audio</title><id>urn:uuid:3</id></entry>
+            </feed>
+            """.trimIndent()
+        )!!
+        assertEquals("Atom Cast", f.title)
+        assertEquals("Jane Host", f.author)
+        assertEquals("Talk in Atom", f.description)
+        assertEquals("https://example.com/logo.png", f.imageUrl)
+        assertEquals(listOf("urn:uuid:1", "urn:uuid:2"), f.items.map { it.guid })
+        val one = f.items[0]
+        assertEquals("First & best", one.title)
+        assertEquals("https://cdn.example.com/1.mp3", one.audioUrl)
+        assertEquals(999L, one.sizeBytes)
+        assertEquals(1_796_022_000_000L, one.publishedAt)
+        assertEquals(1_796_205_600_000L, f.items[1].publishedAt)
+    }
+
+    @Test
+    fun anHtmlPageIsNotAFeed() {
+        assertNull(FeedParser.parse("<html><head><title>My show</title></head><body>Hi</body></html>"))
+    }
+
+    @Test
+    fun findsTheShowImageWithoutItunes() {
+        fun image(tags: String) = FeedParser.parse(
+            """<rss version="2.0" xmlns:podcast="https://podcastindex.org/namespace/1.0"""" +
+                """ xmlns:media="http://search.yahoo.com/mrss/"><channel><title>T</title>$tags</channel></rss>"""
+        )!!.imageUrl
+        assertEquals("https://x/thumb.jpg", image("""<media:thumbnail url="https://x/thumb.jpg"/>"""))
+        assertEquals(
+            "https://x/rss.jpg",
+            image("""<media:thumbnail url="https://x/thumb.jpg"/><image><url>https://x/rss.jpg</url></image>""")
+        )
+        // The banner and the social card are not covers; of the square ones the widest wins.
+        assertEquals(
+            "https://x/big.jpg",
+            image(
+                """<podcast:image href="https://x/banner.jpg" aspect-ratio="4/1" width="3000"/>""" +
+                    """<podcast:image href="https://x/social.jpg" purpose="social" width="3000"/>""" +
+                    """<podcast:image href="https://x/small.jpg" width="600"/>""" +
+                    """<podcast:image href="https://x/big.jpg" width="3000" purpose="artwork"/>""" +
+                    """<image><url>https://x/rss.jpg</url></image>"""
+            )
+        )
+        assertEquals(
+            "https://x/1500.jpg",
+            image("""<podcast:images srcset="https://x/600.jpg 600w, https://x/1500.jpg 1500w"/>""")
+        )
+        assertEquals("https://x/art.png", image("""<media:content url="https://x/art.png" medium="image"/>"""))
+        // Nothing on the phone.
+        assertNull(image("""<media:thumbnail url="file:///sdcard/x.jpg"/>"""))
+    }
+
+    @Test
+    fun itunesImageStillWinsOverNewerTags() {
+        val f = FeedParser.parse(
+            """<rss xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd"""" +
+                """ xmlns:podcast="https://podcastindex.org/namespace/1.0"><channel><title>T</title>""" +
+                """<podcast:image href="https://x/p.jpg" width="3000"/><itunes:image href="https://x/i.jpg"/>""" +
+                """</channel></rss>"""
+        )!!
+        assertEquals("https://x/i.jpg", f.imageUrl)
+    }
+
+    @Test
+    fun readsMediaRssEpisodes() {
+        val f = FeedParser.parse(
+            """<rss version="2.0" xmlns:media="http://search.yahoo.com/mrss/"><channel><title>M</title>""" +
+                """<item><title>Media only</title><guid>m1</guid>""" +
+                """<media:group><media:content url="https://x/ep.jpg" type="image/jpeg"/>""" +
+                """<media:content url="https://x/ep.mp3" type="audio/mpeg" fileSize="42" duration="61"/>""" +
+                """<media:thumbnail url="https://x/thumb.jpg"/></media:group></item>""" +
+                """<item><title>Enclosure wins</title><guid>m2</guid>""" +
+                """<media:content url="https://x/other.mp3" type="audio/mpeg"/>""" +
+                """<enclosure url="https://x/real.mp3" type="audio/mpeg" length="7"/></item>""" +
+                """</channel></rss>"""
+        )!!
+        val one = f.items[0]
+        assertEquals("https://x/ep.mp3", one.audioUrl)
+        assertEquals("audio/mpeg", one.mimeType)
+        assertEquals(42L, one.sizeBytes)
+        assertEquals(61_000L, one.durationMs)
+        assertEquals("https://x/thumb.jpg", one.imageUrl)
+        assertEquals("https://x/real.mp3", f.items[1].audioUrl)
+        assertEquals(7L, f.items[1].sizeBytes)
+    }
 }
