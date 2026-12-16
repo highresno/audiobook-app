@@ -539,9 +539,11 @@ class DriveSync(
                     autoDownload = p.autoDownload,
                     notifyNew = p.notifyNew,
                     sortOrder = p.sortOrder,
+                    // Favourites a restore brought back but the feed hasn't marked yet are kept too, so a backup
+                    // before the first refresh never loses them.
                     favourites = db.podcasts().favouritesOf(p.id).map {
                         SnapshotFavourite(it.guid, it.audioUrl, it.favouritedAt ?: 0L)
-                    }
+                    } + PendingFavourites(context).get(p.id)
                 )
             }
         )

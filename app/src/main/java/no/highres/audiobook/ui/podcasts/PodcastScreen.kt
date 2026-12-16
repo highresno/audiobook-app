@@ -117,7 +117,8 @@ fun PodcastScreen(podcastId: String, onBack: () -> Unit, onOpenPlayer: () -> Uni
     // The All / Favourites filter only shows once this podcast has a favourite, and turns itself off with the last.
     var favouritesOnly by rememberSaveable(podcastId) { mutableStateOf(false) }
     val hasFavourites = loadedEpisodes.orEmpty().any { it.isFavourite }
-    val showFavourites = favouritesOnly && hasFavourites
+    // Search looks through every episode, as the filter is hidden while searching.
+    val showFavourites = favouritesOnly && hasFavourites && !searching
     val episodes = loadedEpisodes.orEmpty()
         .let { if (oldestFirst) it.asReversed() else it }
         .let { list -> if (showFavourites) list.filter { it.isFavourite } else list }

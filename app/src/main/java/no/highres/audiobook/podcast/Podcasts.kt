@@ -170,6 +170,7 @@ class Podcasts(private val context: Context, private val dao: PodcastDao, privat
         if (preview == null) {
             // Not changed since the last refresh: nothing to read, only the time of the check moves.
             dao.updateFromFeed(id, p.title, p.author, p.description, p.imageUrl, System.currentTimeMillis())
+            restoreFavourites(id)
             autoDownload(id)
             return true
         }
