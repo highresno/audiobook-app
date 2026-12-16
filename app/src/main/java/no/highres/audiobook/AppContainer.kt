@@ -149,15 +149,19 @@ class AppContainer(val context: Context) {
         }
     }
 
-    /** Backs up library.json a few minutes after books, chapters, bookmarks or followed podcasts change. */
+    /**
+     * Backs up library.json a few minutes after books, chapters, bookmarks, followed podcasts (and their order) or
+     * favourite episodes change.
+     */
     fun startLibraryBackupWatcher() {
         appScope.launch {
             combine(
                 db.books().observeBackupKey(),
                 db.books().observeChapterKey(),
                 db.bookmarks().observeChangeKey(),
-                db.podcasts().observeBackupKey()
-            ) { b, ch, m, p -> listOf(b, ch, m, p) }
+                db.podcasts().observeBackupKey(),
+                db.podcasts().observeFavouriteKey()
+            ) { b, ch, m, p, fav -> listOf(b, ch, m, p, fav) }
                 // The You tab's choices go into library.json too.
                 .combine(settings.playback) { library, prefs -> library to prefs }
                 .combine(settings.drive.map { it.wifiOnly }.distinctUntilChanged()) { a, wifi -> a to wifi }

@@ -7,10 +7,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -18,7 +16,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -39,8 +36,7 @@ import no.highres.audiobook.data.BookStatus
 import no.highres.audiobook.stats.Stats
 import no.highres.audiobook.ui.LocalContainer
 import no.highres.audiobook.ui.components.Group
-import no.highres.audiobook.ui.components.ListRow
-import no.highres.audiobook.ui.theme.IconSize
+import no.highres.audiobook.ui.components.IconAction
 import no.highres.audiobook.ui.theme.Space
 import no.highres.audiobook.ui.theme.Theme
 
@@ -59,7 +55,8 @@ fun YouScreen(onOpenPlayer: () -> Unit, onOpenSettings: () -> Unit) {
                 color = c.text,
                 modifier = Modifier.weight(1f).padding(vertical = Space.s2).semantics { heading() }
             )
-            // Settings has one way in, the row below, as the prototype's You tab has no header buttons.
+            // Settings' one way in, top right as in most apps (Magnus, 2026-12-16).
+            IconAction(R.drawable.ic_settings, stringResource(R.string.settings), onOpenSettings)
         }
         val since = remember { System.currentTimeMillis() - STATS_DAYS * DAY_MS }
         // Recomputed when listening is saved and when the day changes, so "today" is never yesterday.
@@ -79,22 +76,6 @@ fun YouScreen(onOpenPlayer: () -> Unit, onOpenSettings: () -> Unit) {
             Group { HistoryRows(history, showTitle = true, onWentBack = onOpenPlayer) }
         }
         DriveStatusSection()
-        // One calm way into everything that is set once and rarely changed.
-        Group(Modifier.padding(top = Space.s8)) {
-            ListRow(
-                title = stringResource(R.string.settings),
-                subtitle = stringResource(R.string.settings_entry_hint),
-                icon = R.drawable.ic_settings,
-                onClick = onOpenSettings
-            ) {
-                Icon(
-                    painterResource(R.drawable.ic_chevron_right),
-                    null,
-                    tint = c.textMuted,
-                    modifier = Modifier.size(IconSize.sm)
-                )
-            }
-        }
         Spacer(Modifier.height(Space.s8))
     }
 }

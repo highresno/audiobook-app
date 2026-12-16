@@ -31,24 +31,23 @@ import no.highres.audiobook.ui.theme.Theme
 import no.highres.audiobook.update.UpdateChannel
 import no.highres.audiobook.update.UpdateState
 
-/** App version, update status and channel, in Settings. */
+/**
+ * The installed version and its update, first thing in Settings: check, download and install from here. Its
+ * channel and auto-install switches sit lower down in [UpdatesSection], as they are set once.
+ */
 @Composable
-fun UpdatesSection() {
+fun UpdateCard() {
     val updater = LocalContainer.current.updater
     val context = LocalContext.current
     val state by updater.state.collectAsState()
-    val prefs by LocalContainer.current.settings.updates.collectAsState(initial = UpdateSettings())
-    val scope = rememberCoroutineScope()
     val c = Theme.colors
     var canInstall by remember { mutableStateOf(true) }
     LifecycleResumeEffect(Unit) {
         canInstall = updater.canInstall()
         onPauseOrDispose { }
     }
-    val channel = UpdateChannel.of(prefs.channel) ?: UpdateChannel.of(BuildConfig.UPDATE_CHANNEL)
 
-    SectionTitle(stringResource(R.string.updates))
-    Group {
+    Group(Modifier.padding(top = Space.s6)) {
         val s = state
         ListRow(
             title = stringResource(R.string.version_installed, updater.installedVersion),
@@ -144,22 +143,35 @@ fun UpdatesSection() {
                 }
             )
         }
-        if (s != UpdateState.Off) {
-            ToggleRow(
-                title = stringResource(R.string.experimental_builds),
-                hint = stringResource(R.string.experimental_builds_hint),
-                checked = channel == UpdateChannel.Experimental,
-                icon = R.drawable.ic_sparkles
-            ) { on ->
-                scope.launch { updater.setChannel(if (on) UpdateChannel.Experimental else UpdateChannel.Stable) }
-            }
-            ToggleRow(
-                title = stringResource(R.string.update_auto_install),
-                hint = stringResource(R.string.update_auto_install_hint),
-                checked = prefs.autoInstall,
-                icon = R.drawable.ic_download
-            ) { on -> updater.setAutoInstall(on) }
+    }
+}
+
+/** Which builds to take and whether they install by themselves. */
+@Composable
+fun UpdatesSection() {
+    val updater = LocalContainer.current.updater
+    val state by updater.state.collectAsState()
+    val prefs by LocalContainer.current.settings.updates.collectAsState(initial = UpdateSettings())
+    val scope = rememberCoroutineScope()
+    val channel = UpdateChannel.of(prefs.channel) ?: UpdateChannel.of(BuildConfig.UPDATE_CHANNEL)
+    if (state == UpdateState.Off) return
+
+    SectionTitle(stringResource(R.string.updates))
+    Group {
+        ToggleRow(
+            title = stringResource(R.string.experimental_builds),
+            hint = stringResource(R.string.experimental_builds_hint),
+            checked = channel == UpdateChannel.Experimental,
+            icon = R.drawable.ic_sparkles
+        ) { on ->
+            scope.launch { updater.setChannel(if (on) UpdateChannel.Experimental else UpdateChannel.Stable) }
         }
+        ToggleRow(
+            title = stringResource(R.string.update_auto_install),
+            hint = stringResource(R.string.update_auto_install_hint),
+            checked = prefs.autoInstall,
+            icon = R.drawable.ic_download
+        ) { on -> updater.setAutoInstall(on) }
     }
 }
 

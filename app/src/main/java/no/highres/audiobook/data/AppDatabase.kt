@@ -19,7 +19,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         ListenSession::class,
         EpisodeBookmark::class
     ],
-    version = 8,
+    version = 9,
     exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -50,7 +50,8 @@ abstract class AppDatabase : RoomDatabase() {
                 MIGRATION_4_5,
                 MIGRATION_5_6,
                 MIGRATION_6_7,
-                MIGRATION_7_8
+                MIGRATION_7_8,
+                MIGRATION_8_9
             )
         }
 
@@ -157,6 +158,24 @@ abstract class AppDatabase : RoomDatabase() {
                 db.execSQL("ALTER TABLE episodes ADD COLUMN `chaptersUrl` TEXT")
                 db.execSQL("ALTER TABLE episodes ADD COLUMN `transcriptUrl` TEXT")
                 db.execSQL("ALTER TABLE episodes ADD COLUMN `transcriptType` TEXT")
+            }
+        }
+
+        /**
+         * Favourite episodes, and the listener's own order of the Podcasts tab. The order starts as the A to Z order
+         * the tab showed before, so nothing moves on the update.
+         */
+        internal val MIGRATION_8_9 = object : Migration(8, 9) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE episodes ADD COLUMN `favouritedAt` INTEGER")
+                db.execSQL("ALTER TABLE podcasts ADD COLUMN `sortOrder` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL(
+                    "UPDATE podcasts SET sortOrder = (SELECT COUNT(*) FROM podcasts o WHERE " +
+                        "COALESCE(o.customTitle, o.title) COLLATE NOCASE < " +
+                        "COALESCE(podcasts.customTitle, podcasts.title) COLLATE NOCASE " +
+                        "OR (COALESCE(o.customTitle, o.title) COLLATE NOCASE = " +
+                        "COALESCE(podcasts.customTitle, podcasts.title) COLLATE NOCASE AND o.id < podcasts.id))"
+                )
             }
         }
     }

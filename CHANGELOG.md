@@ -2,6 +2,18 @@
 
 Every change to the app, newest first. Each improvement round links its full audit report in `docs/audits/`.
 
+## Favourites, podcast order and a faster way to Settings — 2026-12-16
+
+Grilled with Magnus. Plan: [docs/specs/favourites-and-podcast-order.md](docs/specs/favourites-and-podcast-order.md), decision: [ADR 0007](docs/decisions/0007-favourites-and-podcast-order.md).
+
+### Added
+- **Favourite episodes:** a heart in the episode sheet and the player's More, with Undo. Hearted rows show a small heart, each podcast page can filter All / Favourites, and a Favourites row on Podcasts gathers them all, newest first. Backed up to Drive and brought back after a restore. Tested by `FavouriteRestoreTest`, `SnapshotPodcastsTest` and `MigrationTest`.
+- **Your own podcast order:** long-press a podcast on the Podcasts tab and drag it, in the list and the grid. TalkBack gets Move earlier and Move later. Backed up to Drive.
+
+### Changed
+- **Settings** opens from a gear top right on You; the row at the bottom is gone.
+- **The app update** is the first row in Settings. The update switches stay under Updates.
+
 ## Background tone — 2026-12-16
 
 Plan: [docs/specs/background-tone.md](docs/specs/background-tone.md).

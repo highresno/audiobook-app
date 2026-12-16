@@ -40,6 +40,7 @@ import no.highres.audiobook.data.ImageShrink
 import no.highres.audiobook.data.Podcast
 import no.highres.audiobook.data.StorageState
 import no.highres.audiobook.importer.BookImporter
+import no.highres.audiobook.podcast.PendingFavourites
 import no.highres.audiobook.podcast.Podcasts
 import no.highres.audiobook.settings.AppSettings
 import no.highres.audiobook.settings.PlaybackPrefs
@@ -536,7 +537,11 @@ class DriveSync(
                     evenVolume = p.evenVolume,
                     eqPreset = p.eqPreset,
                     autoDownload = p.autoDownload,
-                    notifyNew = p.notifyNew
+                    notifyNew = p.notifyNew,
+                    sortOrder = p.sortOrder,
+                    favourites = db.podcasts().favouritesOf(p.id).map {
+                        SnapshotFavourite(it.guid, it.audioUrl, it.favouritedAt ?: 0L)
+                    }
                 )
             }
         )
@@ -652,8 +657,12 @@ class DriveSync(
         val dao = db.podcasts()
         val known = dao.all().map { it.id }.toSet()
         val missing = snapshot.podcasts.filter { it.id !in known && LibrarySnapshotJson.isSafeId(it.id) }
+            .sortedBy { it.sortOrder }
         if (missing.isNotEmpty()) Podcasts.schedulePeriodicRefresh(context)
-        for (s in missing) {
+        // In the backed-up order, after any podcasts this phone already follows.
+        val firstPlace = dao.nextSortOrder()
+        val pendingFavourites = PendingFavourites(context)
+        for ((place, s) in missing.withIndex()) {
             dao.insert(
                 Podcast(
                     id = s.id,
@@ -674,9 +683,12 @@ class DriveSync(
                     evenVolume = s.evenVolume,
                     eqPreset = s.eqPreset,
                     autoDownload = s.autoDownload,
-                    notifyNew = s.notifyNew
+                    notifyNew = s.notifyNew,
+                    sortOrder = firstPlace + place
                 )
             )
+            // Marked once the first feed refresh has stored the episodes.
+            pendingFavourites.put(s.id, s.favourites)
             s.customImageDriveId?.let { driveId ->
                 runCatching {
                     val dir = Podcasts.podcastDir(context, s.id).apply { mkdirs() }

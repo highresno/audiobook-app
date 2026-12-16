@@ -36,7 +36,9 @@ data class Podcast(
     /** Post a notification when a refresh finds new episodes. */
     @ColumnInfo(defaultValue = "0") val notifyNew: Boolean = false,
     /** The listener's own name for the publisher, when the feed's is missing or wrong. */
-    val customAuthor: String? = null
+    val customAuthor: String? = null,
+    /** Place on the Podcasts tab, smallest first. The listener sets it by dragging; new podcasts go last. */
+    @ColumnInfo(defaultValue = "0") val sortOrder: Int = 0
 ) {
     val shownTitle: String get() = customTitle?.takeIf { it.isNotBlank() } ?: title
 
@@ -70,5 +72,6 @@ data class PodcastBackupKey(
     val evenVolume: Boolean,
     val eqPreset: Int,
     val autoDownload: Boolean,
-    val notifyNew: Boolean
+    val notifyNew: Boolean,
+    val sortOrder: Int
 )

@@ -84,6 +84,8 @@ One row per concept. Code names are generic and stable. UI names can change.
 | Install id | `DriveSync.installId()`, `LibrarySnapshot.installId` | drive/ | A random id for this install, written into `library.json`. A backup from another install is merged (`LibraryMerge`), never overwritten. |
 | Episode match | `EpisodeMatch` | podcast/EpisodeMatch.kt | How a refresh finds an episode it already has: by guid, then by its normalised audio address. |
 | Sleep timer at night | `NightSleep` | player/NightSleep.kt | Optional: play inside the night's hours starts the sleep timer with the last length (`lastSleepChoice`). Never while a car is connected. |
+| Favourite | `Episode.favouritedAt`, `FavouritesSheet`, `PendingFavourites` | data/Episode.kt, ui/favourites/ | An episode the listener hearted. UI says Favourite, Favourites, Add to favourites; never "like" or "star". In `library.json` per podcast (ADR 0007). |
+| Podcast order | `Podcast.sortOrder`, `GridReorderState` | data/Podcast.kt, ui/components/GridReorder.kt | The listener's order of the Podcasts tab, set by long-press and drag. In `library.json`. |
 | Download new episodes | `AutoDownload`, `Podcasts.autoDownload` | podcast/AutoDownload.kt | Per podcast: keeps the next 3 unplayed episodes downloaded over Wi-Fi. |
 | Notify about new episodes | `NewEpisodesNotification`, `Podcast.notifyNew` | podcast/NewEpisodesNotification.kt | Per podcast: one notification when a refresh finds new episodes. |
 | Feed chapters | `FeedChapters` | podcast/FeedChapters.kt | Podcasting 2.0 JSON chapters (`podcast:chapters`) shown as an episode's chapters, with pictures. Fetched and kept by `EpisodeExtras`. |

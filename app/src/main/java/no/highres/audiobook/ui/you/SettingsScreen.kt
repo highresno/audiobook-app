@@ -25,7 +25,7 @@ import no.highres.audiobook.ui.theme.Theme
 
 /**
  * Everything that is set once and rarely changed, one step under the You tab, so You itself stays about listening:
- * Playback, Appearance, Google Drive, Podcasts, Devices, Updates and About.
+ * the app's update first, then Playback, Appearance, Google Drive, Podcasts, Devices, Updates and About.
  */
 @Composable
 fun SettingsScreen(onBack: () -> Unit) {
@@ -43,6 +43,8 @@ fun SettingsScreen(onBack: () -> Unit) {
             color = c.text,
             modifier = Modifier.padding(horizontal = Space.s5).semantics { heading() }
         )
+        // The update comes first, so a new version is one tap away from the gear on You.
+        UpdateCard()
         PlaybackSection()
         AppearanceSection()
         DriveSettingsSection()

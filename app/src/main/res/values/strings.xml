@@ -319,6 +319,10 @@
         <item quantity="one">1 item</item>
         <item quantity="other">%d items, books and episodes</item>
     </plurals>
+    <plurals name="favourites_count">
+        <item quantity="one">1 episode</item>
+        <item quantity="other">%d episodes</item>
+    </plurals>
     <string name="up_next_book">Audiobook · %1$s left</string>
     <string name="up_next_book_plain">Audiobook</string>
     <string name="up_next_episode">%1$s · %2$s</string>
@@ -328,6 +332,15 @@
     <string name="in_up_next">In Up next</string>
     <string name="move_up">Move up</string>
     <string name="move_down">Move down</string>
+    <string name="move_earlier">Move earlier</string>
+    <string name="move_later">Move later</string>
+    <string name="favourites">Favourites</string>
+    <string name="favourite">Favourite</string>
+    <string name="add_to_favourites">Add to favourites</string>
+    <string name="remove_from_favourites">Remove from favourites</string>
+    <string name="all_episodes">All</string>
+    <string name="favourites_empty">No favourites. Tap the heart on an episode to add one.</string>
+    <string name="favourite_episode">%1$s · %2$s</string>
 
     <!-- You: listening stats and History -->
     <string name="last_seven_days">Last 7 days</string>
@@ -407,8 +420,9 @@
     <string name="toast_marked_unfinished">Marked as not finished</string>
     <string name="toast_marked_played">Marked as played</string>
     <string name="toast_marked_unplayed">Marked as unplayed</string>
+    <string name="toast_added_to_favourites">Added to favourites</string>
+    <string name="toast_removed_from_favourites">Removed from favourites</string>
     <string name="settings">Settings</string>
-    <string name="settings_entry_hint">Playback, Drive, devices and more</string>
     <string name="devices">Devices</string>
     <string name="about">About</string>
     <string name="android_auto">Android Auto</string>

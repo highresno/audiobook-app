@@ -60,6 +60,7 @@ import no.highres.audiobook.ui.components.NotFound
 import no.highres.audiobook.ui.components.PlayButton
 import no.highres.audiobook.ui.components.RoundAction
 import no.highres.audiobook.ui.components.SearchField
+import no.highres.audiobook.ui.components.Segmented
 import no.highres.audiobook.ui.components.TextAction
 import no.highres.audiobook.ui.format.EpisodeDay
 import no.highres.audiobook.ui.format.episodeDay
@@ -113,8 +114,13 @@ fun PodcastScreen(podcastId: String, onBack: () -> Unit, onOpenPlayer: () -> Uni
         query = ""
     }
     val searchActive = searching && query.isNotBlank()
+    // The All / Favourites filter only shows once this podcast has a favourite, and turns itself off with the last.
+    var favouritesOnly by rememberSaveable(podcastId) { mutableStateOf(false) }
+    val hasFavourites = loadedEpisodes.orEmpty().any { it.isFavourite }
+    val showFavourites = favouritesOnly && hasFavourites
     val episodes = loadedEpisodes.orEmpty()
         .let { if (oldestFirst) it.asReversed() else it }
+        .let { list -> if (showFavourites) list.filter { it.isFavourite } else list }
         .let { list -> if (searchActive) list.filter { LibrarySearch.matches(query, it.title) } else list }
     // Only which episode is loaded, whether it plays and a coarse position: the engine ticks twice a second,
     // and reading its full state here would redraw the whole list each time.
@@ -188,6 +194,16 @@ fun PodcastScreen(podcastId: String, onBack: () -> Unit, onOpenPlayer: () -> Uni
                     query = ""
                 }
             )
+        }
+        if (hasFavourites && !searching) {
+            item {
+                Segmented(
+                    listOf(stringResource(R.string.all_episodes), stringResource(R.string.favourites)),
+                    selected = if (showFavourites) 1 else 0,
+                    onSelect = { favouritesOnly = it == 1 },
+                    modifier = Modifier.padding(start = Space.s5, end = Space.s5, bottom = Space.s2)
+                )
+            }
         }
         if (searchActive && episodes.isEmpty()) {
             item {
@@ -370,6 +386,15 @@ private fun EpisodeRow(
             ) {
                 if (e.isNew) Box(Modifier.size(Mark.dot).clip(CircleShape).background(c.accent))
                 Text(dayText(e.publishedAt), style = Theme.type.caption, color = c.textMuted)
+                // A small quiet heart: the row stays calm, the sheet holds the button.
+                if (e.isFavourite) {
+                    Icon(
+                        painterResource(R.drawable.ic_heart_filled),
+                        stringResource(R.string.favourite),
+                        tint = c.textMuted,
+                        modifier = Modifier.size(IconSize.xs)
+                    )
+                }
             }
             Text(
                 e.title,

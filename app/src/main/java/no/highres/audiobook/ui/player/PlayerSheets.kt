@@ -58,6 +58,7 @@ import no.highres.audiobook.ui.components.Toast
 import no.highres.audiobook.ui.components.ToastHost
 import no.highres.audiobook.ui.components.ToggleRow
 import no.highres.audiobook.ui.components.fieldColors
+import no.highres.audiobook.ui.favourites.FavouriteRow
 import no.highres.audiobook.ui.format.clock
 import no.highres.audiobook.ui.format.speedLabel
 import no.highres.audiobook.ui.theme.CoverSize
@@ -508,7 +509,7 @@ private fun UpNextRow(onClick: () -> Unit) {
     }
 }
 
-/** An episode: played state, the download, and its feed chapters and transcript when it has them. */
+/** An episode: played state, the download, favourite, and its feed chapters and transcript when it has them. */
 @Composable
 private fun EpisodeMoreSheet(
     now: NowPlaying,
@@ -587,6 +588,7 @@ private fun EpisodeMoreSheet(
                 }
             }
         }
+        if (e != null) FavouriteRow(e.id, e.title, e.favouritedAt, onDone = onDismiss)
         if (now.chapters.isNotEmpty()) {
             ListRow(stringResource(R.string.chapters), icon = R.drawable.ic_list, onClick = onChapters) {
                 Text(

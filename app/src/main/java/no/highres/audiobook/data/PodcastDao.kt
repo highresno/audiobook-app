@@ -1,6 +1,7 @@
 package no.highres.audiobook.data
 
 import androidx.room.Dao
+import androidx.room.Embedded
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
@@ -11,9 +12,22 @@ import kotlinx.coroutines.flow.Flow
 interface PodcastDao {
     @Query(
         "SELECT p.*, (SELECT COUNT(*) FROM episodes e WHERE e.podcastId = p.id AND e.isNew = 1) AS newCount " +
-            "FROM podcasts p ORDER BY COALESCE(p.customTitle, p.title) COLLATE NOCASE"
+            "FROM podcasts p ORDER BY p.sortOrder, COALESCE(p.customTitle, p.title) COLLATE NOCASE"
     )
     fun observeAll(): Flow<List<PodcastWithNew>>
+
+    /** The place after the last podcast, for one followed now. */
+    @Query("SELECT COALESCE(MAX(sortOrder) + 1, 0) FROM podcasts")
+    suspend fun nextSortOrder(): Int
+
+    @Query("UPDATE podcasts SET sortOrder = :sortOrder WHERE id = :id AND sortOrder != :sortOrder")
+    suspend fun setSortOrder(id: String, sortOrder: Int)
+
+    /** The Podcasts tab in the order [ids] gives, first to last. */
+    @Transaction
+    suspend fun setOrder(ids: List<String>) {
+        ids.forEachIndexed { i, id -> setSortOrder(id, i) }
+    }
 
     @Query("SELECT * FROM podcasts WHERE id = :id")
     fun observe(id: String): Flow<Podcast?>
@@ -27,7 +41,7 @@ interface PodcastDao {
     /** Emits when anything that goes into library.json changes, but not on every feed refresh. */
     @Query(
         "SELECT id, feedUrl, customTitle, customAuthor, customImagePath, speed, skipSilence, voiceBoost, " +
-            "introSkipSec, outroSkipSec, oldestFirst, mono, evenVolume, eqPreset, autoDownload, notifyNew " +
+            "introSkipSec, outroSkipSec, oldestFirst, mono, evenVolume, eqPreset, autoDownload, notifyNew, sortOrder " +
             "FROM podcasts ORDER BY id"
     )
     fun observeBackupKey(): Flow<List<PodcastBackupKey>>
@@ -104,6 +118,26 @@ interface PodcastDao {
     @Query("SELECT * FROM episodes WHERE id = :id")
     fun observeEpisode(id: String): Flow<Episode?>
 
+    /** Favourite episodes of every podcast, the newest favourite first, with their podcast. */
+    @Query(
+        "SELECT e.*, COALESCE(NULLIF(TRIM(p.customTitle), ''), p.title) AS podcastTitle, " +
+            "COALESCE(p.customImagePath, e.imageUrl, p.imageUrl) AS artwork " +
+            "FROM episodes e JOIN podcasts p ON p.id = e.podcastId " +
+            "WHERE e.favouritedAt IS NOT NULL ORDER BY e.favouritedAt DESC"
+    )
+    fun observeFavourites(): Flow<List<FavouriteEpisode>>
+
+    @Query("UPDATE episodes SET favouritedAt = :at WHERE id = :id")
+    suspend fun setFavourite(id: String, at: Long?)
+
+    /** Emits when an episode becomes or stops being a favourite, for library.json. */
+    @Query("SELECT id, favouritedAt FROM episodes WHERE favouritedAt IS NOT NULL ORDER BY id")
+    fun observeFavouriteKey(): Flow<List<FavouriteKey>>
+
+    /** Favourite episodes of one podcast, for library.json. */
+    @Query("SELECT * FROM episodes WHERE podcastId = :podcastId AND favouritedAt IS NOT NULL")
+    suspend fun favouritesOf(podcastId: String): List<Episode>
+
     @Query("SELECT * FROM episodes WHERE id = :id")
     suspend fun episode(id: String): Episode?
 
@@ -114,12 +148,14 @@ interface PodcastDao {
     suspend fun episodeAddresses(podcastId: String): List<EpisodeAddress>
 
     /**
-     * Episodes nothing depends on: never started, not played, not downloaded, not in Up next, no bookmark.
+     * Episodes nothing depends on: never started, not played, not downloaded, not a favourite, not in Up next, no
+     * bookmark.
      * Only these may go when they leave the feed.
      */
     @Query(
         "SELECT id FROM episodes WHERE podcastId = :podcastId AND download = 'NONE' AND played = 0 " +
             "AND positionMs = 0 AND lastPlayedAt IS NULL " +
+            "AND favouritedAt IS NULL " +
             "AND id NOT IN (SELECT itemId FROM queue_items) " +
             "AND id NOT IN (SELECT episodeId FROM episode_bookmarks)"
     )
@@ -254,3 +290,14 @@ interface PodcastDao {
 
 /** A stored episode's id and audio address, for matching feed items (see EpisodeMatch). */
 data class EpisodeAddress(val id: String, val audioUrl: String)
+
+/** A favourite episode with the podcast it belongs to, for the Favourites list. */
+data class FavouriteEpisode(
+    @Embedded val episode: Episode,
+    val podcastTitle: String,
+    /** The listener's own podcast image first, then the episode's, then the feed's, as Up next shows it. */
+    val artwork: String?
+)
+
+/** Which episodes are favourites and since when; a change means library.json needs saving. */
+data class FavouriteKey(val id: String, val favouritedAt: Long)

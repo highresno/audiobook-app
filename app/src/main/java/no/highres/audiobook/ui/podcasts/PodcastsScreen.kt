@@ -1,5 +1,7 @@
 package no.highres.audiobook.ui.podcasts
 
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -15,6 +17,7 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridItemSpanScope
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -29,6 +32,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -46,8 +50,12 @@ import no.highres.audiobook.ui.components.GhostTile
 import no.highres.audiobook.ui.components.IconAction
 import no.highres.audiobook.ui.components.ListRow
 import no.highres.audiobook.ui.components.LoadingPlaceholder
+import no.highres.audiobook.ui.components.rememberGridReorder
+import no.highres.audiobook.ui.components.reorderable
+import no.highres.audiobook.ui.favourites.FavouritesSheet
 import no.highres.audiobook.ui.theme.CoverSize
 import no.highres.audiobook.ui.theme.IconSize
+import no.highres.audiobook.ui.theme.Motion
 import no.highres.audiobook.ui.theme.Radius
 import no.highres.audiobook.ui.theme.Space
 import no.highres.audiobook.ui.theme.Theme
@@ -55,7 +63,10 @@ import no.highres.audiobook.ui.upnext.UpNextSheet
 
 private const val REFRESH_EVERY_MS = 15 * 60_000L
 
-/** The Podcasts tab: followed podcasts with how many new episodes each has, and a dashed "Add podcast" row. */
+/**
+ * The Podcasts tab: Up next, Favourites (once there is one), followed podcasts in the listener's order with how many
+ * new episodes each has, and a dashed "Add podcast" row. Long-press a podcast to drag it to a new place.
+ */
 @Composable
 fun PodcastsScreen(onOpenPodcast: (String) -> Unit, onOpenPlayer: () -> Unit) {
     val container = LocalContainer.current
@@ -63,6 +74,8 @@ fun PodcastsScreen(onOpenPodcast: (String) -> Unit, onOpenPlayer: () -> Unit) {
     val queued by remember { container.upNext.entries }.collectAsState(initial = emptyList())
     var adding by rememberSaveable { mutableStateOf(false) }
     var upNextOpen by rememberSaveable { mutableStateOf(false) }
+    var favouritesOpen by rememberSaveable { mutableStateOf(false) }
+    val favourites by remember { container.db.podcasts().observeFavourites() }.collectAsState(initial = emptyList())
     val prefs by container.playbackPrefs.collectAsState()
 
     // In the app's scope, so leaving the tab never cuts a refresh short.
@@ -74,8 +87,19 @@ fun PodcastsScreen(onOpenPodcast: (String) -> Unit, onOpenPlayer: () -> Unit) {
     }
     val perRow = prefs.podcastsPerRow
     val full: LazyGridItemSpanScope.() -> GridItemSpan = { GridItemSpan(maxLineSpan) }
+    // The order shown, moved at once on drop so nothing jumps back while the database catches up.
+    var shown by remember(list) { mutableStateOf(list) }
+    val grid = rememberLazyGridState()
+    val reorder = rememberGridReorder(grid) { ids ->
+        shown = ids.mapNotNull { id -> shown.firstOrNull { it.podcast.id == id } }
+        container.appScope.launch { container.podcasts.setOrder(ids) }
+    }
+    val ids = shown.map { it.podcast.id }
+    val rows = reorder.order?.let { held -> held.mapNotNull { id -> shown.firstOrNull { it.podcast.id == id } } }
+        ?: shown
     LazyVerticalGrid(
         columns = GridCells.Fixed(perRow),
+        state = grid,
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = Space.s5, end = Space.s5, bottom = Space.s8),
         horizontalArrangement = Arrangement.spacedBy(Space.s4),
@@ -115,11 +139,36 @@ fun PodcastsScreen(onOpenPodcast: (String) -> Unit, onOpenPlayer: () -> Unit) {
                 )
             }
         }
-        items(list, key = { it.podcast.id }) { row ->
+        // Shown once there is a favourite, so the tab stays as calm as before until the heart is used.
+        if (favourites.isNotEmpty()) {
+            item(span = full) {
+                ListRow(
+                    stringResource(R.string.favourites),
+                    subtitle = pluralStringResource(R.plurals.favourites_count, favourites.size, favourites.size),
+                    icon = R.drawable.ic_heart,
+                    horizontalPadding = 0.dp,
+                    onClick = { favouritesOpen = true }
+                ) {
+                    Icon(
+                        painterResource(R.drawable.ic_chevron_right),
+                        null,
+                        tint = Theme.colors.textMuted,
+                        modifier = Modifier.size(IconSize.sm)
+                    )
+                }
+            }
+        }
+        // Long-press a podcast and drag it to change the order.
+        items(rows, key = { it.podcast.id }) { row ->
+            val id = row.podcast.id
+            val held = reorder.dragged == id
+            val place = Modifier
+                .animateItem(placementSpec = if (held) null else tween(Motion.STANDARD))
+                .reorderable(reorder, id, ids)
             if (perRow == 1) {
-                PodcastRow(row, onClick = { onOpenPodcast(row.podcast.id) })
+                PodcastRow(row, held, place, onClick = { onOpenPodcast(id) })
             } else {
-                PodcastTile(row, onClick = { onOpenPodcast(row.podcast.id) })
+                PodcastTile(row, place, onClick = { onOpenPodcast(id) })
             }
         }
         item {
@@ -143,6 +192,16 @@ fun PodcastsScreen(onOpenPodcast: (String) -> Unit, onOpenPlayer: () -> Unit) {
         )
     }
 
+    if (favouritesOpen) {
+        FavouritesSheet(
+            onPlaying = {
+                favouritesOpen = false
+                onOpenPlayer()
+            },
+            onDismiss = { favouritesOpen = false }
+        )
+    }
+
     if (adding) {
         AddPodcastSheet(
             onDismiss = { adding = false },
@@ -155,14 +214,16 @@ fun PodcastsScreen(onOpenPodcast: (String) -> Unit, onOpenPlayer: () -> Unit) {
 }
 
 @Composable
-private fun PodcastRow(row: PodcastWithNew, onClick: () -> Unit) {
+private fun PodcastRow(row: PodcastWithNew, held: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val c = Theme.colors
     val p = row.podcast
     Row(
-        Modifier
+        modifier
             .fillMaxWidth()
             .heightIn(min = CoverSize.list + Space.s5)
             .clip(RoundedCornerShape(Radius.md))
+            // A held row gets a surface, so it reads as lifted above the rows it passes.
+            .background(if (held) c.surfaceOverlay else Color.Transparent)
             .clickable(role = Role.Button, onClick = onClick)
             .padding(vertical = Space.s2),
         verticalAlignment = Alignment.CenterVertically,
@@ -203,11 +264,11 @@ private fun PodcastRow(row: PodcastWithNew, onClick: () -> Unit) {
 
 /** A podcast as a cover with its name below, when Podcasts shows two or more per row. */
 @Composable
-private fun PodcastTile(row: PodcastWithNew, onClick: () -> Unit) {
+private fun PodcastTile(row: PodcastWithNew, modifier: Modifier, onClick: () -> Unit) {
     val c = Theme.colors
     val p = row.podcast
     Column(
-        Modifier
+        modifier
             .clip(RoundedCornerShape(Radius.md))
             .clickable(role = Role.Button, onClick = onClick),
         verticalArrangement = Arrangement.spacedBy(Space.s1)

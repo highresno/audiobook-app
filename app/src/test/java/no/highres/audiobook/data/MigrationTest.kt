@@ -40,6 +40,9 @@ class MigrationTest {
     @Test
     fun versionSevenUpgradesToTheCurrentSchemaAndKeepsItsBooksAndPodcasts() = upgradesFrom(7)
 
+    @Test
+    fun versionEightUpgradesToTheCurrentSchemaAndKeepsItsBooksAndPodcasts() = upgradesFrom(8)
+
     /**
      * Builds a database as version [from] left it (version 1 as that release made it, then the real migrations up
      * to [from]), with a book in it and, from version 3, a podcast, and lets Room upgrade the rest of the way.
@@ -112,6 +115,13 @@ class MigrationTest {
                 )
                 room.episodeBookmarks().insert(EpisodeBookmark(episodeId = "e1", positionMs = 42_000))
                 assertEquals(42_000L, room.episodeBookmarks().observe("e1").first().single().positionMs)
+                // Version 9: favourite episodes, and the listener's own order of the Podcasts tab.
+                room.podcasts().setFavourite("e1", 7L)
+                assertEquals(7L, room.podcasts().episode("e1")!!.favouritedAt)
+                assertEquals("Show", room.podcasts().observeFavourites().first().single().podcastTitle)
+                assertEquals(emptyList<String>(), room.podcasts().untouchedEpisodeIds("p1"))
+                room.podcasts().setOrder(listOf("p1", "p0"))
+                assertEquals(0, room.podcasts().get("p1")!!.sortOrder)
             }
         } finally {
             room.close()

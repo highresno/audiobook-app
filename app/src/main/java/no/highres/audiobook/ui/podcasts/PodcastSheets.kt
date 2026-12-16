@@ -56,6 +56,7 @@ import no.highres.audiobook.ui.components.Toast
 import no.highres.audiobook.ui.components.ToggleRow
 import no.highres.audiobook.ui.components.fieldColors
 import no.highres.audiobook.ui.components.nearestChoice
+import no.highres.audiobook.ui.favourites.FavouriteRow
 import no.highres.audiobook.ui.format.hoursMinutes
 import no.highres.audiobook.ui.format.speedLabel
 import no.highres.audiobook.ui.player.AudioSettingsSheet
@@ -328,7 +329,7 @@ fun UnsubscribeSheet(p: Podcast, onDone: () -> Unit, onDismiss: () -> Unit) {
     }
 }
 
-/** An episode's actions: play, download or remove it, and played state. */
+/** An episode's actions: play, download or remove it, played state, favourite and Up next. */
 @Composable
 fun EpisodeSheet(e: Episode, onPlay: () -> Unit, onDismiss: () -> Unit) {
     val container = LocalContainer.current
@@ -401,6 +402,7 @@ fun EpisodeSheet(e: Episode, onPlay: () -> Unit, onDismiss: () -> Unit) {
                 onDismiss()
             }
         )
+        FavouriteRow(e.id, e.title, e.favouritedAt, onDone = onDismiss)
         val queued by remember { container.upNext.ids }.collectAsState(initial = emptyList())
         val inUpNext = e.id in queued
         ListRow(

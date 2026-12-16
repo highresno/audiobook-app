@@ -13,7 +13,7 @@ data class LibrarySnapshot(
     val version: Int = LibrarySnapshotJson.VERSION,
     val savedAt: Long,
     val books: List<SnapshotBook>,
-    /** Followed podcasts with their own names, images and settings. Never episodes. */
+    /** Followed podcasts with their own names, images, settings and favourite episodes. Never episode audio. */
     val podcasts: List<SnapshotPodcast> = emptyList(),
     /** The You tab's choices. Missing in files from before they were backed up. */
     val settings: SnapshotSettings? = null,
@@ -113,8 +113,16 @@ data class SnapshotPodcast(
     val evenVolume: Boolean = false,
     val eqPreset: Int = 0,
     val autoDownload: Boolean = false,
-    val notifyNew: Boolean = false
+    val notifyNew: Boolean = false,
+    /** Place on the Podcasts tab, smallest first. 0 for all in files from before the order could be changed. */
+    val sortOrder: Int = 0,
+    /** Favourite episodes, found again by guid or audio address after the feed's first refresh (ADR 0007). */
+    val favourites: List<SnapshotFavourite> = emptyList()
 )
+
+/** A favourite episode: enough to find it in the feed again, and when it became one. */
+@Serializable
+data class SnapshotFavourite(val guid: String, val audioUrl: String, val at: Long)
 
 @Serializable
 data class SnapshotBookmark(val positionMs: Long, val note: String, val createdAt: Long)

@@ -72,6 +72,7 @@ class Podcasts(private val context: Context, private val dao: PodcastDao, privat
     val extras = EpisodeExtras(context, http)
     private val refreshLock = Mutex()
     private val validators = FeedValidators(context)
+    val pendingFavourites = PendingFavourites(context)
     private var lastRefreshAllAt = 0L
 
     /** Fetches and reads a feed. Throws [FeedException]. [findCover] fills in a show image the feed lacks. */
@@ -143,7 +144,8 @@ class Podcasts(private val context: Context, private val dao: PodcastDao, privat
                 author = f.author,
                 description = f.description,
                 imageUrl = f.imageUrl ?: fallbackImage,
-                lastRefreshedAt = System.currentTimeMillis()
+                lastRefreshedAt = System.currentTimeMillis(),
+                sortOrder = dao.nextSortOrder()
             )
         )
         dao.insertEpisodes(f.items.map { it.toEpisode(id, isNew = false) })
@@ -208,6 +210,7 @@ class Podcasts(private val context: Context, private val dao: PodcastDao, privat
         }.onSuccess {
             // Kept only once the episodes are stored, so a "not changed" answer never hides episodes never saved.
             validators.put(id, p.feedUrl, preview.validators)
+            restoreFavourites(id)
             // Only episodes that are really new: the first fill of a podcast followed with an empty feed is not news.
             // Old episodes that only now reached the list (a longer feed, changed ids) are not news.
             val recent = fresh.filter { it.publishedAt >= System.currentTimeMillis() - NEW_EPISODE_MAX_AGE_MS }
@@ -292,6 +295,25 @@ class Podcasts(private val context: Context, private val dao: PodcastDao, privat
         p.customImagePath?.let { File(it).delete() }
         dao.setCustomImage(id, null)
         dao.setCustomImageDrive(id, null, null)
+    }
+
+    /** Marks an episode a favourite (newest first in Favourites), or takes it off. */
+    suspend fun setFavourite(episodeId: String, on: Boolean) =
+        dao.setFavourite(episodeId, if (on) System.currentTimeMillis() else null)
+
+    /** Puts a favourite back exactly as it was (null: not one), for Undo. */
+    suspend fun setFavouritedAt(episodeId: String, at: Long?) = dao.setFavourite(episodeId, at)
+
+    /** The Podcasts tab in the listener's order, first to last. */
+    suspend fun setOrder(ids: List<String>) = dao.setOrder(ids)
+
+    /** Marks the favourites a restore brought back, now that the feed's episodes are stored. Runs once. */
+    private suspend fun restoreFavourites(id: String) {
+        val pending = pendingFavourites.get(id)
+        if (pending.isEmpty()) return
+        val stored = dao.episodeAddresses(id).map { EpisodeMatch.Stored(it.id, it.audioUrl) }
+        FavouriteRestore.match(id, pending, stored).forEach { (episodeId, at) -> dao.setFavourite(episodeId, at) }
+        pendingFavourites.clear(id)
     }
 
     suspend fun setPlayed(episodeId: String, played: Boolean) {

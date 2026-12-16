@@ -36,5 +36,9 @@ data class Episode(
     val chaptersUrl: String? = null,
     /** The feed's best `podcast:transcript` link and its type, if any. */
     val transcriptUrl: String? = null,
-    val transcriptType: String? = null
-)
+    val transcriptType: String? = null,
+    /** When the listener marked it a favourite; null when it is not one. Newest favourite first in Favourites. */
+    val favouritedAt: Long? = null
+) {
+    val isFavourite: Boolean get() = favouritedAt != null
+}

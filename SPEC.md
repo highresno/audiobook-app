@@ -36,7 +36,8 @@ Off, 5/10/15/30/45/60 min, End of chapter. Fades out the last 10 s. Shake the ph
 Optional "Sleep timer at night": pressing play between two chosen hours starts the timer with the last length. Android Auto stops a running timer (ADR 0006).
 
 ### Podcasts
-- List of subscriptions. Last row is the dashed ghost row "Add podcast".
+- List of subscriptions in the listener's own order: long-press and drag to move one, new ones go last (ADR 0007). Last row is the dashed ghost row "Add podcast".
+- Favourite episodes (heart in the episode sheet and the player's More). A Favourites row under Up next gathers them once there is one; each podcast page can filter All / Favourites (ADR 0007).
 - Add: search (iTunes Search API) or paste an RSS link.
 - Podcast detail: episodes, stream by default, manual download per episode. Settings per podcast: custom name, custom image, speed, skip intro (s), skip outro (s), new-episode order, download new episodes (Wi-Fi, 3 unplayed), notify about new episodes (ADR 0006).
 - Feed chapters (`podcast:chapters`) show like a book's chapters; a feed transcript (`podcast:transcript`) opens from More and follows the audio (ADR 0006).
@@ -47,7 +48,7 @@ Optional "Sleep timer at night": pressing play between two chosen hours starts t
 One queue that mixes book chapters and episodes. Reorder, remove, play.
 
 ### You
-Listening stats (this week, streak, totals), history, Drive status and "Back up now", settings: skip intervals, smart rewind, auto-resume Bluetooth devices, Wi-Fi only uploads, theme, update button.
+Listening stats (this week, streak, totals), history, Drive status and "Back up now". A gear top right opens Settings (ADR 0007): the update row first, then skip intervals, smart rewind, auto-resume Bluetooth devices, Wi-Fi only uploads, theme and the update channel.
 
 ### States
 Every list has empty, loading and error states as in the prototype (for example "Drive not connected", "Upload failed – Retry").
