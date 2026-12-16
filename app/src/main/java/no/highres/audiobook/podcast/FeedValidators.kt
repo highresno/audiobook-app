@@ -13,7 +13,7 @@ class FeedValidators(context: Context) {
         val isEmpty: Boolean get() = etag.isNullOrBlank() && lastModified.isNullOrBlank()
     }
 
-    private val prefs = context.getSharedPreferences("feed_validators", Context.MODE_PRIVATE)
+    private val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
     fun get(podcastId: String, feedUrl: String): Saved? {
         if (prefs.getString("$podcastId.url", null) != feedUrl) return null
@@ -33,5 +33,11 @@ class FeedValidators(context: Context) {
                 putString("$podcastId.modified", saved.lastModified)
             }
         }
+    }
+
+    private companion object {
+        // Renamed when the app starts reading more from feeds (v2: chapters and transcripts), so every feed is read
+        // in full once instead of answering "not changed" and leaving known episodes without the new details.
+        const val PREFS = "feed_validators_v2"
     }
 }

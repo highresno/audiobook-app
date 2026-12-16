@@ -585,9 +585,9 @@ private const val GENERATED_WASH_MIX = 0.75f
 private const val SKIP_OUTLINE_ALPHA = 0.55f
 private const val PILL_OUTLINE_ALPHA = 0.35f
 
-/** "End of chapter" for books, "End of episode" for episodes. */
+/** "End of chapter" for books and episodes with chapters, "End of episode" for other episodes. */
 private fun endLabel(now: NowPlaying): Int =
-    if (now.item.isEpisode) R.string.sleep_end_of_episode else R.string.sleep_end_of_chapter
+    if (now.item.isEpisode && now.chapters.isEmpty()) R.string.sleep_end_of_episode else R.string.sleep_end_of_chapter
 
 @Composable
 private fun BottomPill(
@@ -662,7 +662,7 @@ fun MiniPlayer(now: NowPlaying, onOpen: () -> Unit) {
                                     clock(it)
                                 }
                             },
-                            if (now.item.isEpisode) now.item.subtitle else now.chapter?.title
+                            now.chapter?.title ?: now.item.subtitle.takeIf { now.item.isEpisode }
                         ).joinToString(" · ")
                     },
                     style = Theme.type.caption,

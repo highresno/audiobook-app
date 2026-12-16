@@ -45,7 +45,7 @@ data class SnapshotSettings(
     val shakeToExtend: Boolean = true,
     val fadeOut: Boolean = true,
     /** Days after which played podcast downloads are removed; 0 is never. */
-    val removePlayedAfterDays: Int = 0,
+    val removePlayedAfterDays: Int = 1,
     val booksPerRow: Int = 2,
     val podcastsPerRow: Int = 1
 )

@@ -649,7 +649,21 @@ class PlaybackEngine(
             }
             return
         }
-        val chapter = chapters.getOrNull(chapterAt(chapterStarts, position())) ?: return
+        val index = chapterAt(chapterStarts, position())
+        val chapter = chapters.getOrNull(index) ?: return
+        // An episode's last chapter ends with the episode: wait for a stream's length like "End of episode".
+        if (item?.isEpisode == true && index == chapters.lastIndex) {
+            val total = knownDuration()
+            val end = if (total >
+                0
+            ) {
+                EndOfItem.episodeEndMs(total, item?.outroSkipSec ?: 0)
+            } else {
+                SleepTimerLogic.END_NOT_KNOWN_MS
+            }
+            setSleep(SleepTimerMode.EndOfChapter(end))
+            return
+        }
         setSleep(SleepTimerMode.EndOfChapter(chapter.endMs))
     }
 
@@ -847,6 +861,10 @@ class PlaybackEngine(
         chapters = shown.map { s -> s.chapter }
         chapterImages = shown.map { s -> s.imageUrl }
         chapterStarts = chapters.map { c -> c.startMs }
+        // A running "End of chapter" moves to the chapter now known to be playing.
+        if (sleepMode is SleepTimerMode.EndOfChapter && !SleepTimerLogic.waitsForLength(sleepMode)) {
+            setSleepEndOfChapter()
+        }
         publish()
     }
 
@@ -1059,8 +1077,18 @@ class PlaybackEngine(
         }
     }
 
+    /** The listener turned the timer off: the night timer leaves it off until they pause and play again. */
+    private var nightTimerDeclined = false
+
+    /** Turn off from the sleep sheet. */
+    fun turnOffSleep() {
+        nightTimerDeclined = true
+        setSleep(SleepTimerMode.Off)
+    }
+
     /** "Sleep timer at night": playing that starts inside the night's hours gets the last chosen timer. */
     private fun startNightSleepIfDue() {
+        if (nightTimerDeclined) return
         val s = settings
         val now = LocalTime.now()
         val due = NightSleep.shouldStart(
@@ -1077,6 +1105,8 @@ class PlaybackEngine(
     }
 
     private fun onStoppedPlaying() {
+        // A pause by hand ends "turned off for now": the next Play at night gets the timer again.
+        if (stopReason == null && !player.playWhenReady) nightTimerDeclined = false
         ticker?.cancel()
         ticker = null
         shake.stop()

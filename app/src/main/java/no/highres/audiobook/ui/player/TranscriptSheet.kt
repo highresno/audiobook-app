@@ -50,7 +50,8 @@ fun TranscriptSheet(now: NowPlaying, onDismiss: () -> Unit) {
     val e = episode
     LaunchedEffect(e?.id, e?.transcriptUrl) {
         val url = e?.transcriptUrl ?: return@LaunchedEffect
-        val lines = container.podcasts.extras.transcript(e.podcastId, e.id, url, e.transcriptType)
+        val lines = runCatching { container.podcasts.extras.transcript(e.podcastId, e.id, url, e.transcriptType) }
+            .getOrNull()
         state = if (lines == null) TranscriptState.Failed else TranscriptState.Ready(lines)
     }
     Sheet(onDismiss, title = stringResource(R.string.transcript), scrollable = false) {

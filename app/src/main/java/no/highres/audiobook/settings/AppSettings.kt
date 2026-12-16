@@ -195,7 +195,11 @@ class AppSettings(private val context: Context) {
     suspend fun setRemovePlayedAfterDays(days: Int) = context.store.edit { it[Keys.removePlayedAfterDays] = days }
 
     /** Puts back what library.json held, on a fresh install's first connect. */
-    suspend fun restorePlayback(restored: PlaybackPrefs, wifiOnly: Boolean, removePlayedAfterDays: Int = 0) =
+    suspend fun restorePlayback(
+        restored: PlaybackPrefs,
+        wifiOnly: Boolean,
+        removePlayedAfterDays: Int = DEFAULT_REMOVE_PLAYED_DAYS
+    ) =
         context.store.edit {
             val prefs = restored.withinChoices()
             it[Keys.skipBackSec] = prefs.skipBackSec
@@ -209,7 +213,7 @@ class AppSettings(private val context: Context) {
             it[Keys.wifiOnly] = wifiOnly
             // Only the choices Settings offers; anything else in a hand-edited backup means never.
             it[Keys.removePlayedAfterDays] =
-                removePlayedAfterDays.takeIf { d -> d in PlayedDownloads.CHOICES_DAYS } ?: 0
+                removePlayedAfterDays.takeIf { d -> d in PlayedDownloads.CHOICES_DAYS } ?: DEFAULT_REMOVE_PLAYED_DAYS
         }
 
     val resumeDevices: Flow<List<ResumeDevice>> = data.map { decodeDevices(it[Keys.resumeDevices]) }

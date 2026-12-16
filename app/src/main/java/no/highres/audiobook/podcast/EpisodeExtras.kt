@@ -16,31 +16,40 @@ import okhttp3.Request
  */
 class EpisodeExtras(private val context: Context, private val http: OkHttpClient) {
     /** The chapters at [url], or an empty list when there are none or they can't be fetched. */
-    suspend fun chapters(podcastId: String, episodeId: String, url: String): List<FeedChapters.Entry> {
-        val text = cached(podcastId, episodeId, "chapters.json", url) ?: return emptyList()
-        return FeedChapters.parse(text)
-    }
+    suspend fun chapters(podcastId: String, episodeId: String, url: String): List<FeedChapters.Entry> =
+        cached(podcastId, episodeId, "chapters.json", url) { FeedChapters.parse(it).ifEmpty { null } }.orEmpty()
 
-    /** The transcript at [url] as lines, or null when it can't be fetched. */
-    suspend fun transcript(podcastId: String, episodeId: String, url: String, type: String?): List<Transcript.Line>? {
-        val text = cached(podcastId, episodeId, "transcript", url) ?: return null
-        return Transcript.parse(text, type)
-    }
+    /** The transcript at [url] as lines, or null when it can't be fetched or read. */
+    suspend fun transcript(podcastId: String, episodeId: String, url: String, type: String?): List<Transcript.Line>? =
+        cached(podcastId, episodeId, "transcript", url) { Transcript.parse(it, type).ifEmpty { null } }
 
-    /** The text at [url], from the phone's copy when it was fetched from the same address before. */
-    private suspend fun cached(podcastId: String, episodeId: String, name: String, url: String): String? =
-        withContext(Dispatchers.IO) {
+    /**
+     * [read] applied to the text at [url], from the phone's copy when it was fetched from the same address before.
+     * Only text that [read] understands is kept, so an error page is fetched again next time. Never throws.
+     */
+    private suspend fun <T : Any> cached(
+        podcastId: String,
+        episodeId: String,
+        name: String,
+        url: String,
+        read: (String) -> T?
+    ): T? = withContext(Dispatchers.IO) {
+        runCatching {
             val dir = File(Podcasts.podcastDir(context, podcastId), "extras").apply { mkdirs() }
             val file = File(dir, "$episodeId.$name")
             val source = File(dir, "$episodeId.$name.url")
-            if (file.exists() && source.exists() && source.readText() == url) return@withContext file.readText()
-            val text = fetch(url) ?: return@withContext null
+            if (file.exists() && source.exists() && source.readText() == url) {
+                read(file.readText())?.let { return@runCatching it }
+            }
+            val text = fetch(url) ?: return@runCatching null
+            val parsed = read(text) ?: return@runCatching null
             runCatching {
                 file.writeText(text)
                 source.writeText(url)
             }
-            text
-        }
+            parsed
+        }.getOrNull()
+    }
 
     private suspend fun fetch(url: String): String? = try {
         val request = Request.Builder().url(url).header("User-Agent", Podcasts.USER_AGENT).build()

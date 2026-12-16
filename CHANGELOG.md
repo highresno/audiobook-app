@@ -18,6 +18,10 @@ Chosen by Magnus from the research on other audiobook, podcast and music apps. P
 ### Changed
 - "Remove played downloads" now starts at 1 day instead of Never, so played episodes no longer pile up on the phone. A choice you already made stays.
 - The player library Media3 moved from 1.8 to 1.11. All playback still runs through the app's media service, which keeps it inside Android 17's new rules for background audio.
+- A download you start yourself now goes ahead even when an automatic one for the same episode is waiting for Wi-Fi.
+- Every feed is read in full once after this update, so older episodes also get their chapters and transcript.
+- New-episode notifications only mention episodes published in the last week.
+- On a podcast with feed chapters, the sleep timer's "End of chapter" on the last chapter stops at the end of the episode.
 
 ## Magnus's requests — 2026-12-16
 

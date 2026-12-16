@@ -188,8 +188,10 @@ class Podcasts(private val context: Context, private val dao: PodcastDao, privat
             // Kept only once the episodes are stored, so a "not changed" answer never hides episodes never saved.
             validators.put(id, p.feedUrl, preview.validators)
             // Only episodes that are really new: the first fill of a podcast followed with an empty feed is not news.
-            if (p.notifyNew && stored.isNotEmpty() && fresh.isNotEmpty()) {
-                NewEpisodesNotification.show(context, p, fresh.map { it.title })
+            // Old episodes that only now reached the list (a longer feed, changed ids) are not news.
+            val recent = fresh.filter { it.publishedAt >= System.currentTimeMillis() - NEW_EPISODE_MAX_AGE_MS }
+            if (p.notifyNew && stored.isNotEmpty() && recent.isNotEmpty()) {
+                NewEpisodesNotification.show(context, p, recent.map { it.title })
             }
             autoDownload(id)
         }.onFailure { Log.i(TAG, "Episodes of an unfollowed podcast were dropped: ${it.message}") }
@@ -309,9 +311,10 @@ class Podcasts(private val context: Context, private val dao: PodcastDao, privat
                 .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
                 .addTag(DOWNLOAD_TAG)
                 .build()
-            WorkManager.getInstance(
-                context
-            ).enqueueUniqueWork(downloadName(episodeId), ExistingWorkPolicy.KEEP, request)
+            // A tap on Download replaces an automatic download still waiting for Wi-Fi; automatic ones never
+            // replace anything.
+            val policy = if (wifiOnly) ExistingWorkPolicy.KEEP else ExistingWorkPolicy.REPLACE
+            WorkManager.getInstance(context).enqueueUniqueWork(downloadName(episodeId), policy, request)
         }
     }
 
@@ -380,6 +383,9 @@ class Podcasts(private val context: Context, private val dao: PodcastDao, privat
         const val KEY_EPISODE_ID = "episodeId"
         const val KEY_PROGRESS = "progress"
         private const val REFRESH_WORK = "podcast-refresh"
+
+        /** Only episodes published this recently are announced as new. */
+        private const val NEW_EPISODE_MAX_AGE_MS = 7L * 24 * 60 * 60 * 1000
 
         /** Feeds fetched at the same time when refreshing them all. */
         private const val PARALLEL_REFRESHES = 4

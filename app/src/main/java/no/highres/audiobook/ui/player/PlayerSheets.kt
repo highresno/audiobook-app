@@ -203,7 +203,7 @@ fun SleepSheet(now: NowPlaying, onDismiss: () -> Unit) {
                 subtitle = now.sleepRemainingMs?.let { stringResource(R.string.time_left, clock(it)) },
                 icon = R.drawable.ic_x,
                 onClick = {
-                    engine.setSleep(SleepTimerMode.Off)
+                    engine.turnOffSleep()
                     onDismiss()
                 }
             )
