@@ -214,6 +214,13 @@ class Podcasts(private val context: Context, private val dao: PodcastDao, privat
         dao.setCustomTitle(id, t.takeIf { it.isNotEmpty() && it != p.title })
     }
 
+    /** Keeps the listener's publisher name, or goes back to the feed's when it is cleared or the same. */
+    suspend fun setAuthor(id: String, author: String) {
+        val p = dao.get(id) ?: return
+        val a = author.trim()
+        dao.setCustomAuthor(id, a.takeIf { it.isNotEmpty() && it != p.author.trim() })
+    }
+
     /** Copies a picked image into the app and uses it instead of the feed's. */
     suspend fun setImage(id: String, uri: Uri) = withContext(Dispatchers.IO) {
         val p = dao.get(id) ?: return@withContext

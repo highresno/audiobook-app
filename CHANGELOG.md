@@ -2,6 +2,13 @@
 
 Every change to the app, newest first. Each improvement round links its full audit report in `docs/audits/`.
 
+## Magnus's requests — 2026-12-16
+
+### Added
+- A podcast's page can search its episodes: tap the magnifier next to "Episodes" and type part of a title. Back or Cancel shows all episodes again.
+- Every podcast now shows a publisher under its name. When the feed names none, it says "Unknown publisher".
+- Edit on a podcast page has a Publisher field, so you can name the publisher yourself. Leave it empty to use the feed's again. Your publisher travels in the Drive backup (database version 7).
+
 ## Magnus's requests — 2026-12-15
 
 ### Changed

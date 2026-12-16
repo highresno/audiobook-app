@@ -94,6 +94,7 @@ data class SnapshotPodcast(
     val author: String = "",
     val imageUrl: String? = null,
     val customTitle: String? = null,
+    val customAuthor: String? = null,
     val customImageDriveId: String? = null,
     val speed: Float = 1f,
     val skipSilence: Boolean = false,

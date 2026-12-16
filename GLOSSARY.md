@@ -13,6 +13,8 @@ One row per concept. Code names are generic and stable. UI names can change.
 | Feed | `Feed` / `FeedParser` | podcast/FeedParser.kt | A podcast's RSS feed as read by the app. |
 | Search (podcasts) | `PodcastSearch` / `PodcastHit` | podcast/PodcastSearch.kt | iTunes Search API results. |
 | Search (library) | `LibrarySearch` | ui/library/LibrarySearch.kt | Finds books on the phone by title, author or series. Not the podcast search. |
+| Search episodes | `EpisodesHeader` (search mode) | ui/podcasts/PodcastScreen.kt | Filters one podcast's episodes by title, with `LibrarySearch.matches`. Not the podcast search. |
+| Publisher | `Podcast.author` / `customAuthor` / `shownAuthor` | data/Podcast.kt | Who makes a podcast (the feed's `itunes:author`). The listener can set their own in Edit; "Unknown publisher" when neither names one. In `library.json`. |
 | Android Auto / car | `auto` (`BrowseTree`, `CarLibrary`, `CoverProvider`) | auto/ | The car's browse tree: Continue, Up next, Books, Podcasts. UI says "Android Auto"; code says car. |
 | Download (episode) | `DownloadState` / `EpisodeDownloadWorker` | data/Episode.kt, podcast/ | Manual download of one episode to the phone. Not the same as a book's Drive download. |
 | Partial download | `PartialDownload` / `PartMeta` | podcast/PartialDownload.kt | An episode's `.part` file plus its `.meta` (address, ETag or Last-Modified, size). Resumed only with `If-Range`, so the server's file must be the same one. |

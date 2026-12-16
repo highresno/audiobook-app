@@ -34,6 +34,9 @@ class MigrationTest {
     @Test
     fun versionFiveUpgradesToTheCurrentSchemaAndKeepsItsBooksAndPodcasts() = upgradesFrom(5)
 
+    @Test
+    fun versionSixUpgradesToTheCurrentSchemaAndKeepsItsBooksAndPodcasts() = upgradesFrom(6)
+
     /**
      * Builds a database as version [from] left it (version 1 as that release made it, then the real migrations up
      * to [from]), with a book in it and, from version 3, a podcast, and lets Room upgrade the rest of the way.
@@ -87,6 +90,7 @@ class MigrationTest {
                     assertEquals("Old show", old!!.title)
                     assertEquals(30, old.introSkipSec)
                     assertEquals(false, old.oldestFirst)
+                    assertEquals("Host", old.shownAuthor)
                 } else {
                     assertEquals(emptyList<Podcast>(), room.podcasts().all())
                 }
@@ -95,6 +99,9 @@ class MigrationTest {
                 assertEquals(false, room.podcasts().get("p1")!!.oldestFirst)
                 room.podcasts().setOldestFirst("p1", true)
                 assertEquals(true, room.podcasts().get("p1")!!.oldestFirst)
+                // Version 7: the listener's own publisher name.
+                room.podcasts().setCustomAuthor("p1", "My publisher")
+                assertEquals("My publisher", room.podcasts().get("p1")!!.shownAuthor)
                 room.podcasts().insertEpisodes(
                     listOf(
                         Episode(id = "e1", podcastId = "p1", guid = "g", title = "One", publishedAt = 1, audioUrl = "u")

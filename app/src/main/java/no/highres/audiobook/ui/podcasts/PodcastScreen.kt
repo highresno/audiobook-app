@@ -1,5 +1,6 @@
 package no.highres.audiobook.ui.podcasts
 
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -58,11 +59,14 @@ import no.highres.audiobook.ui.components.IconAction
 import no.highres.audiobook.ui.components.NotFound
 import no.highres.audiobook.ui.components.PlayButton
 import no.highres.audiobook.ui.components.RoundAction
+import no.highres.audiobook.ui.components.SearchField
+import no.highres.audiobook.ui.components.TextAction
 import no.highres.audiobook.ui.format.EpisodeDay
 import no.highres.audiobook.ui.format.episodeDay
 import no.highres.audiobook.ui.format.hoursMinutes
 import no.highres.audiobook.ui.format.speedLabel
 import no.highres.audiobook.ui.format.timeLeftMs
+import no.highres.audiobook.ui.library.LibrarySearch
 import no.highres.audiobook.ui.theme.CoverSize
 import no.highres.audiobook.ui.theme.IconSize
 import no.highres.audiobook.ui.theme.LineWidth
@@ -101,7 +105,17 @@ fun PodcastScreen(podcastId: String, onBack: () -> Unit, onOpenPlayer: () -> Uni
             .flowOn(Dispatchers.Default)
     }.collectAsState(initial = null)
     val oldestFirst = lookup?.podcast?.oldestFirst == true
-    val episodes = loadedEpisodes.orEmpty().let { if (oldestFirst) it.asReversed() else it }
+    var searching by rememberSaveable(podcastId) { mutableStateOf(false) }
+    var query by rememberSaveable(podcastId) { mutableStateOf("") }
+    // Back closes the search first.
+    BackHandler(enabled = searching) {
+        searching = false
+        query = ""
+    }
+    val searchActive = searching && query.isNotBlank()
+    val episodes = loadedEpisodes.orEmpty()
+        .let { if (oldestFirst) it.asReversed() else it }
+        .let { list -> if (searchActive) list.filter { LibrarySearch.matches(query, it.title) } else list }
     // Only which episode is loaded, whether it plays and a coarse position: the engine ticks twice a second,
     // and reading its full state here would redraw the whole list each time.
     val nowState = container.engine.state.collectAsState()
@@ -164,12 +178,26 @@ fun PodcastScreen(podcastId: String, onBack: () -> Unit, onOpenPlayer: () -> Uni
         }
         item { Header(p, onSettings = { sheet = PodcastSheet.SETTINGS }, onEdit = { sheet = PodcastSheet.EDIT }) }
         item {
-            Text(
-                stringResource(R.string.episodes),
-                style = Theme.type.titleSm,
-                color = c.text,
-                modifier = Modifier.padding(start = Space.s5, end = Space.s5, top = Space.s6, bottom = Space.s2)
+            EpisodesHeader(
+                searching,
+                query,
+                onQueryChange = { query = it },
+                onSearch = { searching = true },
+                onCancel = {
+                    searching = false
+                    query = ""
+                }
             )
+        }
+        if (searchActive && episodes.isEmpty()) {
+            item {
+                Text(
+                    stringResource(R.string.search_episodes_empty, query.trim()),
+                    style = Theme.type.body,
+                    color = c.textMuted,
+                    modifier = Modifier.padding(horizontal = Space.s5, vertical = Space.s3)
+                )
+            }
         }
         // A quiet note while the feed is checked, so the listener knows new episodes may still appear.
         if (refreshing) {
@@ -258,9 +286,7 @@ private fun Header(p: Podcast, onSettings: () -> Unit, onEdit: () -> Unit) {
             textAlign = TextAlign.Center,
             modifier = Modifier.padding(top = Space.s5)
         )
-        if (p.author.isNotBlank()) {
-            Text(p.author, style = Theme.type.body, color = c.textMuted, textAlign = TextAlign.Center)
-        }
+        Text(publisherText(p), style = Theme.type.body, color = c.textMuted, textAlign = TextAlign.Center)
         Text(
             listOfNotNull(
                 speedLabel(p.speed),
@@ -277,6 +303,40 @@ private fun Header(p: Podcast, onSettings: () -> Unit, onEdit: () -> Unit) {
         ) {
             RoundAction(R.drawable.ic_settings, stringResource(R.string.podcast_settings), onSettings)
             RoundAction(R.drawable.ic_pencil, stringResource(R.string.edit), onEdit)
+        }
+    }
+}
+
+/** "Episodes" with a search button; while searching, the search field takes its place. */
+@Composable
+private fun EpisodesHeader(
+    searching: Boolean,
+    query: String,
+    onQueryChange: (String) -> Unit,
+    onSearch: () -> Unit,
+    onCancel: () -> Unit
+) {
+    Row(
+        Modifier.fillMaxWidth().padding(start = Space.s5, end = Space.s3, top = Space.s6, bottom = Space.s2),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        if (searching) {
+            SearchField(
+                query,
+                onQueryChange,
+                hint = stringResource(R.string.search_episodes_hint),
+                modifier = Modifier.weight(1f),
+                autoFocus = true
+            )
+            TextAction(stringResource(R.string.cancel), onClick = onCancel)
+        } else {
+            Text(
+                stringResource(R.string.episodes),
+                style = Theme.type.titleSm,
+                color = Theme.colors.text,
+                modifier = Modifier.weight(1f)
+            )
+            IconAction(R.drawable.ic_search, stringResource(R.string.search_episodes), onSearch)
         }
     }
 }

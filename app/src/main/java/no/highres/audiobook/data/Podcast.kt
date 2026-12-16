@@ -5,7 +5,7 @@ import androidx.room.Embedded
 import androidx.room.Entity
 import androidx.room.PrimaryKey
 
-/** A followed RSS feed. Custom name and image win over the feed's. Speed and effects are per podcast. */
+/** A followed RSS feed. Custom name, publisher and image win over the feed's. Speed and effects are per podcast. */
 @Entity(tableName = "podcasts")
 data class Podcast(
     @PrimaryKey val id: String,
@@ -26,9 +26,14 @@ data class Podcast(
     val addedAt: Long = System.currentTimeMillis(),
     val lastRefreshedAt: Long? = null,
     /** Episode list order on the podcast page: newest first (most podcasts) or oldest first (series to follow). */
-    @ColumnInfo(defaultValue = "0") val oldestFirst: Boolean = false
+    @ColumnInfo(defaultValue = "0") val oldestFirst: Boolean = false,
+    /** The listener's own name for the publisher, when the feed's is missing or wrong. */
+    val customAuthor: String? = null
 ) {
     val shownTitle: String get() = customTitle?.takeIf { it.isNotBlank() } ?: title
+
+    /** The publisher shown under the name. Blank when neither the listener nor the feed gave one. */
+    val shownAuthor: String get() = customAuthor?.takeIf { it.isNotBlank() } ?: author.trim()
 
     /** A local file path or an https URL, for [no.highres.audiobook.ui.components.CoverImage]. */
     val artwork: String? get() = customImagePath ?: imageUrl
@@ -45,6 +50,7 @@ data class PodcastBackupKey(
     val id: String,
     val feedUrl: String,
     val customTitle: String?,
+    val customAuthor: String?,
     val customImagePath: String?,
     val speed: Float,
     val skipSilence: Boolean,
