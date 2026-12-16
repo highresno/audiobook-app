@@ -2,6 +2,13 @@
 
 Every change to the app, newest first. Each improvement round links its full audit report in `docs/audits/`.
 
+## Background tone — 2026-12-16
+
+Plan: [docs/specs/background-tone.md](docs/specs/background-tone.md).
+
+### Added
+- **Background tone** (Settings → Appearance): a 0–10 slider that makes the background and surfaces a little darker or lighter, with 5 as before. Light and dark keep their own step, and the player's cover glow and wash follow it. Backed up to Drive. Tested by `BackgroundToneTest`.
+
 ## More podcast feeds and covers — 2026-12-16
 
 From the research doc "Podkastfeeder og cover: hva appen må tåle" (points 1–5, no spec change).

@@ -7,12 +7,17 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 @Composable
-fun AudiobookTheme(dark: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) {
-    val c = if (dark) DarkColors else LightColors
+fun AudiobookTheme(
+    dark: Boolean = isSystemInDarkTheme(),
+    tone: Int = BackgroundTone.DEFAULT,
+    content: @Composable () -> Unit
+) {
+    val c = remember(dark, tone) { (if (dark) DarkColors else LightColors).withTone(tone) }
     val scheme = if (dark) {
         darkColorScheme(
             primary = c.accent,

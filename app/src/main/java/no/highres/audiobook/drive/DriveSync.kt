@@ -510,7 +510,9 @@ class DriveSync(
                     fadeOut = p.fadeOut,
                     removePlayedAfterDays = settings.removePlayedAfterDays.first(),
                     booksPerRow = p.booksPerRow,
-                    podcastsPerRow = p.podcastsPerRow
+                    podcastsPerRow = p.podcastsPerRow,
+                    toneLight = p.toneLight,
+                    toneDark = p.toneDark
                 )
             },
             podcasts = db.podcasts().all().map { p ->
@@ -634,7 +636,9 @@ class DriveSync(
                     shakeToExtend = st.shakeToExtend,
                     fadeOut = st.fadeOut,
                     booksPerRow = st.booksPerRow,
-                    podcastsPerRow = st.podcastsPerRow
+                    podcastsPerRow = st.podcastsPerRow,
+                    toneLight = st.toneLight,
+                    toneDark = st.toneDark
                 ),
                 st.wifiOnly,
                 st.removePlayedAfterDays

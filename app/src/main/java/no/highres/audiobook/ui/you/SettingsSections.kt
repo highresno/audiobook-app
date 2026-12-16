@@ -183,7 +183,10 @@ fun PodcastsSection() {
     }
 }
 
-/** Settings' Appearance group: System, Light or Dark, and how many covers sit side by side. */
+/**
+ * Settings' Appearance group: System, Light or Dark, the background tone of the theme in use, and how many covers
+ * sit side by side.
+ */
 @Composable
 fun AppearanceSection() {
     val container = LocalContainer.current
@@ -201,6 +204,16 @@ fun AppearanceSection() {
                 container.appScope.launch { container.settings.setTheme(modes[i]) }
             }, width)
         }
+        // One slider for the theme on screen; light and dark keep their own step.
+        val dark = Theme.colors.isDark
+        StepSlider(
+            stringResource(R.string.background_tone),
+            if (dark) prefs.toneDark else prefs.toneLight,
+            PlaybackPrefs.TONE,
+            { it.toString() }
+        ) { n ->
+            container.appScope.launch { container.settings.setBackgroundTone(dark, n) }
+        }
         PerRowSlider(stringResource(R.string.books_per_row), prefs.booksPerRow) { n ->
             container.appScope.launch { container.settings.setBooksPerRow(n) }
         }
@@ -213,10 +226,22 @@ fun AppearanceSection() {
 /** How many covers sit side by side, 1 (a list) to 4, with the number shown beside the label. */
 @Composable
 private fun PerRowSlider(label: String, value: Int, onChange: (Int) -> Unit) {
-    val range = PlaybackPrefs.PER_ROW
+    val list = stringResource(R.string.per_row_list)
+    StepSlider(label, value, PlaybackPrefs.PER_ROW, { if (it == 1) list else it.toString() }, onChange)
+}
+
+/** A slider that snaps to whole steps in [range], with the step's [shownLabel] beside the label. */
+@Composable
+private fun StepSlider(
+    label: String,
+    value: Int,
+    range: IntRange,
+    shownLabel: (Int) -> String,
+    onChange: (Int) -> Unit
+) {
     // Keyed on the stored value, so a restore from Drive shows here too.
     var shown by remember(value) { mutableIntStateOf(value) }
-    val shownLabel = if (shown == 1) stringResource(R.string.per_row_list) else shown.toString()
+    val shownText = shownLabel(shown)
     Column(
         Modifier
             .fillMaxWidth()
@@ -225,7 +250,7 @@ private fun PerRowSlider(label: String, value: Int, onChange: (Int) -> Unit) {
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(label, style = Theme.type.body, color = Theme.colors.text, modifier = Modifier.weight(1f))
-            Text(shownLabel, style = Theme.type.body, color = Theme.colors.textMuted)
+            Text(shownText, style = Theme.type.body, color = Theme.colors.textMuted)
         }
         ThinSlider(
             value = shown.toFloat(),
@@ -239,7 +264,7 @@ private fun PerRowSlider(label: String, value: Int, onChange: (Int) -> Unit) {
             look = SliderLook.CONTROL,
             valueRange = range.first.toFloat()..range.last.toFloat(),
             steps = range.last - range.first - 1,
-            modifier = Modifier.semantics { stateDescription = shownLabel }
+            modifier = Modifier.semantics { stateDescription = shownText }
         )
     }
 }

@@ -376,6 +376,7 @@
     <string name="theme_system">System</string>
     <string name="theme_light">Light</string>
     <string name="theme_dark">Dark</string>
+    <string name="background_tone">Background tone</string>
     <string name="books_per_row">Books per row</string>
     <string name="podcasts_per_row">Podcasts per row</string>
     <string name="per_row_list">List</string>

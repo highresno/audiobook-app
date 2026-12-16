@@ -162,6 +162,23 @@ class DrivePureTest {
     }
 
     @Test
+    fun backgroundToneTravelsAndOldFilesKeepTheDefault() {
+        val snap = LibrarySnapshot(
+            savedAt = 1,
+            books = emptyList(),
+            settings = SnapshotSettings(toneLight = 2, toneDark = 8)
+        )
+        assertEquals(snap, LibrarySnapshotJson.decode(LibrarySnapshotJson.encode(snap)))
+        val old = LibrarySnapshotJson.decode("""{"version":1,"savedAt":1,"books":[],"settings":{"theme":"DARK"}}""")
+        assertEquals(5, old?.settings?.toneLight)
+        assertEquals(5, old?.settings?.toneDark)
+        // A hand-edited backup can't go past the slider's ends.
+        val prefs = PlaybackPrefs(toneLight = 99, toneDark = -1).withinChoices()
+        assertEquals(10, prefs.toneLight)
+        assertEquals(0, prefs.toneDark)
+    }
+
+    @Test
     fun snapshotFromNewerAppIsRejected() {
         val text = """{"version":${LibrarySnapshotJson.VERSION + 1},"savedAt":1,"books":[]}"""
         assertNull(LibrarySnapshotJson.decode(text))
