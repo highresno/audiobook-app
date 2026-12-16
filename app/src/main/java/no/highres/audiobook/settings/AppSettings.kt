@@ -62,6 +62,9 @@ data class PlaybackPrefs(
     val skipForwardSec: Int = 30,
     val smartRewind: Boolean = true,
     val theme: ThemeMode = ThemeMode.SYSTEM,
+    /** Background tone (0–10, 5 is the kit's colours) for the light and the dark theme. */
+    val toneLight: Int = TONE_DEFAULT,
+    val toneDark: Int = TONE_DEFAULT,
     /** Shaking the phone while a sleep timer runs adds ten minutes. */
     val shakeToExtend: Boolean = true,
     /** The sleep timer lowers the volume over its last 10 seconds instead of stopping abruptly. */
@@ -82,7 +85,9 @@ data class PlaybackPrefs(
         skipBackSec = SKIP_BACK_CHOICES.minBy { kotlin.math.abs(it - skipBackSec) },
         skipForwardSec = SKIP_FORWARD_CHOICES.minBy { kotlin.math.abs(it - skipForwardSec) },
         booksPerRow = booksPerRow.coerceIn(PER_ROW),
-        podcastsPerRow = podcastsPerRow.coerceIn(PER_ROW)
+        podcastsPerRow = podcastsPerRow.coerceIn(PER_ROW),
+        toneLight = toneLight.coerceIn(TONE),
+        toneDark = toneDark.coerceIn(TONE)
     )
 
     companion object {
@@ -91,6 +96,10 @@ data class PlaybackPrefs(
 
         /** How many covers a row in the Library or Podcasts can hold. */
         val PER_ROW = 1..4
+
+        /** Background tone's steps: 0 darkest, 10 lightest, 5 the kit's own colours. */
+        val TONE = 0..10
+        const val TONE_DEFAULT = 5
     }
 }
 
@@ -120,6 +129,8 @@ class AppSettings(private val context: Context) {
         val shakeToExtend = booleanPreferencesKey("sleep_shake")
         val fadeOut = booleanPreferencesKey("sleep_fade")
         val theme = stringPreferencesKey("theme")
+        val toneLight = intPreferencesKey("tone_light")
+        val toneDark = intPreferencesKey("tone_dark")
         val booksPerRow = intPreferencesKey("books_per_row")
         val podcastsPerRow = intPreferencesKey("podcasts_per_row")
         val resumeDevices = stringPreferencesKey("resume_devices")
@@ -143,6 +154,8 @@ class AppSettings(private val context: Context) {
             skipForwardSec = it[Keys.skipForwardSec] ?: 30,
             smartRewind = it[Keys.smartRewind] ?: true,
             theme = it[Keys.theme]?.let { t -> runCatching { ThemeMode.valueOf(t) }.getOrNull() } ?: ThemeMode.SYSTEM,
+            toneLight = (it[Keys.toneLight] ?: PlaybackPrefs.TONE_DEFAULT).coerceIn(PlaybackPrefs.TONE),
+            toneDark = (it[Keys.toneDark] ?: PlaybackPrefs.TONE_DEFAULT).coerceIn(PlaybackPrefs.TONE),
             shakeToExtend = it[Keys.shakeToExtend] ?: true,
             fadeOut = it[Keys.fadeOut] ?: true,
             booksPerRow = (it[Keys.booksPerRow] ?: 2).coerceIn(PlaybackPrefs.PER_ROW),
@@ -180,6 +193,11 @@ class AppSettings(private val context: Context) {
 
     suspend fun setTheme(mode: ThemeMode) = context.store.edit { it[Keys.theme] = mode.name }
 
+    /** The background tone of the dark or the light theme. */
+    suspend fun setBackgroundTone(dark: Boolean, step: Int) = context.store.edit {
+        it[if (dark) Keys.toneDark else Keys.toneLight] = step.coerceIn(PlaybackPrefs.TONE)
+    }
+
     suspend fun setBooksPerRow(n: Int) = context.store.edit { it[Keys.booksPerRow] = n.coerceIn(PlaybackPrefs.PER_ROW) }
 
     suspend fun setPodcastsPerRow(n: Int) =
@@ -206,6 +224,8 @@ class AppSettings(private val context: Context) {
             it[Keys.skipForwardSec] = prefs.skipForwardSec
             it[Keys.smartRewind] = prefs.smartRewind
             it[Keys.theme] = prefs.theme.name
+            it[Keys.toneLight] = prefs.toneLight
+            it[Keys.toneDark] = prefs.toneDark
             it[Keys.shakeToExtend] = prefs.shakeToExtend
             it[Keys.fadeOut] = prefs.fadeOut
             it[Keys.booksPerRow] = prefs.booksPerRow

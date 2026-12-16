@@ -40,6 +40,7 @@ import no.highres.audiobook.settings.ThemeMode
 import no.highres.audiobook.ui.AppShell
 import no.highres.audiobook.ui.LocalContainer
 import no.highres.audiobook.ui.theme.AudiobookTheme
+import no.highres.audiobook.ui.theme.BackgroundTone
 import no.highres.audiobook.update.UpdateNotification
 import no.highres.audiobook.update.UpdateState
 
@@ -94,7 +95,8 @@ class MainActivity : ComponentActivity() {
                     enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
                     onDispose {}
                 }
-                AudiobookTheme(dark = dark) {
+                val tone = (if (dark) prefs?.toneDark else prefs?.toneLight) ?: BackgroundTone.DEFAULT
+                AudiobookTheme(dark = dark, tone = tone) {
                     AppShell()
                 }
             }

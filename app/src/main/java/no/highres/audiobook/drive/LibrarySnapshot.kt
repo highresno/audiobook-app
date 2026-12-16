@@ -47,7 +47,10 @@ data class SnapshotSettings(
     /** Days after which played podcast downloads are removed; 0 is never. */
     val removePlayedAfterDays: Int = 1,
     val booksPerRow: Int = 2,
-    val podcastsPerRow: Int = 1
+    val podcastsPerRow: Int = 1,
+    /** Background tone, 0–10, of the light and the dark theme. */
+    val toneLight: Int = 5,
+    val toneDark: Int = 5
 )
 
 @Serializable
