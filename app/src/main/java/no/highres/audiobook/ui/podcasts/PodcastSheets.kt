@@ -149,12 +149,13 @@ private fun PodcastAudioSheet(p: Podcast, onDismiss: () -> Unit) {
     )
 }
 
-/** Name and image. A picked image is only a preview until Save. */
+/** Name, publisher and image. A picked image is only a preview until Save. */
 @Composable
 fun EditPodcastSheet(p: Podcast, onDismiss: () -> Unit) {
     val container = LocalContainer.current
     val c = Theme.colors
     var name by rememberSaveable { mutableStateOf(p.shownTitle) }
+    var publisher by rememberSaveable { mutableStateOf(p.shownAuthor) }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     // A picked image is copied to the cache at once and kept as a path: the permission to read it ends with the
@@ -232,6 +233,16 @@ fun EditPodcastSheet(p: Podcast, onDismiss: () -> Unit) {
                 colors = fieldColors(),
                 modifier = Modifier.fillMaxWidth()
             )
+            OutlinedTextField(
+                publisher,
+                { publisher = it },
+                label = { Text(stringResource(R.string.podcast_publisher)) },
+                placeholder = { Text(p.author.ifBlank { stringResource(R.string.unknown_publisher) }) },
+                supportingText = { Text(stringResource(R.string.podcast_publisher_hint)) },
+                singleLine = true,
+                colors = fieldColors(),
+                modifier = Modifier.fillMaxWidth()
+            )
             PrimaryButton(
                 stringResource(R.string.save),
                 enabled = !copying,
@@ -243,6 +254,7 @@ fun EditPodcastSheet(p: Podcast, onDismiss: () -> Unit) {
                         }
                         if (useFeedImage) container.podcasts.resetImage(p.id)
                         container.podcasts.rename(p.id, name)
+                        container.podcasts.setAuthor(p.id, publisher)
                         onDismiss()
                     }
                 },

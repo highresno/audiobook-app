@@ -37,6 +37,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import no.highres.audiobook.R
+import no.highres.audiobook.data.Podcast
 import no.highres.audiobook.data.PodcastWithNew
 import no.highres.audiobook.ui.LocalContainer
 import no.highres.audiobook.ui.components.CoverImage
@@ -176,15 +177,13 @@ private fun PodcastRow(row: PodcastWithNew, onClick: () -> Unit) {
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
-            if (p.author.isNotBlank()) {
-                Text(
-                    p.author,
-                    style = Theme.type.caption,
-                    color = c.textMuted,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
+            Text(
+                publisherText(p),
+                style = Theme.type.caption,
+                color = c.textMuted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
         }
         if (row.newCount > 0) {
             Text(
@@ -228,9 +227,9 @@ private fun PodcastTile(row: PodcastWithNew, onClick: () -> Unit) {
                 color = c.accent,
                 maxLines = 1
             )
-        } else if (p.author.isNotBlank()) {
+        } else {
             Text(
-                p.author,
+                publisherText(p),
                 style = Theme.type.caption,
                 color = c.textMuted,
                 maxLines = 1,
@@ -239,3 +238,8 @@ private fun PodcastTile(row: PodcastWithNew, onClick: () -> Unit) {
         }
     }
 }
+
+/** The publisher, or "Unknown publisher" when neither the listener nor the feed named one. */
+@Composable
+internal fun publisherText(p: Podcast): String =
+    p.shownAuthor.ifBlank { stringResource(R.string.unknown_publisher) }

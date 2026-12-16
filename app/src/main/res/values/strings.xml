@@ -269,6 +269,9 @@
     </plurals>
     <string name="episodes">Episodes</string>
     <string name="no_episodes">No episodes yet.</string>
+    <string name="search_episodes">Search episodes</string>
+    <string name="search_episodes_hint">Episode title</string>
+    <string name="search_episodes_empty">No episodes match “%1$s”.</string>
     <string name="checking_episodes">Checking for new episodes…</string>
     <string name="refresh_failed">Couldn’t check for new episodes. Showing the ones on your phone.</string>
     <string name="refresh_failed_empty">Couldn’t load episodes. Check your connection and open the podcast again.</string>
@@ -300,6 +303,9 @@
     <string name="unsubscribe_title">Unsubscribe?</string>
     <string name="unsubscribe_body">Downloaded episodes of %1$s will be deleted from this phone.</string>
     <string name="podcast_name">Name</string>
+    <string name="podcast_publisher">Publisher</string>
+    <string name="podcast_publisher_hint">Leave empty to use the feed’s</string>
+    <string name="unknown_publisher">Unknown publisher</string>
     <string name="image_from_phone">From phone</string>
     <string name="use_feed_image">Use the feed’s image</string>
     <string name="saved_for_this_podcast">Saved for this podcast.</string>
