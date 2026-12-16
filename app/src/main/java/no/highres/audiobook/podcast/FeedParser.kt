@@ -312,7 +312,9 @@ object FeedParser {
                 ATOM -> if (qName?.contains(':') == true) "atom:$local" else local
 
                 null, "" -> qName?.takeIf {
-                    it.startsWith("itunes:") || it.startsWith("dc:") || it.startsWith("podcast:") ||
+                    it.startsWith("itunes:") ||
+                        it.startsWith("dc:") ||
+                        it.startsWith("podcast:") ||
                         it.startsWith("media:")
                 } ?: local
 

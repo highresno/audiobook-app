@@ -25,7 +25,8 @@ class ImagePick {
     fun offer(candidate: String?, from: ImageSource, widthPx: Int = 0) {
         val link = FeedImages.webUrl(candidate) ?: return
         val current = source
-        val better = current == null || from.ordinal < current.ordinal ||
+        val better = current == null ||
+            from.ordinal < current.ordinal ||
             (from == current && widthPx > width)
         if (better) {
             url = link
