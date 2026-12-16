@@ -37,9 +37,11 @@ import kotlinx.coroutines.launch
 import no.highres.audiobook.R
 import no.highres.audiobook.data.Chapter
 import no.highres.audiobook.data.DownloadState
+import no.highres.audiobook.player.EqPreset
 import no.highres.audiobook.player.NightSleep
 import no.highres.audiobook.player.NowPlaying
 import no.highres.audiobook.player.SleepTimerMode
+import no.highres.audiobook.player.SoundChoices
 import no.highres.audiobook.player.chapterAt
 import no.highres.audiobook.ui.LocalContainer
 import no.highres.audiobook.ui.components.IconAction
@@ -76,26 +78,33 @@ fun SpeedSheet(now: NowPlaying, onDismiss: () -> Unit) {
         speed = now.speed,
         skipSilence = now.skipSilence,
         voiceBoost = now.voiceBoost,
+        sound = now.sound,
         footer = stringResource(
             if (now.item.isEpisode) R.string.saved_for_this_podcast else R.string.saved_for_this_book
         ),
         onSpeed = engine::setSpeed,
         onSkipSilence = engine::setSkipSilence,
         onVoiceBoost = engine::setVoiceBoost,
+        onSound = engine::setSound,
         onDismiss = onDismiss
     )
 }
 
-/** Speed, skip silence and voice boost. Used by the player, and by a podcast's settings when nothing of it plays. */
+/**
+ * Speed, then Sound: skip silence, voice boost, mono, even volume and EQ. Used by the player, and by a podcast's
+ * settings when nothing of it plays.
+ */
 @Composable
 fun AudioSettingsSheet(
     speed: Float,
     skipSilence: Boolean,
     voiceBoost: Boolean,
+    sound: SoundChoices,
     footer: String,
     onSpeed: (Float) -> Unit,
     onSkipSilence: (Boolean) -> Unit,
     onVoiceBoost: (Boolean) -> Unit,
+    onSound: (SoundChoices) -> Unit,
     onDismiss: () -> Unit
 ) {
     val c = Theme.colors
@@ -103,6 +112,11 @@ fun AudioSettingsSheet(
     var shown by remember(speed) { mutableFloatStateOf(speed) }
     var silence by remember(skipSilence) { mutableStateOf(skipSilence) }
     var boost by remember(voiceBoost) { mutableStateOf(voiceBoost) }
+    var choices by remember(sound) { mutableStateOf(sound) }
+    fun pick(next: SoundChoices) {
+        choices = next
+        onSound(next)
+    }
     val shownLabel = speedLabel(shown)
     Sheet(onDismiss, title = stringResource(R.string.speed_title, shownLabel)) {
         ThinSlider(
@@ -126,6 +140,12 @@ fun AudioSettingsSheet(
             },
             modifier = Modifier.padding(horizontal = Space.s5, vertical = Space.s2)
         )
+        Text(
+            stringResource(R.string.sound),
+            style = Theme.type.caption,
+            color = c.textMuted,
+            modifier = Modifier.padding(start = Space.s5, end = Space.s5, top = Space.s4, bottom = Space.s1)
+        )
         ToggleRow(stringResource(R.string.skip_silence), stringResource(R.string.skip_silence_hint), silence) {
             silence = it
             onSkipSilence(it)
@@ -134,6 +154,25 @@ fun AudioSettingsSheet(
             boost = it
             onVoiceBoost(it)
         }
+        ToggleRow(stringResource(R.string.mono), stringResource(R.string.mono_hint), choices.mono) {
+            pick(choices.copy(mono = it))
+        }
+        ToggleRow(stringResource(R.string.even_volume), stringResource(R.string.even_volume_hint), choices.evenVolume) {
+            pick(choices.copy(evenVolume = it))
+        }
+        Text(
+            stringResource(R.string.eq),
+            style = Theme.type.body,
+            color = c.text,
+            modifier = Modifier.padding(start = Space.s5, end = Space.s5, top = Space.s3)
+        )
+        val presets = EqPreset.entries
+        Segmented(
+            options = presets.map { stringResource(eqLabel(it)) },
+            selected = presets.indexOf(choices.eq),
+            onSelect = { i -> pick(choices.copy(eq = presets[i])) },
+            modifier = Modifier.padding(horizontal = Space.s5, vertical = Space.s2)
+        )
         Text(
             footer,
             style = Theme.type.caption,
@@ -141,6 +180,12 @@ fun AudioSettingsSheet(
             modifier = Modifier.padding(horizontal = Space.s5, vertical = Space.s2)
         )
     }
+}
+
+private fun eqLabel(preset: EqPreset): Int = when (preset) {
+    EqPreset.OFF -> R.string.off
+    EqPreset.CLARITY -> R.string.eq_clarity
+    EqPreset.LESS_BOOM -> R.string.eq_less_boom
 }
 
 @Composable

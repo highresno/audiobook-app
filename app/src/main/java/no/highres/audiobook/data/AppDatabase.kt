@@ -19,7 +19,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         ListenSession::class,
         EpisodeBookmark::class
     ],
-    version = 7,
+    version = 8,
     exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -43,7 +43,15 @@ abstract class AppDatabase : RoomDatabase() {
 
         /** Every migration, oldest first. MigrationTest upgrades a version 1 database with these. */
         internal val ALL_MIGRATIONS: Array<Migration> by lazy {
-            arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
+            arrayOf(
+                MIGRATION_1_2,
+                MIGRATION_2_3,
+                MIGRATION_3_4,
+                MIGRATION_4_5,
+                MIGRATION_5_6,
+                MIGRATION_6_7,
+                MIGRATION_7_8
+            )
         }
 
         internal val MIGRATION_1_2 = object : Migration(1, 2) {
@@ -130,6 +138,25 @@ abstract class AppDatabase : RoomDatabase() {
         internal val MIGRATION_6_7 = object : Migration(6, 7) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE podcasts ADD COLUMN `customAuthor` TEXT")
+            }
+        }
+
+        /**
+         * Sound choices for books and podcasts, automatic downloads and new-episode alerts per podcast, and the
+         * feed's chapters and transcript links per episode (ADR 0006). Must match the entities exactly.
+         */
+        internal val MIGRATION_7_8 = object : Migration(7, 8) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                listOf("books", "podcasts").forEach { table ->
+                    db.execSQL("ALTER TABLE $table ADD COLUMN `mono` INTEGER NOT NULL DEFAULT 0")
+                    db.execSQL("ALTER TABLE $table ADD COLUMN `evenVolume` INTEGER NOT NULL DEFAULT 0")
+                    db.execSQL("ALTER TABLE $table ADD COLUMN `eqPreset` INTEGER NOT NULL DEFAULT 0")
+                }
+                db.execSQL("ALTER TABLE podcasts ADD COLUMN `autoDownload` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE podcasts ADD COLUMN `notifyNew` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE episodes ADD COLUMN `chaptersUrl` TEXT")
+                db.execSQL("ALTER TABLE episodes ADD COLUMN `transcriptUrl` TEXT")
+                db.execSQL("ALTER TABLE episodes ADD COLUMN `transcriptType` TEXT")
             }
         }
     }

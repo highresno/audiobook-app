@@ -37,6 +37,9 @@ class MigrationTest {
     @Test
     fun versionSixUpgradesToTheCurrentSchemaAndKeepsItsBooksAndPodcasts() = upgradesFrom(6)
 
+    @Test
+    fun versionSevenUpgradesToTheCurrentSchemaAndKeepsItsBooksAndPodcasts() = upgradesFrom(7)
+
     /**
      * Builds a database as version [from] left it (version 1 as that release made it, then the real migrations up
      * to [from]), with a book in it and, from version 3, a podcast, and lets Room upgrade the rest of the way.

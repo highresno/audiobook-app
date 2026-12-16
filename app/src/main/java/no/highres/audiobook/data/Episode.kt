@@ -31,5 +31,10 @@ data class Episode(
     val lastPlayedAt: Long? = null,
     val pausedAt: Long? = null,
     val download: DownloadState = DownloadState.NONE,
-    val localPath: String? = null
+    val localPath: String? = null,
+    /** The feed's `podcast:chapters` link (JSON chapters), if any. */
+    val chaptersUrl: String? = null,
+    /** The feed's best `podcast:transcript` link and its type, if any. */
+    val transcriptUrl: String? = null,
+    val transcriptType: String? = null
 )

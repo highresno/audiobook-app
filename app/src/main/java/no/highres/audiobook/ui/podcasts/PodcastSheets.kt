@@ -41,6 +41,9 @@ import no.highres.audiobook.data.DownloadState
 import no.highres.audiobook.data.Episode
 import no.highres.audiobook.data.PendingImage
 import no.highres.audiobook.data.Podcast
+import no.highres.audiobook.player.EqPreset
+import no.highres.audiobook.player.SoundChoices
+import no.highres.audiobook.podcast.AutoDownload
 import no.highres.audiobook.podcast.IntroOutro
 import no.highres.audiobook.ui.LocalContainer
 import no.highres.audiobook.ui.components.ConfirmActions
@@ -50,6 +53,7 @@ import no.highres.audiobook.ui.components.PrimaryButton
 import no.highres.audiobook.ui.components.Segmented
 import no.highres.audiobook.ui.components.Sheet
 import no.highres.audiobook.ui.components.Toast
+import no.highres.audiobook.ui.components.ToggleRow
 import no.highres.audiobook.ui.components.fieldColors
 import no.highres.audiobook.ui.components.nearestChoice
 import no.highres.audiobook.ui.format.hoursMinutes
@@ -97,6 +101,18 @@ fun PodcastSettingsSheet(p: Podcast, onEdit: () -> Unit, onUnsubscribe: () -> Un
                 modifier = Modifier.padding(horizontal = Space.s5)
             )
         }
+        ToggleRow(
+            stringResource(R.string.auto_download),
+            stringResource(R.string.auto_download_hint, AutoDownload.KEEP),
+            p.autoDownload,
+            icon = R.drawable.ic_download
+        ) { on -> container.appScope.launch { container.podcasts.setAutoDownload(p.id, on) } }
+        ToggleRow(
+            stringResource(R.string.notify_new),
+            stringResource(R.string.notify_new_hint),
+            p.notifyNew,
+            icon = R.drawable.ic_bell
+        ) { on -> container.appScope.launch { container.podcasts.setNotifyNew(p.id, on) } }
         ListRow(stringResource(R.string.edit_name_and_image), icon = R.drawable.ic_pencil, onClick = onEdit)
         ListRow(stringResource(R.string.unsubscribe), titleColor = c.danger, onClick = onUnsubscribe)
     }
@@ -127,11 +143,24 @@ private fun PodcastAudioSheet(p: Podcast, onDismiss: () -> Unit) {
     var speed by remember { mutableFloatStateOf(p.speed) }
     var silence by remember { mutableStateOf(p.skipSilence) }
     var boost by remember { mutableStateOf(p.voiceBoost) }
-    fun save() = container.appScope.launch { container.db.podcasts().saveAudio(p.id, speed, silence, boost) }
+    val initialSound = SoundChoices(p.mono, p.evenVolume, EqPreset.of(p.eqPreset))
+    var sound by remember { mutableStateOf(initialSound) }
+    fun save() = container.appScope.launch {
+        container.db.podcasts().saveAudio(
+            p.id,
+            speed,
+            silence,
+            boost,
+            sound.mono,
+            sound.evenVolume,
+            sound.eq.stored
+        )
+    }
     AudioSettingsSheet(
         speed = p.speed,
         skipSilence = p.skipSilence,
         voiceBoost = p.voiceBoost,
+        sound = initialSound,
         footer = stringResource(R.string.saved_for_this_podcast),
         onSpeed = {
             speed = it
@@ -144,6 +173,10 @@ private fun PodcastAudioSheet(p: Podcast, onDismiss: () -> Unit) {
         onVoiceBoost = {
             boost = it
             if (live) engine.setVoiceBoost(it) else save()
+        },
+        onSound = {
+            sound = it
+            if (live) engine.setSound(it) else save()
         },
         onDismiss = onDismiss
     )

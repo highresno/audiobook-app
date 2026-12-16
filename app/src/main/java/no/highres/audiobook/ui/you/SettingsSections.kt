@@ -45,6 +45,7 @@ import no.highres.audiobook.R
 import no.highres.audiobook.player.NightSleep
 import no.highres.audiobook.podcast.PlayedDownloads
 import no.highres.audiobook.settings.AppSettings
+import no.highres.audiobook.settings.DEFAULT_REMOVE_PLAYED_DAYS
 import no.highres.audiobook.settings.PlaybackPrefs
 import no.highres.audiobook.settings.ThemeMode
 import no.highres.audiobook.ui.LocalContainer
@@ -140,7 +141,7 @@ private fun HourRow(label: String, hours: List<Int>, value: Int, onChoose: (Int)
 @Composable
 fun PodcastsSection() {
     val container = LocalContainer.current
-    val days by container.settings.removePlayedAfterDays.collectAsState(initial = 0)
+    val days by container.settings.removePlayedAfterDays.collectAsState(initial = DEFAULT_REMOVE_PLAYED_DAYS)
     val choices = PlayedDownloads.CHOICES_DAYS
     val labels = choices.map { d ->
         if (d == 0) stringResource(R.string.keep_downloads) else pluralStringResource(R.plurals.after_days, d, d)

@@ -66,6 +66,8 @@ data class NowPlaying(
     val playbackOffline: Boolean = false,
     /** The minutes option the sleep timer was set with, so the sleep sheet can show it as chosen. */
     val sleepChoiceMinutes: Int? = null,
+    /** Mono, even volume and EQ for what plays. */
+    val sound: SoundChoices = SoundChoices(),
     /** True while Play was pressed but the audio isn't coming yet (a stream connecting). */
     val buffering: Boolean = false
 ) {
@@ -87,8 +89,10 @@ class PlaybackEngine(
     private val sessions: SessionRecorder,
     /** Called when the listener pauses, so the place they stopped reaches the Drive backup soon. */
     private val onPaused: () -> Unit = {},
+    /** Mixes to mono when the book or podcast asks for it; part of the player's audio chain. */
+    private val mono: MonoAudioProcessor = MonoAudioProcessor(),
     /** Where the player is built from. Tests hand in one with a fake clock and fake renderers. */
-    playerBuilder: (Context) -> ExoPlayer.Builder = { ExoPlayer.Builder(it) }
+    playerBuilder: (Context) -> ExoPlayer.Builder = { ExoPlayer.Builder(it, SoundRenderers(it, mono)) }
 ) {
     // Podcast hosts often redirect from http to https through trackers; Media3 refuses that unless allowed.
     private val dataSources = DefaultDataSource.Factory(
@@ -284,6 +288,7 @@ class PlaybackEngine(
     private var sleepMode: SleepTimerMode = SleepTimerMode.Off
     private var sleepChoiceMinutes: Int? = null
     private var loudness: LoudnessEnhancer? = null
+    private val soundEffects = SoundEffects()
     private var ticker: Job? = null
     private var itemWatcher: Job? = null
     private var lastSavedAt = 0L
@@ -373,6 +378,7 @@ class PlaybackEngine(
 
                 override fun onAudioSessionIdChanged(audioSessionId: Int) {
                     applyVoiceBoost(item?.voiceBoost == true)
+                    item?.let { applySound(it.sound) }
                 }
 
                 override fun onPlaybackStateChanged(playbackState: Int) {
@@ -582,6 +588,19 @@ class PlaybackEngine(
         saveAudio()
     }
 
+    /** Mono, even volume and EQ for the loaded book or podcast; remembered like speed. */
+    fun setSound(choices: SoundChoices) {
+        val it = item ?: return
+        item = it.copy(sound = choices)
+        applySound(choices)
+        saveAudio()
+    }
+
+    private fun applySound(choices: SoundChoices) {
+        mono.enabled = choices.mono
+        soundEffects.apply(player.audioSessionId, choices)
+    }
+
     fun setSleep(mode: SleepTimerMode) {
         sleepMode = mode
         if (mode !is SleepTimerMode.Minutes) sleepChoiceMinutes = null
@@ -692,6 +711,7 @@ class PlaybackEngine(
         saveNow()
         shake.stop()
         loudness?.release()
+        soundEffects.release()
         player.release()
     }
 
@@ -781,6 +801,7 @@ class PlaybackEngine(
         player.playbackParameters = PlaybackParameters(p.item.speed)
         player.skipSilenceEnabled = p.item.skipSilence
         applyVoiceBoost(p.item.voiceBoost)
+        applySound(p.item.sound)
         watchItem(p.item.id)
         when {
             keepMinutes != null -> {
@@ -837,6 +858,7 @@ class PlaybackEngine(
                     if (fresh.skipSilence != current.skipSilence && player.skipSilenceEnabled != fresh.skipSilence) {
                         player.skipSilenceEnabled = fresh.skipSilence
                     }
+                    if (fresh.sound != current.sound) applySound(fresh.sound)
                     item = fresh.copy(
                         voiceBoost = current.voiceBoost,
                         finished = current.finished,
@@ -1154,7 +1176,8 @@ class PlaybackEngine(
         val skip = player.skipSilenceEnabled
         val boost = it.voiceBoost
         item = it.copy(speed = speed, skipSilence = skip)
-        scope.launch { store.saveAudio(it, speed, skip, boost) }
+        val sound = it.sound
+        scope.launch { store.saveAudio(it, speed, skip, boost, sound) }
         publish()
     }
 
@@ -1215,6 +1238,7 @@ class PlaybackEngine(
             playbackError = playbackError,
             playbackOffline = playbackOffline,
             sleepChoiceMinutes = sleepChoiceMinutes.takeIf { sleepMode is SleepTimerMode.Minutes },
+            sound = it.sound,
             buffering = isBuffering()
         )
     }

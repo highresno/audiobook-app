@@ -24,7 +24,9 @@ data class PlayableItem(
     val introSkipSec: Int = 0,
     val outroSkipSec: Int = 0,
     /** When an episode came out; null for a book. */
-    val publishedAt: Long? = null
+    val publishedAt: Long? = null,
+    /** Mono, even volume and EQ, from the book or the episode's podcast. */
+    val sound: SoundChoices = SoundChoices()
 ) {
     val isEpisode: Boolean get() = kind == ItemKind.EPISODE
 }

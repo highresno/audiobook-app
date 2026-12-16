@@ -24,6 +24,7 @@ interface BookDao {
      */
     @Query(
         "SELECT id, title, author, series, seriesIndex, coverPath, durationMs, speed, skipSilence, voiceBoost, " +
+            "mono, evenVolume, eqPreset, " +
             "status, storage, driveFolderId, (COALESCE(lastPlayedAt, 0) / $BACKUP_POSITION_EVERY_MS) AS playedBucket " +
             "FROM books ORDER BY id"
     )
@@ -97,8 +98,19 @@ interface BookDao {
     @Query("UPDATE books SET pausedAt = :at WHERE id = :id")
     suspend fun setPausedAt(id: String, at: Long?)
 
-    @Query("UPDATE books SET speed = :speed, skipSilence = :skipSilence, voiceBoost = :voiceBoost WHERE id = :id")
-    suspend fun saveAudio(id: String, speed: Float, skipSilence: Boolean, voiceBoost: Boolean)
+    @Query(
+        "UPDATE books SET speed = :speed, skipSilence = :skipSilence, voiceBoost = :voiceBoost, mono = :mono, " +
+            "evenVolume = :evenVolume, eqPreset = :eqPreset WHERE id = :id"
+    )
+    suspend fun saveAudio(
+        id: String,
+        speed: Float,
+        skipSilence: Boolean,
+        voiceBoost: Boolean,
+        mono: Boolean,
+        evenVolume: Boolean,
+        eqPreset: Int
+    )
 
     @Query("UPDATE books SET status = :status WHERE id = :id")
     suspend fun setStatus(id: String, status: BookStatus)
@@ -219,6 +231,9 @@ data class BookBackupKey(
     val speed: Float,
     val skipSilence: Boolean,
     val voiceBoost: Boolean,
+    val mono: Boolean,
+    val evenVolume: Boolean,
+    val eqPreset: Int,
     val status: BookStatus,
     val storage: StorageState,
     val driveFolderId: String?,

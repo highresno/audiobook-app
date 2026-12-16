@@ -1,5 +1,6 @@
 package no.highres.audiobook.data
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.PrimaryKey
 
@@ -42,7 +43,11 @@ data class Book(
     val lastPlayedAt: Long? = null,
     val pausedAt: Long? = null,
     val coverDriveId: String? = null,
-    val coverDrivePath: String? = null
+    val coverDrivePath: String? = null,
+    @ColumnInfo(defaultValue = "0") val mono: Boolean = false,
+    @ColumnInfo(defaultValue = "0") val evenVolume: Boolean = false,
+    /** [no.highres.audiobook.player.EqPreset.stored]. */
+    @ColumnInfo(defaultValue = "0") val eqPreset: Int = 0
 ) {
     val progress: Float get() = if (durationMs > 0) (positionMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
 }

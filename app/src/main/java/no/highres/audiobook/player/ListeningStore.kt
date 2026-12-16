@@ -106,12 +106,26 @@ class ListeningStore(private val books: BookDao, private val podcasts: PodcastDa
     }
 
     /** Speed and effects belong to the book, or to the episode's podcast. */
-    suspend fun saveAudio(item: PlayableItem, speed: Float, skipSilence: Boolean, voiceBoost: Boolean) {
+    suspend fun saveAudio(
+        item: PlayableItem,
+        speed: Float,
+        skipSilence: Boolean,
+        voiceBoost: Boolean,
+        sound: SoundChoices
+    ) {
         val podcastId = item.podcastId
         if (item.isEpisode && podcastId != null) {
-            podcasts.saveAudio(podcastId, speed, skipSilence, voiceBoost)
+            podcasts.saveAudio(
+                podcastId,
+                speed,
+                skipSilence,
+                voiceBoost,
+                sound.mono,
+                sound.evenVolume,
+                sound.eq.stored
+            )
         } else if (!item.isEpisode) {
-            books.saveAudio(item.id, speed, skipSilence, voiceBoost)
+            books.saveAudio(item.id, speed, skipSilence, voiceBoost, sound.mono, sound.evenVolume, sound.eq.stored)
         }
     }
 
@@ -151,7 +165,8 @@ class ListeningStore(private val books: BookDao, private val podcasts: PodcastDa
             skipSilence = b.skipSilence,
             voiceBoost = b.voiceBoost,
             pausedAt = b.pausedAt,
-            finished = b.status == BookStatus.FINISHED
+            finished = b.status == BookStatus.FINISHED,
+            sound = SoundChoices(b.mono, b.evenVolume, EqPreset.of(b.eqPreset))
         )
 
         fun episodeItem(e: Episode, p: Podcast) = PlayableItem(
@@ -172,7 +187,8 @@ class ListeningStore(private val books: BookDao, private val podcasts: PodcastDa
             podcastId = p.id,
             introSkipSec = p.introSkipSec,
             outroSkipSec = p.outroSkipSec,
-            publishedAt = e.publishedAt.takeIf { it > 0 }
+            publishedAt = e.publishedAt.takeIf { it > 0 },
+            sound = SoundChoices(p.mono, p.evenVolume, EqPreset.of(p.eqPreset))
         )
     }
 }

@@ -417,4 +417,21 @@
     <string name="night_sleep_from">From</string>
     <string name="night_sleep_until">Until</string>
     <string name="hour_clock">%1$02d:00</string>
+    <string name="sound">Sound</string>
+    <string name="mono">Mono</string>
+    <string name="mono_hint">Both sides in each ear, good with one earbud</string>
+    <string name="even_volume">Even volume</string>
+    <string name="even_volume_hint">Lifts quiet voices and tames loud parts</string>
+    <string name="eq">EQ</string>
+    <string name="eq_clarity">Clarity</string>
+    <string name="eq_less_boom">Less boom</string>
+    <string name="auto_download">Download new episodes</string>
+    <string name="auto_download_hint">Keeps the next %1$d unplayed episodes on the phone, over Wi-Fi</string>
+    <string name="notify_new">Notify about new episodes</string>
+    <string name="notify_new_hint">A notification when new episodes come out</string>
+    <string name="channel_new_episodes">New episodes</string>
+    <plurals name="new_episodes_alert">
+        <item quantity="one">%d new episode</item>
+        <item quantity="other">%d new episodes</item>
+    </plurals>
 </resources>

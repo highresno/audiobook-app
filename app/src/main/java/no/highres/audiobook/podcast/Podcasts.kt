@@ -151,6 +151,7 @@ class Podcasts(private val context: Context, private val dao: PodcastDao, privat
         if (preview == null) {
             // Not changed since the last refresh: nothing to read, only the time of the check moves.
             dao.updateFromFeed(id, p.title, p.author, p.description, p.imageUrl, System.currentTimeMillis())
+            autoDownload(id)
             return true
         }
         val f = preview.feed
@@ -183,6 +184,11 @@ class Podcasts(private val context: Context, private val dao: PodcastDao, privat
         }.onSuccess {
             // Kept only once the episodes are stored, so a "not changed" answer never hides episodes never saved.
             validators.put(id, p.feedUrl, preview.validators)
+            // Only episodes that are really new: the first fill of a podcast followed with an empty feed is not news.
+            if (p.notifyNew && stored.isNotEmpty() && fresh.isNotEmpty()) {
+                NewEpisodesNotification.show(context, p, fresh.map { it.title })
+            }
+            autoDownload(id)
         }.onFailure { Log.i(TAG, "Episodes of an unfollowed podcast were dropped: ${it.message}") }
         return true
     }
@@ -206,7 +212,28 @@ class Podcasts(private val context: Context, private val dao: PodcastDao, privat
 
     suspend fun setSkips(id: String, introSec: Int, outroSec: Int) = dao.setSkips(id, introSec, outroSec)
 
-    suspend fun setOldestFirst(id: String, oldestFirst: Boolean) = dao.setOldestFirst(id, oldestFirst)
+    suspend fun setOldestFirst(id: String, oldestFirst: Boolean) {
+        dao.setOldestFirst(id, oldestFirst)
+        autoDownload(id)
+    }
+
+    /** "Download new episodes": turned on, the next few unplayed episodes start downloading over Wi-Fi at once. */
+    suspend fun setAutoDownload(id: String, on: Boolean) {
+        dao.setAutoDownload(id, on)
+        if (on) autoDownload(id)
+    }
+
+    suspend fun setNotifyNew(id: String, on: Boolean) = dao.setNotifyNew(id, on)
+
+    /** Keeps the next [AutoDownload.KEEP] unplayed episodes of a podcast downloaded, when it asks for that. */
+    suspend fun autoDownload(id: String) {
+        val p = dao.get(id) ?: return
+        if (!p.autoDownload) return
+        val candidates = dao.episodesOf(id).map {
+            AutoDownload.Candidate(it.id, it.played, it.publishedAt, it.download)
+        }
+        AutoDownload.toDownload(candidates, p.oldestFirst).forEach { download(it, wifiOnly = true) }
+    }
 
     suspend fun rename(id: String, title: String) {
         val p = dao.get(id) ?: return
@@ -264,14 +291,15 @@ class Podcasts(private val context: Context, private val dao: PodcastDao, privat
         CoverProvider.forgetArt(context.filesDir, id)
     }
 
-    fun download(episodeId: String) {
+    /** Downloads an episode. [wifiOnly] (automatic downloads) waits for an unmetered network. */
+    fun download(episodeId: String, wifiOnly: Boolean = false) {
         scope.launch {
             dao.setDownload(episodeId, DownloadState.QUEUED, null)
             val request = OneTimeWorkRequestBuilder<EpisodeDownloadWorker>()
                 .setInputData(workDataOf(KEY_EPISODE_ID to episodeId))
                 .setConstraints(
                     Constraints.Builder()
-                        .setRequiredNetworkType(NetworkType.CONNECTED)
+                        .setRequiredNetworkType(if (wifiOnly) NetworkType.UNMETERED else NetworkType.CONNECTED)
                         .setRequiresStorageNotLow(true)
                         .build()
                 )

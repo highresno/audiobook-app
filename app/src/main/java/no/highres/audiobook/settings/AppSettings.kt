@@ -185,9 +185,12 @@ class AppSettings(private val context: Context) {
     suspend fun setPodcastsPerRow(n: Int) =
         context.store.edit { it[Keys.podcastsPerRow] = n.coerceIn(PlaybackPrefs.PER_ROW) }
 
-    /** Days after which a played episode's download is removed; 0 keeps downloads until removed by hand. */
+    /**
+     * Days after which a played episode's download is removed; 0 keeps downloads until removed by hand. One day
+     * unless chosen otherwise (ADR 0006).
+     */
     val removePlayedAfterDays: Flow<Int> =
-        data.map { it[Keys.removePlayedAfterDays] ?: 0 }.distinctUntilChanged()
+        data.map { it[Keys.removePlayedAfterDays] ?: DEFAULT_REMOVE_PLAYED_DAYS }.distinctUntilChanged()
 
     suspend fun setRemovePlayedAfterDays(days: Int) = context.store.edit { it[Keys.removePlayedAfterDays] = days }
 
@@ -309,4 +312,7 @@ class AppSettings(private val context: Context) {
 }
 
 private val devicesJson = Json { ignoreUnknownKeys = true }
+
+/** "Remove played downloads" when never chosen. */
+const val DEFAULT_REMOVE_PLAYED_DAYS = 1
 private val DEVICE_LIST = ListSerializer(ResumeDevice.serializer())

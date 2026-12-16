@@ -62,6 +62,9 @@ data class SnapshotBook(
     val speed: Float,
     val skipSilence: Boolean,
     val voiceBoost: Boolean,
+    val mono: Boolean = false,
+    val evenVolume: Boolean = false,
+    val eqPreset: Int = 0,
     val status: String,
     val addedAt: Long,
     val lastPlayedAt: Long? = null,
@@ -102,7 +105,12 @@ data class SnapshotPodcast(
     val introSkipSec: Int = 0,
     val outroSkipSec: Int = 0,
     val addedAt: Long = 0,
-    val oldestFirst: Boolean = false
+    val oldestFirst: Boolean = false,
+    val mono: Boolean = false,
+    val evenVolume: Boolean = false,
+    val eqPreset: Int = 0,
+    val autoDownload: Boolean = false,
+    val notifyNew: Boolean = false
 )
 
 @Serializable

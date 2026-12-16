@@ -27,6 +27,14 @@ data class Podcast(
     val lastRefreshedAt: Long? = null,
     /** Episode list order on the podcast page: newest first (most podcasts) or oldest first (series to follow). */
     @ColumnInfo(defaultValue = "0") val oldestFirst: Boolean = false,
+    @ColumnInfo(defaultValue = "0") val mono: Boolean = false,
+    @ColumnInfo(defaultValue = "0") val evenVolume: Boolean = false,
+    /** [no.highres.audiobook.player.EqPreset.stored]. */
+    @ColumnInfo(defaultValue = "0") val eqPreset: Int = 0,
+    /** Keep the next few unplayed episodes downloaded, over Wi-Fi ([no.highres.audiobook.podcast.AutoDownload]). */
+    @ColumnInfo(defaultValue = "0") val autoDownload: Boolean = false,
+    /** Post a notification when a refresh finds new episodes. */
+    @ColumnInfo(defaultValue = "0") val notifyNew: Boolean = false,
     /** The listener's own name for the publisher, when the feed's is missing or wrong. */
     val customAuthor: String? = null
 ) {
@@ -57,5 +65,10 @@ data class PodcastBackupKey(
     val voiceBoost: Boolean,
     val introSkipSec: Int,
     val outroSkipSec: Int,
-    val oldestFirst: Boolean
+    val oldestFirst: Boolean,
+    val mono: Boolean,
+    val evenVolume: Boolean,
+    val eqPreset: Int,
+    val autoDownload: Boolean,
+    val notifyNew: Boolean
 )

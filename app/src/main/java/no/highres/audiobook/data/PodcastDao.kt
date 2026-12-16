@@ -27,7 +27,8 @@ interface PodcastDao {
     /** Emits when anything that goes into library.json changes, but not on every feed refresh. */
     @Query(
         "SELECT id, feedUrl, customTitle, customAuthor, customImagePath, speed, skipSilence, voiceBoost, " +
-            "introSkipSec, outroSkipSec, oldestFirst FROM podcasts ORDER BY id"
+            "introSkipSec, outroSkipSec, oldestFirst, mono, evenVolume, eqPreset, autoDownload, notifyNew " +
+            "FROM podcasts ORDER BY id"
     )
     fun observeBackupKey(): Flow<List<PodcastBackupKey>>
 
@@ -52,8 +53,29 @@ interface PodcastDao {
         now: Long
     )
 
-    @Query("UPDATE podcasts SET speed = :speed, skipSilence = :skipSilence, voiceBoost = :voiceBoost WHERE id = :id")
-    suspend fun saveAudio(id: String, speed: Float, skipSilence: Boolean, voiceBoost: Boolean)
+    @Query(
+        "UPDATE podcasts SET speed = :speed, skipSilence = :skipSilence, voiceBoost = :voiceBoost, mono = :mono, " +
+            "evenVolume = :evenVolume, eqPreset = :eqPreset WHERE id = :id"
+    )
+    suspend fun saveAudio(
+        id: String,
+        speed: Float,
+        skipSilence: Boolean,
+        voiceBoost: Boolean,
+        mono: Boolean,
+        evenVolume: Boolean,
+        eqPreset: Int
+    )
+
+    @Query("UPDATE podcasts SET autoDownload = :on WHERE id = :id")
+    suspend fun setAutoDownload(id: String, on: Boolean)
+
+    @Query("UPDATE podcasts SET notifyNew = :on WHERE id = :id")
+    suspend fun setNotifyNew(id: String, on: Boolean)
+
+    /** Episodes of one podcast, for choosing what to download automatically. */
+    @Query("SELECT * FROM episodes WHERE podcastId = :podcastId")
+    suspend fun episodesOf(podcastId: String): List<Episode>
 
     @Query("UPDATE podcasts SET introSkipSec = :introSec, outroSkipSec = :outroSec WHERE id = :id")
     suspend fun setSkips(id: String, introSec: Int, outroSec: Int)
@@ -112,6 +134,14 @@ interface PodcastDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertEpisodes(episodes: List<Episode>)
 
+    /** The feed's chapters and transcript links, written only when they changed. */
+    @Query(
+        "UPDATE episodes SET chaptersUrl = :chaptersUrl, transcriptUrl = :transcriptUrl, " +
+            "transcriptType = :transcriptType WHERE id = :id AND (chaptersUrl IS NOT :chaptersUrl " +
+            "OR transcriptUrl IS NOT :transcriptUrl OR transcriptType IS NOT :transcriptType)"
+    )
+    suspend fun updateEpisodeLinks(id: String, chaptersUrl: String?, transcriptUrl: String?, transcriptType: String?)
+
     /**
      * Keeps feed details fresh for episodes the phone already knows, without touching listening state. The feed's
      * length only fills in an unknown one: a length the player measured is truer than the feed's rounded guess.
@@ -141,6 +171,7 @@ interface PodcastDao {
     suspend fun applyFeedRefresh(known: List<Episode>, fresh: List<Episode>, gone: List<String> = emptyList()) {
         known.forEach {
             updateEpisodeFromFeed(it.id, it.title, it.audioUrl, it.mimeType, it.publishedAt, it.imageUrl, it.durationMs)
+            updateEpisodeLinks(it.id, it.chaptersUrl, it.transcriptUrl, it.transcriptType)
         }
         insertEpisodes(fresh)
         gone.chunked(DELETE_CHUNK).forEach { deleteEpisodes(it) }

@@ -479,6 +479,9 @@ class DriveSync(
                     speed = b.speed,
                     skipSilence = b.skipSilence,
                     voiceBoost = b.voiceBoost,
+                    mono = b.mono,
+                    evenVolume = b.evenVolume,
+                    eqPreset = b.eqPreset,
                     status = b.status.name,
                     addedAt = b.addedAt,
                     lastPlayedAt = b.lastPlayedAt,
@@ -526,7 +529,12 @@ class DriveSync(
                     introSkipSec = p.introSkipSec,
                     outroSkipSec = p.outroSkipSec,
                     addedAt = p.addedAt,
-                    oldestFirst = p.oldestFirst
+                    oldestFirst = p.oldestFirst,
+                    mono = p.mono,
+                    evenVolume = p.evenVolume,
+                    eqPreset = p.eqPreset,
+                    autoDownload = p.autoDownload,
+                    notifyNew = p.notifyNew
                 )
             }
         )
@@ -563,6 +571,9 @@ class DriveSync(
                 speed = s.speed,
                 skipSilence = s.skipSilence,
                 voiceBoost = s.voiceBoost,
+                mono = s.mono,
+                evenVolume = s.evenVolume,
+                eqPreset = s.eqPreset,
                 status = runCatching { BookStatus.valueOf(s.status) }.getOrDefault(BookStatus.NOT_STARTED),
                 storage = StorageState.FREED,
                 driveFolderId = s.driveFolderId,
@@ -654,7 +665,12 @@ class DriveSync(
                     introSkipSec = s.introSkipSec,
                     outroSkipSec = s.outroSkipSec,
                     addedAt = s.addedAt.takeIf { it > 0 } ?: System.currentTimeMillis(),
-                    oldestFirst = s.oldestFirst
+                    oldestFirst = s.oldestFirst,
+                    mono = s.mono,
+                    evenVolume = s.evenVolume,
+                    eqPreset = s.eqPreset,
+                    autoDownload = s.autoDownload,
+                    notifyNew = s.notifyNew
                 )
             )
             s.customImageDriveId?.let { driveId ->
