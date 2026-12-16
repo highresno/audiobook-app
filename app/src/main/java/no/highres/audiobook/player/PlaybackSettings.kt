@@ -10,7 +10,13 @@ data class PlaybackSettings(
     /** Shake the phone for ten more minutes while a sleep timer runs. */
     val shake: Boolean = true,
     /** Lower the volume over the sleep timer's last 10 seconds (SleepTimerLogic.FADE_MS, as SPEC.md says). */
-    val fade: Boolean = true
+    val fade: Boolean = true,
+    /** Start the sleep timer by itself when playing starts at night (Settings, off by default). */
+    val nightSleep: Boolean = false,
+    val nightStartHour: Int = NightSleep.DEFAULT_START_HOUR,
+    val nightEndHour: Int = NightSleep.DEFAULT_END_HOUR,
+    /** The last length picked in the sleep sheet: minutes, [NightSleep.END_OF_CHAPTER], or 0 for none yet. */
+    val lastSleepChoice: Int = 0
 ) {
     companion object {
         fun from(p: PlaybackPrefs) = PlaybackSettings(
@@ -18,7 +24,11 @@ data class PlaybackSettings(
             p.skipForwardSec * 1000L,
             p.smartRewind,
             shake = p.shakeToExtend,
-            fade = p.fadeOut
+            fade = p.fadeOut,
+            nightSleep = p.nightSleep,
+            nightStartHour = p.nightStartHour,
+            nightEndHour = p.nightEndHour,
+            lastSleepChoice = p.lastSleepChoice
         )
     }
 }

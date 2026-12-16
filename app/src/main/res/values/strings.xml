@@ -412,4 +412,9 @@
     <string name="about">About</string>
     <string name="android_auto">Android Auto</string>
     <string name="android_auto_hint">Library, podcasts and Up next in your car</string>
+    <string name="night_sleep">Sleep timer at night</string>
+    <string name="night_sleep_hint">Starts by itself when you press play between %1$s and %2$s, with the length you chose last</string>
+    <string name="night_sleep_from">From</string>
+    <string name="night_sleep_until">Until</string>
+    <string name="hour_clock">%1$02d:00</string>
 </resources>

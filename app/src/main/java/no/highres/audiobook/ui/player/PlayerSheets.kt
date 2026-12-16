@@ -37,6 +37,7 @@ import kotlinx.coroutines.launch
 import no.highres.audiobook.R
 import no.highres.audiobook.data.Chapter
 import no.highres.audiobook.data.DownloadState
+import no.highres.audiobook.player.NightSleep
 import no.highres.audiobook.player.NowPlaying
 import no.highres.audiobook.player.SleepTimerMode
 import no.highres.audiobook.player.chapterAt
@@ -179,6 +180,7 @@ fun SleepSheet(now: NowPlaying, onDismiss: () -> Unit) {
             selected = SLEEP_MINUTES.indexOf(now.sleepChoiceMinutes),
             onSelect = { i ->
                 engine.setSleepMinutes(SLEEP_MINUTES[i])
+                container.appScope.launch { container.settings.setLastSleepChoice(SLEEP_MINUTES[i]) }
                 onDismiss()
             },
             modifier = Modifier.padding(horizontal = Space.s5, vertical = Space.s2),
@@ -189,6 +191,7 @@ fun SleepSheet(now: NowPlaying, onDismiss: () -> Unit) {
             highlighted = now.sleepMode is SleepTimerMode.EndOfChapter,
             onClick = {
                 engine.setSleepEndOfChapter()
+                container.appScope.launch { container.settings.setLastSleepChoice(NightSleep.END_OF_CHAPTER) }
                 onDismiss()
             }
         )

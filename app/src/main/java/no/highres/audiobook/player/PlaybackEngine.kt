@@ -29,6 +29,7 @@ import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.extractor.DefaultExtractorsFactory
 import androidx.media3.extractor.mp3.Mp3Extractor
 import androidx.media3.session.MediaSession
+import java.time.LocalTime
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
@@ -296,8 +297,16 @@ class PlaybackEngine(
     @Volatile var lastActiveWallMs = 0L
         private set
 
-    /** Android Auto or a car's media app is connected to the session (set by the playback service). */
+    /**
+     * Android Auto or a car's media app is connected to the session (set by the playback service). A sleep timer
+     * that runs when the car connects is stopped: the book must not stop in the middle of a drive.
+     */
     @Volatile var carConnected = false
+        set(value) {
+            val connected = value && !field
+            field = value
+            if (connected) scope.launch { if (sleepMode != SleepTimerMode.Off) setSleep(SleepTimerMode.Off) }
+        }
     private var playbackError = false
     private var playbackOffline = false
 
@@ -979,6 +988,7 @@ class PlaybackEngine(
         applySmartRewind()
         item?.let { sessions.start(it.id, position()) }
         if (pendingStartMs != null && pendingPlayingSince == null) pendingPlayingSince = SystemClock.elapsedRealtime()
+        startNightSleepIfDue()
         if (sleepMode != SleepTimerMode.Off && settings.shake) shake.start()
         lastTickAt = SystemClock.elapsedRealtime()
         ticker?.cancel()
@@ -987,6 +997,23 @@ class PlaybackEngine(
                 tick()
                 delay(TICK_MS)
             }
+        }
+    }
+
+    /** "Sleep timer at night": playing that starts inside the night's hours gets the last chosen timer. */
+    private fun startNightSleepIfDue() {
+        val s = settings
+        val now = LocalTime.now()
+        val due = NightSleep.shouldStart(
+            enabled = s.nightSleep,
+            timerRunning = sleepMode != SleepTimerMode.Off,
+            carConnected = carConnected,
+            inWindow = NightSleep.inWindow(s.nightStartHour, s.nightEndHour, now.hour, now.minute)
+        )
+        if (!due) return
+        when (val choice = NightSleep.choice(s.lastSleepChoice)) {
+            NightSleep.Choice.EndOfChapter -> setSleepEndOfChapter()
+            is NightSleep.Choice.Minutes -> setSleepMinutes(choice.minutes)
         }
     }
 

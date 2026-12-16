@@ -42,6 +42,7 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import no.highres.audiobook.R
+import no.highres.audiobook.player.NightSleep
 import no.highres.audiobook.podcast.PlayedDownloads
 import no.highres.audiobook.settings.AppSettings
 import no.highres.audiobook.settings.PlaybackPrefs
@@ -98,6 +99,41 @@ private fun PlaybackRows(prefs: PlaybackPrefs, settings: AppSettings, scope: Cor
         prefs.smartRewind,
         icon = R.drawable.ic_arrow_back_up
     ) { on -> scope.launch { settings.setSmartRewind(on) } }
+    NightSleepRows(prefs, settings, scope)
+}
+
+/** "Sleep timer at night", and when it is on, the hours the night runs between. */
+@Composable
+private fun NightSleepRows(prefs: PlaybackPrefs, settings: AppSettings, scope: CoroutineScope) {
+    ToggleRow(
+        stringResource(R.string.night_sleep),
+        stringResource(
+            R.string.night_sleep_hint,
+            stringResource(R.string.hour_clock, prefs.nightStartHour),
+            stringResource(R.string.hour_clock, prefs.nightEndHour)
+        ),
+        prefs.nightSleep,
+        icon = R.drawable.ic_moon
+    ) { on -> scope.launch { settings.setNightSleep(on) } }
+    if (!prefs.nightSleep) return
+    HourRow(stringResource(R.string.night_sleep_from), NightSleep.START_HOURS, prefs.nightStartHour) { h ->
+        scope.launch { settings.setNightHours(h, prefs.nightEndHour) }
+    }
+    HourRow(stringResource(R.string.night_sleep_until), NightSleep.END_HOURS, prefs.nightEndHour) { h ->
+        scope.launch { settings.setNightHours(prefs.nightStartHour, h) }
+    }
+}
+
+@Composable
+private fun HourRow(label: String, hours: List<Int>, value: Int, onChoose: (Int) -> Unit) {
+    ChoiceRow(null, label, SEGMENTED_WIDE) { width ->
+        Segmented(
+            hours.map { stringResource(R.string.hour_clock, it) },
+            hours.indexOf(value).coerceAtLeast(0),
+            { i -> onChoose(hours[i]) },
+            width
+        )
+    }
 }
 
 /** Settings' Podcasts group: when played episodes' downloads leave the phone. */

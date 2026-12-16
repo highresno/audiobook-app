@@ -19,6 +19,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
 import no.highres.audiobook.drive.DriveProblem
+import no.highres.audiobook.player.NightSleep
 import no.highres.audiobook.podcast.PlayedDownloads
 
 // A damaged settings file starts over empty instead of crashing every start; the library itself is in Room and
@@ -68,7 +69,13 @@ data class PlaybackPrefs(
     /** Covers side by side in the Library. 1 shows a list with small covers. */
     val booksPerRow: Int = 2,
     /** Covers side by side in Podcasts. 1 shows a list with small covers. */
-    val podcastsPerRow: Int = 1
+    val podcastsPerRow: Int = 1,
+    /** "Sleep timer at night": these stay on this phone and are not in library.json. */
+    val nightSleep: Boolean = false,
+    val nightStartHour: Int = NightSleep.DEFAULT_START_HOUR,
+    val nightEndHour: Int = NightSleep.DEFAULT_END_HOUR,
+    /** The last length picked in the sleep sheet: minutes, [NightSleep.END_OF_CHAPTER], or 0 for none yet. */
+    val lastSleepChoice: Int = 0
 ) {
     /** Skip lengths moved to the nearest choice Settings offers (a hand-edited backup can hold anything). */
     fun withinChoices(): PlaybackPrefs = copy(
@@ -117,6 +124,10 @@ class AppSettings(private val context: Context) {
         val podcastsPerRow = intPreferencesKey("podcasts_per_row")
         val resumeDevices = stringPreferencesKey("resume_devices")
         val removePlayedAfterDays = intPreferencesKey("remove_played_downloads_days")
+        val nightSleep = booleanPreferencesKey("sleep_night")
+        val nightStartHour = intPreferencesKey("sleep_night_start")
+        val nightEndHour = intPreferencesKey("sleep_night_end")
+        val lastSleepChoice = intPreferencesKey("sleep_last_choice")
     }
 
     /** The stored preferences. A read error (a full or failing disk) gives the defaults instead of a crash. */
@@ -135,7 +146,13 @@ class AppSettings(private val context: Context) {
             shakeToExtend = it[Keys.shakeToExtend] ?: true,
             fadeOut = it[Keys.fadeOut] ?: true,
             booksPerRow = (it[Keys.booksPerRow] ?: 2).coerceIn(PlaybackPrefs.PER_ROW),
-            podcastsPerRow = (it[Keys.podcastsPerRow] ?: 1).coerceIn(PlaybackPrefs.PER_ROW)
+            podcastsPerRow = (it[Keys.podcastsPerRow] ?: 1).coerceIn(PlaybackPrefs.PER_ROW),
+            nightSleep = it[Keys.nightSleep] ?: false,
+            nightStartHour = it[Keys.nightStartHour]?.takeIf { h -> h in NightSleep.START_HOURS }
+                ?: NightSleep.DEFAULT_START_HOUR,
+            nightEndHour = it[Keys.nightEndHour]?.takeIf { h -> h in NightSleep.END_HOURS }
+                ?: NightSleep.DEFAULT_END_HOUR,
+            lastSleepChoice = it[Keys.lastSleepChoice] ?: 0
         )
     }.distinctUntilChanged()
 
@@ -150,6 +167,16 @@ class AppSettings(private val context: Context) {
     suspend fun setShakeToExtend(on: Boolean) = context.store.edit { it[Keys.shakeToExtend] = on }
 
     suspend fun setFadeOut(on: Boolean) = context.store.edit { it[Keys.fadeOut] = on }
+
+    suspend fun setNightSleep(on: Boolean) = context.store.edit { it[Keys.nightSleep] = on }
+
+    suspend fun setNightHours(startHour: Int, endHour: Int) = context.store.edit {
+        it[Keys.nightStartHour] = startHour
+        it[Keys.nightEndHour] = endHour
+    }
+
+    /** Minutes, or [NightSleep.END_OF_CHAPTER]. The night timer uses it. */
+    suspend fun setLastSleepChoice(choice: Int) = context.store.edit { it[Keys.lastSleepChoice] = choice }
 
     suspend fun setTheme(mode: ThemeMode) = context.store.edit { it[Keys.theme] = mode.name }
 
