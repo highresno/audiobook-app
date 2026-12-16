@@ -2,6 +2,11 @@
 
 Every change to the app, newest first. Each improvement round links its full audit report in `docs/audits/`.
 
+## Stronger background tone — 2026-12-16
+
+### Changed
+- **Background tone** steps are much bigger: light mode goes down to a clear grey and dark mode up to a charcoal grey. Light can't get much whiter and dark can't get much blacker, so those sides change less. Tested by `BackgroundToneTest`.
+
 ## Background tone — 2026-12-16
 
 Plan: [docs/specs/background-tone.md](docs/specs/background-tone.md).
