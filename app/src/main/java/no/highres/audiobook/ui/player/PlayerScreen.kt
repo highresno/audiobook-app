@@ -509,7 +509,7 @@ private fun AmbientGlow(artwork: String?, title: String, modifier: Modifier = Mo
                 .fillMaxWidth()
                 .fillMaxHeight(GLOW_HEIGHT)
                 // A darker background tone dims the glow, a lighter one brightens it, so it sits with the theme.
-                .graphicsLayer { alpha = (GLOW_ALPHA + c.toneShift * GLOW_ALPHA_PER_TONE).coerceIn(0f, 1f) }
+                .graphicsLayer { alpha = (GLOW_ALPHA + c.toneMix * GLOW_ALPHA_PER_TONE).coerceIn(0f, 1f) }
                 // Rectangle keeps the colour right out to the screen's edges instead of fading them to a frame.
                 .blur(GLOW_BLUR, BlurredEdgeTreatment.Rectangle)
         ) {
@@ -549,8 +549,8 @@ private fun PastelWash(cover: CoverColors, artwork: String?, title: String) {
     val c = Theme.colors
     // The tints move with the background tone, like the plain background they fade into.
     val top = (cover.washTop ?: cover.washBottom ?: if (artwork == null) generatedWash(title) else null)
-        ?.toned(c.toneShift) ?: c.bg
-    val bottom = cover.washBottom?.toned(c.toneShift) ?: top
+        ?.toned(c.toneMix) ?: c.bg
+    val bottom = cover.washBottom?.toned(c.toneMix) ?: top
     val shownTop by animateColorAsState(top, tween(Motion.PANEL), label = "washTop")
     val shownBottom by animateColorAsState(bottom, tween(Motion.PANEL), label = "washBottom")
     Box(
@@ -582,8 +582,8 @@ private const val GLOW_FADE_START = 0.3f
 private const val GLOW_FADE_END = 0.7f
 private const val GLOW_ALPHA = 0.55f
 
-/** How much one channel unit of background tone changes the glow's strength. */
-private const val GLOW_ALPHA_PER_TONE = 0.01f
+/** How much the glow's strength changes at the background tone's ends (full black or white mix). */
+private const val GLOW_ALPHA_PER_TONE = 0.4f
 private val GLOW_BLUR = 100.dp
 private const val WASH_MIDDLE = 0.4f
 private const val GENERATED_WASH_MIX = 0.75f

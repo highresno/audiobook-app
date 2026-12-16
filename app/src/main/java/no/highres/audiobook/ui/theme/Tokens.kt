@@ -24,8 +24,8 @@ data class ColorTokens(
     val danger: Color,
     val info: Color,
     val isDark: Boolean,
-    /** How far Settings' background tone moved the surfaces, in channel units; 0 at the default. */
-    val toneShift: Int = 0
+    /** Black (negative) or white (positive) that Settings' background tone mixed into the surfaces; 0 at default. */
+    val toneMix: Float = 0f
 )
 
 val DarkColors = ColorTokens(

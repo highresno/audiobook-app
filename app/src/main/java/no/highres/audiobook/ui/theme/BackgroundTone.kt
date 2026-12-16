@@ -2,39 +2,45 @@ package no.highres.audiobook.ui.theme
 
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
+import kotlin.math.roundToInt
 import no.highres.audiobook.settings.PlaybackPrefs
 
 /**
- * Background tone: Settings' 0–10 slider that makes the background and surfaces a little darker or lighter, with 5
- * as the kit's own colours. 0 is always darkest and 10 lightest, in light and dark alike. Steps are small on
- * purpose: the ends never reach pure black or white. Light and dark each keep their own step.
+ * Background tone: Settings' 0–10 slider that makes the background and surfaces darker or lighter, with 5 as the
+ * kit's own colours. 0 is always darkest and 10 lightest, in light and dark alike. Light and dark each keep their
+ * own step.
+ *
+ * Colours are mixed towards black or white rather than shifted, so surfaces keep their order and never merge.
+ * Each theme has little room on one side (light can't get much whiter, dark can't get much blacker), so that side
+ * takes bigger steps to show at all.
  */
 object BackgroundTone {
     val RANGE = PlaybackPrefs.TONE
     const val DEFAULT = PlaybackPrefs.TONE_DEFAULT
 
-    /** How far one step moves each colour channel, out of 255. */
-    private const val LIGHT_STEP = 4
-    private const val DARK_STEP = 3
+    /** Share mixed in per step away from the theme's own end: light towards black, dark towards white. */
+    private const val FAR_PER_STEP = 0.06f
 
-    /** Shifted colours stop here, so the ends stay off pure black and pure white. */
-    private const val FLOOR = 4
-    private const val CEILING = 251
-
-    /** Channel units (out of 255) a step moves colours: negative is darker. 0 at the default. */
-    fun shift(step: Int, dark: Boolean): Int = (step.coerceIn(RANGE) - DEFAULT) * if (dark) DARK_STEP else LIGHT_STEP
+    /** Share mixed in per step towards the theme's own end: light towards white, dark towards black. */
+    private const val NEAR_PER_STEP = 0.16f
 
     /**
-     * [argb] with each channel moved by [shift]. A moved channel stops at the floor or ceiling, unless it was
-     * already beyond it (light surfaces that are pure white stay white rather than turn grey).
+     * How much of black (negative) or white (positive) is mixed in at [step], from -1 to 1. 0 at the default.
      */
-    fun shiftArgb(argb: Int, shift: Int): Int {
-        if (shift == 0) return argb
+    fun mix(step: Int, dark: Boolean): Float {
+        val steps = step.coerceIn(RANGE) - DEFAULT
+        val towardsWhite = steps > 0
+        // Light's far side is black, dark's far side is white.
+        val far = towardsWhite == dark
+        return steps * if (far) FAR_PER_STEP else NEAR_PER_STEP
+    }
 
-        fun ch(v: Int): Int {
-            val moved = v + shift
-            return if (shift > 0) moved.coerceAtMost(maxOf(v, CEILING)) else moved.coerceAtLeast(minOf(v, FLOOR))
-        }
+    /** [argb] with [mix] of black (negative) or white (positive) mixed in. Alpha is kept. */
+    fun mixArgb(argb: Int, mix: Float): Int {
+        if (mix == 0f) return argb
+        val m = mix.coerceIn(-1f, 1f)
+
+        fun ch(v: Int): Int = (if (m > 0) v + (255 - v) * m else v * (1 + m)).roundToInt().coerceIn(0, 255)
         val a = argb ushr 24
         val r = ch(argb shr 16 and 0xFF)
         val g = ch(argb shr 8 and 0xFF)
@@ -43,27 +49,27 @@ object BackgroundTone {
     }
 }
 
-/** [this] moved by [shift] channel units (see [BackgroundTone.shift]). */
-fun Color.toned(shift: Int): Color = if (shift == 0) this else Color(BackgroundTone.shiftArgb(toArgb(), shift))
+/** [this] with [mix] of black (negative) or white (positive) mixed in (see [BackgroundTone.mix]). */
+fun Color.toned(mix: Float): Color = if (mix == 0f) this else Color(BackgroundTone.mixArgb(toArgb(), mix))
 
 /**
  * The tokens with background, surfaces and borders moved [step] (0–10) darker or lighter. Muted text and control
- * outlines move along only when that pulls them away from the background, so they never lose contrast; body text
- * and accents stay as they are.
+ * outlines move along only when that pulls them away from the background, so they stay readable; body text and
+ * accents stay as they are.
  */
 fun ColorTokens.withTone(step: Int): ColorTokens {
-    val shift = BackgroundTone.shift(step, isDark)
-    if (shift == 0) return this
+    val mix = BackgroundTone.mix(step, isDark)
+    if (mix == 0f) return this
     // Muted text sits on the far side from the background: darker in light, lighter in dark.
-    val textShift = if (isDark == (shift > 0)) shift else 0
+    val textMix = if (isDark == (mix > 0)) mix else 0f
     return copy(
-        bg = bg.toned(shift),
-        surface = surface.toned(shift),
-        surfaceRaised = surfaceRaised.toned(shift),
-        surfaceOverlay = surfaceOverlay.toned(shift),
-        border = border.toned(shift),
-        borderControl = borderControl.toned(textShift),
-        textMuted = textMuted.toned(textShift),
-        toneShift = shift
+        bg = bg.toned(mix),
+        surface = surface.toned(mix),
+        surfaceRaised = surfaceRaised.toned(mix),
+        surfaceOverlay = surfaceOverlay.toned(mix),
+        border = border.toned(mix),
+        borderControl = borderControl.toned(textMix),
+        textMuted = textMuted.toned(textMix),
+        toneMix = mix
     )
 }

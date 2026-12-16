@@ -7,7 +7,9 @@ Acceptance criteria:
 - [ ] Settings → Appearance has a "Background tone" slider under Theme, steps 0–10, 5 is the kit's own colours.
 - [ ] The slider shows and changes the step of the theme on screen; light and dark keep their own step.
 - [ ] 0 is always darkest and 10 lightest, in both themes.
-- [ ] Steps are small: the ends never reach pure black or pure white.
+- [ ] Steps are clearly visible (changed 2026-12-16, Magnus found the first version too subtle): colours are mixed
+      towards black or white, 6 % per step on the side with room, 16 % per step on the side near black/white.
+      Light at 0 is a clear grey, dark at 10 a clear charcoal.
 - [ ] Background, surfaces and borders move; muted text and control outlines move only when that keeps them
       readable; body text and accents stay.
 - [ ] The change shows live while dragging, across the whole app, including the player's cover glow (dark) and
