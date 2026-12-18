@@ -16,7 +16,9 @@ data class PlaybackSettings(
     val nightStartHour: Int = NightSleep.DEFAULT_START_HOUR,
     val nightEndHour: Int = NightSleep.DEFAULT_END_HOUR,
     /** The last length picked in the sleep sheet: minutes, [NightSleep.END_OF_CHAPTER], or 0 for none yet. */
-    val lastSleepChoice: Int = 0
+    val lastSleepChoice: Int = 0,
+    /** Keep playing alongside music or other audio from another app, instead of pausing (no audio focus). */
+    val mixWithOthers: Boolean = false
 ) {
     companion object {
         fun from(p: PlaybackPrefs) = PlaybackSettings(
@@ -28,7 +30,8 @@ data class PlaybackSettings(
             nightSleep = p.nightSleep,
             nightStartHour = p.nightStartHour,
             nightEndHour = p.nightEndHour,
-            lastSleepChoice = p.lastSleepChoice
+            lastSleepChoice = p.lastSleepChoice,
+            mixWithOthers = p.mixWithOthers
         )
     }
 }

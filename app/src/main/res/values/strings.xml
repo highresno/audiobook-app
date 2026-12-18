@@ -379,6 +379,8 @@
     <string name="skip_forward_setting">Skip forward</string>
     <string name="smart_rewind">Smart rewind</string>
     <string name="smart_rewind_hint">3 s after a short pause, up to 30 s after a night</string>
+    <string name="mix_with_others">Mix with other apps</string>
+    <string name="mix_with_others_hint">Keep playing when music or another app plays sound</string>
     <string name="resume_device_hint">Resumes your last book</string>
     <string name="add_device">Add device</string>
     <string name="add_device_hint">Your car or earbuds. Playback continues when they connect.</string>
