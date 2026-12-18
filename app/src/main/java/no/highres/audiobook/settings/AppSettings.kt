@@ -79,6 +79,8 @@ data class PlaybackPrefs(
     val nightEndHour: Int = NightSleep.DEFAULT_END_HOUR,
     /** The last length picked in the sleep sheet: minutes, [NightSleep.END_OF_CHAPTER], or 0 for none yet. */
     val lastSleepChoice: Int = 0,
+    /** Books the listener never chose ambience for get one from their genre (ADR 0008). Off by default. */
+    val automaticAmbience: Boolean = false,
     /** "Mix with other apps": play alongside another app's audio. Stays on this phone, not in library.json. */
     val mixWithOthers: Boolean = false
 ) {
@@ -141,6 +143,7 @@ class AppSettings(private val context: Context) {
         val nightStartHour = intPreferencesKey("sleep_night_start")
         val nightEndHour = intPreferencesKey("sleep_night_end")
         val lastSleepChoice = intPreferencesKey("sleep_last_choice")
+        val automaticAmbience = booleanPreferencesKey("ambience_automatic")
         val mixWithOthers = booleanPreferencesKey("mix_with_others")
     }
 
@@ -169,6 +172,7 @@ class AppSettings(private val context: Context) {
             nightEndHour = it[Keys.nightEndHour]?.takeIf { h -> h in NightSleep.END_HOURS }
                 ?: NightSleep.DEFAULT_END_HOUR,
             lastSleepChoice = it[Keys.lastSleepChoice] ?: 0,
+            automaticAmbience = it[Keys.automaticAmbience] ?: false,
             mixWithOthers = it[Keys.mixWithOthers] ?: false
         )
     }.distinctUntilChanged()
@@ -196,6 +200,8 @@ class AppSettings(private val context: Context) {
 
     /** Minutes, or [NightSleep.END_OF_CHAPTER]. The night timer uses it. */
     suspend fun setLastSleepChoice(choice: Int) = context.store.edit { it[Keys.lastSleepChoice] = choice }
+
+    suspend fun setAutomaticAmbience(on: Boolean) = context.store.edit { it[Keys.automaticAmbience] = on }
 
     suspend fun setTheme(mode: ThemeMode) = context.store.edit { it[Keys.theme] = mode.name }
 
@@ -236,6 +242,7 @@ class AppSettings(private val context: Context) {
             it[Keys.fadeOut] = prefs.fadeOut
             it[Keys.booksPerRow] = prefs.booksPerRow
             it[Keys.podcastsPerRow] = prefs.podcastsPerRow
+            it[Keys.automaticAmbience] = prefs.automaticAmbience
             it[Keys.wifiOnly] = wifiOnly
             // Only the choices Settings offers; anything else in a hand-edited backup means never.
             it[Keys.removePlayedAfterDays] =

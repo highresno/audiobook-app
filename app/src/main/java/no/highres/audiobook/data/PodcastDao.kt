@@ -41,8 +41,8 @@ interface PodcastDao {
     /** Emits when anything that goes into library.json changes, but not on every feed refresh. */
     @Query(
         "SELECT id, feedUrl, customTitle, customAuthor, customImagePath, speed, skipSilence, voiceBoost, " +
-            "introSkipSec, outroSkipSec, oldestFirst, mono, evenVolume, eqPreset, autoDownload, notifyNew, sortOrder " +
-            "FROM podcasts ORDER BY id"
+            "introSkipSec, outroSkipSec, oldestFirst, mono, evenVolume, eqPreset, autoDownload, notifyNew, " +
+            "sortOrder, ambience, ambienceVolume FROM podcasts ORDER BY id"
     )
     fun observeBackupKey(): Flow<List<PodcastBackupKey>>
 
@@ -80,6 +80,9 @@ interface PodcastDao {
         evenVolume: Boolean,
         eqPreset: Int
     )
+
+    @Query("UPDATE podcasts SET ambience = :ambience, ambienceVolume = :volume WHERE id = :id")
+    suspend fun setAmbience(id: String, ambience: String?, volume: Int)
 
     @Query("UPDATE podcasts SET autoDownload = :on WHERE id = :id")
     suspend fun setAutoDownload(id: String, on: Boolean)

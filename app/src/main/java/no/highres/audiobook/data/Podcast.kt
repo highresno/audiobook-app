@@ -38,7 +38,10 @@ data class Podcast(
     /** The listener's own name for the publisher, when the feed's is missing or wrong. */
     val customAuthor: String? = null,
     /** Place on the Podcasts tab, smallest first. The listener sets it by dragging; new podcasts go last. */
-    @ColumnInfo(defaultValue = "0") val sortOrder: Int = 0
+    @ColumnInfo(defaultValue = "0") val sortOrder: Int = 0,
+    /** [no.highres.audiobook.player.AmbienceChoice.stored]: null or "off" = none, else a made sound. */
+    val ambience: String? = null,
+    @ColumnInfo(defaultValue = "20") val ambienceVolume: Int = 20
 ) {
     val shownTitle: String get() = customTitle?.takeIf { it.isNotBlank() } ?: title
 
@@ -73,5 +76,7 @@ data class PodcastBackupKey(
     val eqPreset: Int,
     val autoDownload: Boolean,
     val notifyNew: Boolean,
-    val sortOrder: Int
+    val sortOrder: Int,
+    val ambience: String?,
+    val ambienceVolume: Int
 )

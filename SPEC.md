@@ -29,7 +29,7 @@ Welcome screen, then "Connect Google Drive" (or "Not now"). Empty library shows 
 Cover, title, author, series, progress, chapters, bookmarks. Actions: Play, Add to Up next, Edit, Free up space (only when the Drive copy is verified), Download (when freed), Mark finished, Delete.
 
 ### Player
-Large cover, title, chapter name, scrubber with chapter-relative time, round outline buttons for back 15 s / play-pause / forward 30 s. Secondary row: Speed, Sleep timer, Chapters, Bookmark, More. Sheets: Speed (0.5–3.0, then Sound: skip silence, voice boost, mono, even volume, EQ), Sleep timer, Chapters, Bookmarks, Up next, History (undo a mis-seek).
+Large cover, title, chapter name, scrubber with chapter-relative time, round outline buttons for back 15 s / play-pause / forward 30 s. Secondary row: Speed, Sleep timer, Chapters, Bookmark, More. Sheets: Speed (0.5–3.0, then Sound: skip silence, voice boost, mono, even volume, EQ, then Ambience (ADR 0008)), Sleep timer, Chapters, Bookmarks, Up next, History (undo a mis-seek).
 
 ### Sleep timer
 Off, 5/10/15/30/45/60 min, End of chapter. Fades out the last 10 s. Shake the phone to add 10 min while it runs.
@@ -77,7 +77,7 @@ Every list has empty, loading and error states as in the prototype (for example 
 Kotlin, Jetpack Compose (Material 3 as base, styled with Refined Futurism tokens), Media3 ExoPlayer + MediaSessionService, Room, DataStore, WorkManager, Google Sign-In / Authorization API + Drive REST v3 (drive.file scope), OkHttp, Coil, kotlinx.serialization. No DI framework at start (manual container); add Hilt only if needed.
 
 ## Decisions
-See `docs/decisions/` (0001–0006).
+See `docs/decisions/` (0001–0008).
 
 ## Not in v1
 AI summaries, Wear OS app, bookmark audio clips, multi-device sync, other users, Spotify/Audible import, podcast episodes in Drive, iOS.

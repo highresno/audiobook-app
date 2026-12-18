@@ -55,9 +55,11 @@ import no.highres.audiobook.ui.components.LocalRowInset
 import no.highres.audiobook.ui.components.Segmented
 import no.highres.audiobook.ui.components.Sheet
 import no.highres.audiobook.ui.components.SliderLook
+import no.highres.audiobook.ui.components.SmallButton
 import no.highres.audiobook.ui.components.ThinSlider
 import no.highres.audiobook.ui.components.ToggleRow
 import no.highres.audiobook.ui.components.nearestChoice
+import no.highres.audiobook.ui.format.fileSize
 import no.highres.audiobook.ui.theme.IconSize
 import no.highres.audiobook.ui.theme.Space
 import no.highres.audiobook.ui.theme.Theme
@@ -107,6 +109,28 @@ private fun PlaybackRows(prefs: PlaybackPrefs, settings: AppSettings, scope: Cor
         icon = R.drawable.ic_volume
     ) { on -> scope.launch { settings.setMixWithOthers(on) } }
     NightSleepRows(prefs, settings, scope)
+    AmbienceRows(prefs, settings, scope)
+}
+
+/** Automatic ambience, and the space downloaded ambience music takes, with a way to remove it (ADR 0008). */
+@Composable
+private fun AmbienceRows(prefs: PlaybackPrefs, settings: AppSettings, scope: CoroutineScope) {
+    val library = LocalContainer.current.ambienceLibrary
+    ToggleRow(
+        stringResource(R.string.automatic_ambience),
+        stringResource(R.string.automatic_ambience_hint),
+        prefs.automaticAmbience,
+        icon = R.drawable.ic_wave_sine
+    ) { on -> scope.launch { settings.setAutomaticAmbience(on) } }
+    val bytes by library.bytes.collectAsState()
+    if (bytes <= 0L) return
+    ListRow(
+        stringResource(R.string.downloaded_ambience),
+        subtitle = "${fileSize(bytes)} · ${stringResource(R.string.downloaded_ambience_hint)}",
+        icon = R.drawable.ic_download
+    ) {
+        SmallButton(stringResource(R.string.remove), onClick = { scope.launch { library.removeAll() } })
+    }
 }
 
 /** "Sleep timer at night", and when it is on, the hours the night runs between. */

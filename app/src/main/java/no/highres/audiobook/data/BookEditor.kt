@@ -10,7 +10,14 @@ import no.highres.audiobook.importer.BookImporter
 
 /** Changes the user makes to a book outside playback: details, cover, finished, delete. */
 class BookEditor(private val context: Context, private val books: BookDao) {
-    suspend fun saveDetails(id: String, title: String, author: String, series: String?, seriesIndex: Double?) {
+    suspend fun saveDetails(
+        id: String,
+        title: String,
+        author: String,
+        series: String?,
+        seriesIndex: Double?,
+        genre: String? = null
+    ) {
         val b = books.get(id) ?: return
         books.setDetails(
             id,
@@ -19,6 +26,8 @@ class BookEditor(private val context: Context, private val books: BookDao) {
             series?.trim()?.ifEmpty { null },
             seriesIndex
         )
+        // Blank is a real answer ("no genre"), so the lookup never fills it in again behind the listener's back.
+        if (genre != null && genre.trim() != b.genre.orEmpty()) books.setGenre(id, genre.trim())
     }
 
     /** Saves image bytes (picked or downloaded) as the cover. */

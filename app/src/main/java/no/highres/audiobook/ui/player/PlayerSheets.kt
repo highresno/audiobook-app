@@ -37,9 +37,11 @@ import kotlinx.coroutines.launch
 import no.highres.audiobook.R
 import no.highres.audiobook.data.Chapter
 import no.highres.audiobook.data.DownloadState
+import no.highres.audiobook.player.AmbienceChoice
 import no.highres.audiobook.player.EqPreset
 import no.highres.audiobook.player.NightSleep
 import no.highres.audiobook.player.NowPlaying
+import no.highres.audiobook.player.ResolvedAmbience
 import no.highres.audiobook.player.SleepTimerMode
 import no.highres.audiobook.player.SoundChoices
 import no.highres.audiobook.player.chapterAt
@@ -90,12 +92,28 @@ fun SpeedSheet(now: NowPlaying, onDismiss: () -> Unit) {
         onSkipSilence = engine::setSkipSilence,
         onVoiceBoost = engine::setVoiceBoost,
         onSound = engine::setSound,
-        onDismiss = onDismiss
+        onDismiss = onDismiss,
+        ambience = AmbienceSheetPart(
+            now.item.ambience,
+            now.ambience,
+            now.item.isEpisode,
+            engine::setAmbience,
+            engine::previewAmbienceVolume
+        )
     )
 }
 
+/** What the speed sheet needs for its Ambience part. */
+class AmbienceSheetPart(
+    val choice: AmbienceChoice,
+    val resolved: ResolvedAmbience,
+    val isEpisode: Boolean,
+    val onChoice: (AmbienceChoice) -> Unit,
+    val onPreviewVolume: (Int) -> Unit = {}
+)
+
 /**
- * Speed, then Sound: skip silence, voice boost, mono, even volume and EQ. Used by the player, and by a podcast's
+ * Speed, then Sound: skip silence, voice boost, mono, even volume and EQ, then Ambience when [ambience] is given. Used by the player, and by a podcast's
  * settings when nothing of it plays.
  */
 @Composable
@@ -109,7 +127,8 @@ fun AudioSettingsSheet(
     onSkipSilence: (Boolean) -> Unit,
     onVoiceBoost: (Boolean) -> Unit,
     onSound: (SoundChoices) -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    ambience: AmbienceSheetPart? = null
 ) {
     val c = Theme.colors
     // Keyed on the values, so a change from the car or the notification while the sheet is open shows here too.
@@ -177,6 +196,7 @@ fun AudioSettingsSheet(
             onSelect = { i -> pick(choices.copy(eq = presets[i])) },
             modifier = Modifier.padding(horizontal = Space.s5, vertical = Space.s2)
         )
+        ambience?.let { AmbienceSection(it.choice, it.resolved, it.isEpisode, it.onChoice, it.onPreviewVolume) }
         Text(
             footer,
             style = Theme.type.caption,

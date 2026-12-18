@@ -41,6 +41,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeoutOrNull
 import no.highres.audiobook.R
 import no.highres.audiobook.auto.CoverProvider
 import no.highres.audiobook.data.Chapter
@@ -73,7 +74,9 @@ data class NowPlaying(
     /** Mono, even volume and EQ for what plays. */
     val sound: SoundChoices = SoundChoices(),
     /** True while Play was pressed but the audio isn't coming yet (a stream connecting). */
-    val buffering: Boolean = false
+    val buffering: Boolean = false,
+    /** The ambience that goes with this item now (own choice or Automatic), and whether Automatic picked it. */
+    val ambience: ResolvedAmbience = ResolvedAmbience(null, auto = false)
 ) {
     val chapter: Chapter? get() = chapters.getOrNull(chapterIndex)
 }
@@ -95,6 +98,10 @@ class PlaybackEngine(
     private val onPaused: () -> Unit = {},
     /** An episode's feed chapters (`podcast:chapters`); empty when it has none or they can't be fetched. */
     private val feedChapters: suspend (PlayableItem) -> List<FeedChapters.Entry> = { emptyList() },
+    /** Plays the background sound under the narration (ADR 0008). Tests leave it silent. */
+    private val ambienceOut: AmbienceOutput = AmbienceOutput.None,
+    /** Measures a book's narration level (RMS dBFS) from its files; null when it can't. */
+    private val measureLoudness: suspend (bookId: String) -> Float? = { null },
     /** Mixes to mono when the book or podcast asks for it; part of the player's audio chain. */
     private val mono: MonoAudioProcessor = MonoAudioProcessor(),
     /** Where the player is built from. Tests hand in one with a fake clock and fake renderers. */
@@ -256,19 +263,21 @@ class PlaybackEngine(
     /** Skip intervals, smart rewind and the sleep timer's shake and fade, kept up to date from Settings. */
     var settings: PlaybackSettings = initialSettings
         set(value) {
+            val automaticChanged = value.automaticAmbience != field.automaticAmbience
             // "Mix with other apps": without audio focus, music in another app no longer pauses us, and we don't
             // pause it.
             if (value.mixWithOthers != field.mixWithOthers) {
                 player.setAudioAttributes(AUDIO_ATTRIBUTES, !value.mixWithOthers)
             }
             field = value
+            if (automaticChanged) applyAmbience()
             // Turned off while a timer runs: stop listening for shakes, and bring a fading volume back up.
             if (!value.shake) {
                 shake.stop()
             } else if (sleepMode != SleepTimerMode.Off && player.isPlaying) {
                 shake.start()
             }
-            if (!value.fade) player.volume = 1f
+            if (!value.fade) setVoiceVolume(1f)
         }
 
     private val _state = MutableStateFlow<NowPlaying?>(null)
@@ -603,6 +612,60 @@ class PlaybackEngine(
         saveAudio()
     }
 
+    /** Ambience for the loaded book or podcast; remembered like speed. */
+    fun setAmbience(choice: AmbienceChoice) {
+        val it = item ?: return
+        val clean = choice.copy(volume = choice.volume.coerceIn(0, 100))
+        item = it.copy(ambience = clean)
+        applyAmbience()
+        scope.launch { store.saveAmbience(it, clean) }
+    }
+
+    /** What ambience goes with the loaded item now, and how loud. Safe to call again: the output skips no-ops. */
+    private fun applyAmbience() {
+        val it = item
+        if (it == null) {
+            ambienceOut.show(null, 0f)
+            return
+        }
+        val resolved = AmbienceRules.resolve(it.ambience, settings.automaticAmbience, it.genre, it.isEpisode)
+        ambienceOut.show(resolved.ambience, AmbienceRules.gain(it.ambience.volume, it.loudnessDb))
+        if (resolved.ambience != null) measureLoudnessIfNeeded(it)
+        publish()
+    }
+
+    /** Books whose level was measured (or tried) since the app started: each is tried once. */
+    private val loudnessTried = mutableSetOf<String>()
+
+    /** A book's narration level is measured once, the first time it has ambience, so the ambience can match it. */
+    private fun measureLoudnessIfNeeded(it: PlayableItem) {
+        if (it.isEpisode || it.loudnessDb != null || !loudnessTried.add(it.id)) return
+        scope.launch {
+            val db = withTimeoutOrNull(LOUDNESS_TIMEOUT_MS) { runCatching { measureLoudness(it.id) }.getOrNull() }
+            // The item watcher brings the saved level back into the loaded item, and applies it.
+            if (db != null) store.saveLoudness(it.id, db)
+        }
+    }
+
+    /**
+     * Set when the sleep timer stops playing: the ambience stays silent until the next Play, instead of coming back
+     * up for a moment when the timer resets the volume.
+     */
+    private var ambienceHeld = false
+
+    /** The narration's volume, and the ambience's with it, so the sleep timer's fade lowers both. */
+    private fun setVoiceVolume(volume: Float) {
+        player.volume = volume
+        if (!ambienceHeld) ambienceOut.setFade(volume)
+    }
+
+    /** The volume slider moving in the speed sheet: heard at once, saved by [setAmbience] when let go. */
+    fun previewAmbienceVolume(volume: Int) {
+        val it = item ?: return
+        val resolved = AmbienceRules.resolve(it.ambience, settings.automaticAmbience, it.genre, it.isEpisode)
+        ambienceOut.show(resolved.ambience, AmbienceRules.gain(volume, it.loudnessDb))
+    }
+
     private fun applySound(choices: SoundChoices) {
         mono.enabled = choices.mono
         soundEffects.apply(player.audioSessionId, choices)
@@ -611,7 +674,7 @@ class PlaybackEngine(
     fun setSleep(mode: SleepTimerMode) {
         sleepMode = mode
         if (mode !is SleepTimerMode.Minutes) sleepChoiceMinutes = null
-        player.volume = 1f
+        setVoiceVolume(1f)
         if (mode != SleepTimerMode.Off && settings.shake &&
             (listening || player.isPlaying)
         ) {
@@ -631,7 +694,7 @@ class PlaybackEngine(
     fun extendSleep() {
         if (sleepMode == SleepTimerMode.Off || SleepTimerLogic.waitsForLength(sleepMode)) return
         sleepMode = SleepTimerLogic.extend(sleepMode, position(), player.playbackParameters.speed)
-        player.volume = 1f
+        setVoiceVolume(1f)
         publish()
     }
 
@@ -724,6 +787,8 @@ class PlaybackEngine(
         chapterImages = emptyList()
         feedEntries = emptyList()
         timeline = BookTimeline(emptyList())
+        ambienceOut.setPlaying(false)
+        ambienceOut.show(null, 0f)
         _state.value = null
     }
 
@@ -735,6 +800,7 @@ class PlaybackEngine(
         shake.stop()
         loudness?.release()
         soundEffects.release()
+        ambienceOut.release()
         player.release()
     }
 
@@ -827,6 +893,7 @@ class PlaybackEngine(
         player.skipSilenceEnabled = p.item.skipSilence
         applyVoiceBoost(p.item.voiceBoost)
         applySound(p.item.sound)
+        applyAmbience()
         watchItem(p.item.id)
         loadFeedChapters(p.item)
         when {
@@ -918,6 +985,12 @@ class PlaybackEngine(
                         positionMs = current.positionMs,
                         durationMs = current.durationMs.takeIf { it > 0 } ?: fresh.durationMs
                     )
+                    // Ambience chosen in a podcast's sheet, a genre edited, or the level just measured.
+                    if (fresh.ambience != current.ambience || fresh.genre != current.genre ||
+                        fresh.loudnessDb != current.loudnessDb
+                    ) {
+                        applyAmbience()
+                    }
                     publish()
                 }
             }
@@ -1065,6 +1138,9 @@ class PlaybackEngine(
         item?.let { sessions.start(it.id, position()) }
         if (pendingStartMs != null && pendingPlayingSince == null) pendingPlayingSince = SystemClock.elapsedRealtime()
         startNightSleepIfDue()
+        ambienceHeld = false
+        ambienceOut.setFade(player.volume)
+        ambienceOut.setPlaying(true)
         if (sleepMode != SleepTimerMode.Off && settings.shake) shake.start()
         lastTickAt = SystemClock.elapsedRealtime()
         ticker?.cancel()
@@ -1109,6 +1185,7 @@ class PlaybackEngine(
         ticker?.cancel()
         ticker = null
         shake.stop()
+        ambienceOut.setPlaying(false)
         // Paused by hand during the fade-out: the listener is awake, so the timer ends and the volume comes back.
         // A notification sound or the assistant only borrows the audio for a moment: the timer keeps going.
         if (SleepTimerLogic.pausedByHandWhileFading(sleepRemaining(), stopReason != null, player.playWhenReady)) {
@@ -1137,12 +1214,15 @@ class PlaybackEngine(
         val it = item
         var stoppedBySleep = false
         if (remaining != null) {
-            player.volume = if (settings.fade) SleepTimerLogic.volume(remaining) else 1f
+            setVoiceVolume(if (settings.fade) SleepTimerLogic.volume(remaining) else 1f)
             if (SleepTimerLogic.shouldStop(remaining)) {
                 // "End of chapter" on a book's last chapter stops a moment before the very end: that is finishing.
                 val total = knownDuration()
                 val atBookEnd = it != null && !it.isEpisode && total > 0 && total - position() <= AT_END_MS
                 stopReason = if (atBookEnd) SessionEnd.FINISHED else SessionEnd.SLEEP_TIMER
+                // Voice and ambience stop together.
+                ambienceOut.setFade(0f)
+                ambienceHeld = true
                 player.pause()
                 setSleep(SleepTimerMode.Off)
                 stoppedBySleep = true
@@ -1306,12 +1386,16 @@ class PlaybackEngine(
             playbackOffline = playbackOffline,
             sleepChoiceMinutes = sleepChoiceMinutes.takeIf { sleepMode is SleepTimerMode.Minutes },
             sound = it.sound,
-            buffering = isBuffering()
+            buffering = isBuffering(),
+            ambience = AmbienceRules.resolve(it.ambience, settings.automaticAmbience, it.genre, it.isEpisode)
         )
     }
 
     companion object {
         private const val TICK_MS = 500L
+
+        /** Measuring a book's level reads a minute of audio; a stuck decoder must not keep it going. */
+        private const val LOUDNESS_TIMEOUT_MS = 30_000L
         private const val SAVE_EVERY_MS = 5_000L
         private const val VOICE_BOOST_GAIN_MB = 600
         private const val RESTART_WITHIN_MS = 5_000L

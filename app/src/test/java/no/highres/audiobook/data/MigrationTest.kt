@@ -43,6 +43,9 @@ class MigrationTest {
     @Test
     fun versionEightUpgradesToTheCurrentSchemaAndKeepsItsBooksAndPodcasts() = upgradesFrom(8)
 
+    @Test
+    fun versionNineUpgradesToTheCurrentSchemaAndKeepsItsBooksAndPodcasts() = upgradesFrom(9)
+
     /**
      * Builds a database as version [from] left it (version 1 as that release made it, then the real migrations up
      * to [from]), with a book in it and, from version 3, a podcast, and lets Room upgrade the rest of the way.
@@ -122,6 +125,21 @@ class MigrationTest {
                 assertEquals(emptyList<String>(), room.podcasts().untouchedEpisodeIds("p1"))
                 room.podcasts().setOrder(listOf("p1", "p0"))
                 assertEquals(0, room.podcasts().get("p1")!!.sortOrder)
+                // Version 10: ambience, and a book's genre and loudness. Old rows start with none chosen at 20 %.
+                val upgraded = room.books().get("b1")!!
+                assertEquals(null, upgraded.ambience)
+                assertEquals(20, upgraded.ambienceVolume)
+                assertEquals(listOf("b1"), room.books().withoutGenre().map { it.id })
+                room.books().setAmbience("b1", "rain", 35)
+                room.books().setGenre("b1", "Fantasy")
+                room.books().setLoudness("b1", -18.5f)
+                val set = room.books().get("b1")!!
+                assertEquals("rain", set.ambience)
+                assertEquals(35, set.ambienceVolume)
+                assertEquals("Fantasy", set.genre)
+                assertEquals(-18.5f, set.loudnessDb!!, 0.001f)
+                room.podcasts().setAmbience("p1", "wind", 10)
+                assertEquals("wind", room.podcasts().get("p1")!!.ambience)
             }
         } finally {
             room.close()

@@ -115,8 +115,8 @@ class MetadataSearch(
 
     private fun openLibraryUrl(title: String, author: String): String {
         val a = if (author.isNotBlank()) "&author=${enc(author)}" else ""
-        return "https://openlibrary.org/search.json?limit=5&fields=title,author_name,cover_i,first_publish_year" +
-            "&title=${enc(title)}$a"
+        return "https://openlibrary.org/search.json?limit=5&fields=title,author_name,cover_i,first_publish_year," +
+            "subject&title=${enc(title)}$a"
     }
 
     companion object {

@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.Build
 import android.util.Log
 import androidx.core.content.edit
+import java.io.File
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -30,8 +31,12 @@ import no.highres.audiobook.drive.backupTriggers
 import no.highres.audiobook.importer.BookImporter
 import no.highres.audiobook.importer.ImportController
 import no.highres.audiobook.importer.ImportService
+import no.highres.audiobook.metadata.GenreFill
 import no.highres.audiobook.metadata.MetadataSearch
+import no.highres.audiobook.player.AmbienceLibrary
+import no.highres.audiobook.player.AmbiencePlayer
 import no.highres.audiobook.player.ListeningStore
+import no.highres.audiobook.player.Loudness
 import no.highres.audiobook.player.NowPlaying
 import no.highres.audiobook.player.PlaybackEngine
 import no.highres.audiobook.player.PlaybackSettings
@@ -78,7 +83,10 @@ class AppContainer(val context: Context) {
     val imports: ImportController by lazy {
         ImportController(importer, appScope, keepAlive = {
             ImportService.start(context)
-        }) { bookId -> appScope.launch { drive.enqueueUpload(bookId) } }
+        }) { bookId ->
+            appScope.launch { drive.enqueueUpload(bookId) }
+            appScope.launch { genreFill.fillOne(bookId) }
+        }
     }
     val listening: ListeningStore by lazy { ListeningStore(db.books(), db.podcasts()) }
     val podcasts: Podcasts by lazy { Podcasts(context, db.podcasts(), appScope) }
@@ -89,6 +97,13 @@ class AppContainer(val context: Context) {
     val autoResume: AutoResume? by lazy {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) AutoResume(context, settings) else null
     }
+
+    /** Finds genres for Automatic ambience: after each import, and for older books once the app has started. */
+    val genreFill: GenreFill by lazy { GenreFill(db.books(), metadata) }
+
+    /** Downloaded ambience music (ADR 0008). */
+    val ambienceLibrary: AmbienceLibrary by lazy { AmbienceLibrary(context) }
+
     private val engineLazy = lazy {
         PlaybackEngine(
             context,
@@ -103,6 +118,10 @@ class AppContainer(val context: Context) {
                 val url = item.chaptersUrl
                 val podcastId = item.podcastId
                 if (url == null || podcastId == null) emptyList() else podcasts.extras.chapters(podcastId, item.id, url)
+            },
+            ambienceOut = AmbiencePlayer(context, ambienceLibrary, appScope),
+            measureLoudness = { bookId ->
+                Loudness.measure(db.books().files(bookId).map { File(it.localPath) to it.durationMs })
             }
         ).also { engine ->
             // Skip intervals and smart rewind follow the You tab at once.

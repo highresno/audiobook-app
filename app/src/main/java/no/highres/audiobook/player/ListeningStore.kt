@@ -129,6 +129,18 @@ class ListeningStore(private val books: BookDao, private val podcasts: PodcastDa
         }
     }
 
+    /** Ambience belongs to the book, or to the episode's podcast. */
+    suspend fun saveAmbience(item: PlayableItem, choice: AmbienceChoice) {
+        val podcastId = item.podcastId
+        if (item.isEpisode && podcastId != null) {
+            podcasts.setAmbience(podcastId, choice.stored, choice.volume)
+        } else if (!item.isEpisode) {
+            books.setAmbience(item.id, choice.stored, choice.volume)
+        }
+    }
+
+    suspend fun saveLoudness(bookId: String, db: Float) = books.setLoudness(bookId, db)
+
     suspend fun setFinished(item: PlayableItem, finished: Boolean) {
         if (item.isEpisode) {
             podcasts.setPlayed(item.id, finished)
@@ -166,7 +178,10 @@ class ListeningStore(private val books: BookDao, private val podcasts: PodcastDa
             voiceBoost = b.voiceBoost,
             pausedAt = b.pausedAt,
             finished = b.status == BookStatus.FINISHED,
-            sound = SoundChoices(b.mono, b.evenVolume, EqPreset.of(b.eqPreset))
+            sound = SoundChoices(b.mono, b.evenVolume, EqPreset.of(b.eqPreset)),
+            ambience = AmbienceChoice(b.ambience, b.ambienceVolume),
+            genre = b.genre,
+            loudnessDb = b.loudnessDb
         )
 
         fun episodeItem(e: Episode, p: Podcast) = PlayableItem(
@@ -189,7 +204,8 @@ class ListeningStore(private val books: BookDao, private val podcasts: PodcastDa
             outroSkipSec = p.outroSkipSec,
             publishedAt = e.publishedAt.takeIf { it > 0 },
             sound = SoundChoices(p.mono, p.evenVolume, EqPreset.of(p.eqPreset)),
-            chaptersUrl = e.chaptersUrl
+            chaptersUrl = e.chaptersUrl,
+            ambience = AmbienceChoice(p.ambience, p.ambienceVolume)
         )
     }
 }

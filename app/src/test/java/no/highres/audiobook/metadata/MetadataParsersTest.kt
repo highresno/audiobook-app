@@ -68,6 +68,32 @@ class MetadataParsersTest {
     }
 
     @Test
+    fun genresComeFromEachCatalogue() {
+        val google =
+            """{"items":[{"volumeInfo":{"title":"Dune","categories":["Fiction / Science Fiction / General"]}}]}"""
+        assertEquals("Fiction / Science Fiction / General", MetadataParsers.googleBooks(google).single().genre)
+        val itunes = """{"results":[{"collectionName":"Dune","primaryGenreName":"Sci-Fi & Fantasy"}]}"""
+        assertEquals("Sci-Fi & Fantasy", MetadataParsers.itunes(itunes).single().genre)
+        val openLibrary = """{"docs":[{"title":"Dune","subject":["Science fiction","Fiction","science fiction"]}]}"""
+        assertEquals("Science fiction, Fiction", MetadataParsers.openLibrary(openLibrary).single().genre)
+        val none = """{"docs":[{"title":"Dune"}]}"""
+        assertEquals(null, MetadataParsers.openLibrary(none).single().genre)
+    }
+
+    @Test
+    fun theMostTrustedCatalogueGivesTheGenre() {
+        fun m(source: MetadataMatch.Source, genre: String?) = MetadataMatch("T", "A", null, source, genre = genre)
+        val matches = listOf(
+            m(MetadataMatch.Source.OPEN_LIBRARY, "Fantasy"),
+            m(MetadataMatch.Source.ITUNES, "Sci-Fi & Fantasy"),
+            m(MetadataMatch.Source.GOOGLE_BOOKS, null)
+        )
+        assertEquals("Sci-Fi & Fantasy", GenreFill.pick(matches))
+        assertEquals("", GenreFill.pick(listOf(m(MetadataMatch.Source.GOOGLE_BOOKS, null))))
+        assertEquals("", GenreFill.pick(emptyList()))
+    }
+
+    @Test
     fun errorsGiveEmptyLists() {
         assertEquals(emptyList<MetadataMatch>(), MetadataParsers.googleBooks("""{"error":{"code":429}}"""))
     }

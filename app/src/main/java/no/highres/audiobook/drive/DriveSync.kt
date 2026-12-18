@@ -483,6 +483,9 @@ class DriveSync(
                     mono = b.mono,
                     evenVolume = b.evenVolume,
                     eqPreset = b.eqPreset,
+                    genre = b.genre,
+                    ambience = b.ambience,
+                    ambienceVolume = b.ambienceVolume,
                     status = b.status.name,
                     addedAt = b.addedAt,
                     lastPlayedAt = b.lastPlayedAt,
@@ -513,7 +516,8 @@ class DriveSync(
                     booksPerRow = p.booksPerRow,
                     podcastsPerRow = p.podcastsPerRow,
                     toneLight = p.toneLight,
-                    toneDark = p.toneDark
+                    toneDark = p.toneDark,
+                    automaticAmbience = p.automaticAmbience
                 )
             },
             podcasts = db.podcasts().all().map { p ->
@@ -539,6 +543,8 @@ class DriveSync(
                     autoDownload = p.autoDownload,
                     notifyNew = p.notifyNew,
                     sortOrder = p.sortOrder,
+                    ambience = p.ambience,
+                    ambienceVolume = p.ambienceVolume,
                     // Favourites a restore brought back but the feed hasn't marked yet are kept too, so a backup
                     // before the first refresh never loses them.
                     favourites = db.podcasts().favouritesOf(p.id).map {
@@ -583,6 +589,9 @@ class DriveSync(
                 mono = s.mono,
                 evenVolume = s.evenVolume,
                 eqPreset = s.eqPreset,
+                genre = s.genre,
+                ambience = s.ambience,
+                ambienceVolume = s.ambienceVolume.coerceIn(0, 100),
                 status = runCatching { BookStatus.valueOf(s.status) }.getOrDefault(BookStatus.NOT_STARTED),
                 storage = StorageState.FREED,
                 driveFolderId = s.driveFolderId,
@@ -645,7 +654,8 @@ class DriveSync(
                     booksPerRow = st.booksPerRow,
                     podcastsPerRow = st.podcastsPerRow,
                     toneLight = st.toneLight,
-                    toneDark = st.toneDark
+                    toneDark = st.toneDark,
+                    automaticAmbience = st.automaticAmbience
                 ),
                 st.wifiOnly,
                 st.removePlayedAfterDays
@@ -686,7 +696,9 @@ class DriveSync(
                     eqPreset = s.eqPreset,
                     autoDownload = s.autoDownload,
                     notifyNew = s.notifyNew,
-                    sortOrder = firstPlace + place
+                    sortOrder = firstPlace + place,
+                    ambience = s.ambience,
+                    ambienceVolume = s.ambienceVolume.coerceIn(0, 100)
                 )
             )
             // Marked once the first feed refresh has stored the episodes.

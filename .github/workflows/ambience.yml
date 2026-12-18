@@ -1,0 +1,45 @@
+name: Ambience music
+
+# Makes the ambience music moods (ADR 0008) from tools/ambience/compose.py and publishes them, with the
+# ambience.json manifest, on the ambience-v1 release, where the app downloads a mood the first time it is chosen.
+# Not an app release: the updater only reads vX.Y.Z tags, and the build's clean-up only removes -exp tags.
+on:
+  workflow_dispatch:
+  push:
+    branches: [experimental]
+    paths: ['tools/ambience/**', '.github/workflows/ambience.yml']
+
+concurrency:
+  group: ambience
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install tools
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q ffmpeg
+          pip install 'numpy>=2,<3'
+      - name: Make the tracks
+        run: python tools/ambience/compose.py "$RUNNER_TEMP/ambience"
+      - name: Publish on the ambience-v1 release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          dir="$RUNNER_TEMP/ambience"
+          if ! gh release view ambience-v1 >/dev/null 2>&1; then
+            gh release create ambience-v1 --target "$GITHUB_SHA" --title "Ambience music v1" --latest=false \
+              --notes "Music moods for the app's Ambience (ADR 0008), made by tools/ambience/compose.py. CC0."
+          fi
+          # Tracks first, manifest last, so a phone never reads a manifest whose files aren't there yet.
+          gh release upload ambience-v1 "$dir"/*.ogg --clobber
+          gh release upload ambience-v1 "$dir/ambience.json" --clobber
