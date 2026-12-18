@@ -19,7 +19,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         ListenSession::class,
         EpisodeBookmark::class
     ],
-    version = 9,
+    version = 10,
     exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -51,7 +51,8 @@ abstract class AppDatabase : RoomDatabase() {
                 MIGRATION_5_6,
                 MIGRATION_6_7,
                 MIGRATION_7_8,
-                MIGRATION_8_9
+                MIGRATION_8_9,
+                MIGRATION_9_10
             )
         }
 
@@ -176,6 +177,18 @@ abstract class AppDatabase : RoomDatabase() {
                         "OR (COALESCE(o.customTitle, o.title) COLLATE NOCASE = " +
                         "COALESCE(podcasts.customTitle, podcasts.title) COLLATE NOCASE AND o.id < podcasts.id))"
                 )
+            }
+        }
+
+        /** Ambience per book and podcast, and each book's genre and measured loudness (ADR 0008). */
+        internal val MIGRATION_9_10 = object : Migration(9, 10) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                listOf("books", "podcasts").forEach { table ->
+                    db.execSQL("ALTER TABLE $table ADD COLUMN `ambience` TEXT")
+                    db.execSQL("ALTER TABLE $table ADD COLUMN `ambienceVolume` INTEGER NOT NULL DEFAULT 20")
+                }
+                db.execSQL("ALTER TABLE books ADD COLUMN `genre` TEXT")
+                db.execSQL("ALTER TABLE books ADD COLUMN `loudnessDb` REAL")
             }
         }
     }

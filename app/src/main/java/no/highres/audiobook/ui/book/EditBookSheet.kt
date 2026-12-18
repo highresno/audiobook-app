@@ -84,6 +84,7 @@ fun EditBookSheet(
     var author by rememberSaveable { mutableStateOf(book.author) }
     var series by rememberSaveable { mutableStateOf(book.series.orEmpty()) }
     var number by rememberSaveable { mutableStateOf(book.seriesIndex?.let { formatIndex(it) }.orEmpty()) }
+    var genre by rememberSaveable { mutableStateOf(book.genre.orEmpty()) }
     // A new cover is only a preview until Save, so closing the sheet keeps everything as it was. It is copied to
     // the cache at once and kept as a file path, so turning the phone, or Android closing the app, keeps it.
     var pendingCover by rememberSaveable { mutableStateOf<String?>(null) }
@@ -214,6 +215,7 @@ fun EditBookSheet(
                             series = found
                             number = m.seriesIndex?.let { formatIndex(it) }.orEmpty()
                         }
+                        m.genre?.let { genre = it }
                         takeCover(m)
                     }
                 )
@@ -256,6 +258,15 @@ fun EditBookSheet(
                         modifier = Modifier.width(NUMBER_FIELD)
                     )
                 }
+                // Automatic ambience picks a mood from this (Settings → Playback).
+                OutlinedTextField(
+                    genre,
+                    { genre = it },
+                    label = { Text(stringResource(R.string.field_genre)) },
+                    singleLine = true,
+                    colors = fieldColors,
+                    modifier = Modifier.fillMaxWidth()
+                )
                 if (saveFailed) {
                     Text(stringResource(R.string.save_failed), style = Theme.type.caption, color = c.warning)
                 }
@@ -271,7 +282,14 @@ fun EditBookSheet(
                                     PendingImage.read(cover)?.let { container.editor.setCoverFromBytes(book.id, it) }
                                     PendingImage.discard(cover)
                                 }
-                                container.editor.saveDetails(book.id, name, author, series, number.toDoubleOrNull())
+                                container.editor.saveDetails(
+                                    book.id,
+                                    name,
+                                    author,
+                                    series,
+                                    number.toDoubleOrNull(),
+                                    genre
+                                )
                             }
                             if (saved.isSuccess) onDismiss() else saveFailed = true
                         }

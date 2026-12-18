@@ -78,7 +78,9 @@ data class PlaybackPrefs(
     val nightStartHour: Int = NightSleep.DEFAULT_START_HOUR,
     val nightEndHour: Int = NightSleep.DEFAULT_END_HOUR,
     /** The last length picked in the sleep sheet: minutes, [NightSleep.END_OF_CHAPTER], or 0 for none yet. */
-    val lastSleepChoice: Int = 0
+    val lastSleepChoice: Int = 0,
+    /** Books the listener never chose ambience for get one from their genre (ADR 0008). Off by default. */
+    val automaticAmbience: Boolean = false
 ) {
     /** Skip lengths moved to the nearest choice Settings offers (a hand-edited backup can hold anything). */
     fun withinChoices(): PlaybackPrefs = copy(
@@ -139,6 +141,7 @@ class AppSettings(private val context: Context) {
         val nightStartHour = intPreferencesKey("sleep_night_start")
         val nightEndHour = intPreferencesKey("sleep_night_end")
         val lastSleepChoice = intPreferencesKey("sleep_last_choice")
+        val automaticAmbience = booleanPreferencesKey("ambience_automatic")
     }
 
     /** The stored preferences. A read error (a full or failing disk) gives the defaults instead of a crash. */
@@ -165,7 +168,8 @@ class AppSettings(private val context: Context) {
                 ?: NightSleep.DEFAULT_START_HOUR,
             nightEndHour = it[Keys.nightEndHour]?.takeIf { h -> h in NightSleep.END_HOURS }
                 ?: NightSleep.DEFAULT_END_HOUR,
-            lastSleepChoice = it[Keys.lastSleepChoice] ?: 0
+            lastSleepChoice = it[Keys.lastSleepChoice] ?: 0,
+            automaticAmbience = it[Keys.automaticAmbience] ?: false
         )
     }.distinctUntilChanged()
 
@@ -190,6 +194,8 @@ class AppSettings(private val context: Context) {
 
     /** Minutes, or [NightSleep.END_OF_CHAPTER]. The night timer uses it. */
     suspend fun setLastSleepChoice(choice: Int) = context.store.edit { it[Keys.lastSleepChoice] = choice }
+
+    suspend fun setAutomaticAmbience(on: Boolean) = context.store.edit { it[Keys.automaticAmbience] = on }
 
     suspend fun setTheme(mode: ThemeMode) = context.store.edit { it[Keys.theme] = mode.name }
 
@@ -230,6 +236,7 @@ class AppSettings(private val context: Context) {
             it[Keys.fadeOut] = prefs.fadeOut
             it[Keys.booksPerRow] = prefs.booksPerRow
             it[Keys.podcastsPerRow] = prefs.podcastsPerRow
+            it[Keys.automaticAmbience] = prefs.automaticAmbience
             it[Keys.wifiOnly] = wifiOnly
             // Only the choices Settings offers; anything else in a hand-edited backup means never.
             it[Keys.removePlayedAfterDays] =

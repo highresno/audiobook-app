@@ -113,6 +113,7 @@
     <string name="field_author">Author</string>
     <string name="field_series">Series</string>
     <string name="field_number">Number</string>
+    <string name="field_genre">Genre</string>
 
     <!-- Player -->
     <string name="kind_audiobook">Audiobook</string>
@@ -454,4 +455,26 @@
     <string name="transcript_failed">The transcript couldn’t be loaded. Check your connection and try again.</string>
     <string name="transcript_empty">This transcript has no text.</string>
     <string name="transcript_read_only">This transcript has no times, so it doesn’t follow the audio.</string>
+    <string name="ambience">Ambience</string>
+    <string name="ambience_rain">Rain</string>
+    <string name="ambience_fireplace">Fireplace</string>
+    <string name="ambience_wind">Wind</string>
+    <string name="ambience_space_hum">Space hum</string>
+    <string name="ambience_sci_fi">Sci-fi</string>
+    <string name="ambience_fantasy">Fantasy</string>
+    <string name="ambience_drama">Drama</string>
+    <string name="ambience_thriller">Thriller</string>
+    <string name="ambience_mystery">Mystery</string>
+    <string name="ambience_calm">Calm</string>
+    <string name="ambience_forest">Forest</string>
+    <string name="ambience_auto">Auto</string>
+    <string name="ambience_volume">Volume</string>
+    <string name="ambience_volume_value">%1$d%%</string>
+    <string name="ambience_downloading">Downloading %1$s…</string>
+    <string name="ambience_download_failed">Couldn’t download – Tap to retry</string>
+    <string name="ambience_on_speed">%1$s, ambience on</string>
+    <string name="automatic_ambience">Automatic ambience</string>
+    <string name="automatic_ambience_hint">Books you haven’t chosen ambience for get one that fits their genre</string>
+    <string name="downloaded_ambience">Downloaded ambience</string>
+    <string name="downloaded_ambience_hint">Music moods kept on this phone. They download again when chosen.</string>
 </resources>

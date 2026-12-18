@@ -16,7 +16,9 @@ data class PlaybackSettings(
     val nightStartHour: Int = NightSleep.DEFAULT_START_HOUR,
     val nightEndHour: Int = NightSleep.DEFAULT_END_HOUR,
     /** The last length picked in the sleep sheet: minutes, [NightSleep.END_OF_CHAPTER], or 0 for none yet. */
-    val lastSleepChoice: Int = 0
+    val lastSleepChoice: Int = 0,
+    /** Books without their own ambience choice get one from their genre. */
+    val automaticAmbience: Boolean = false
 ) {
     companion object {
         fun from(p: PlaybackPrefs) = PlaybackSettings(
@@ -28,7 +30,8 @@ data class PlaybackSettings(
             nightSleep = p.nightSleep,
             nightStartHour = p.nightStartHour,
             nightEndHour = p.nightEndHour,
-            lastSleepChoice = p.lastSleepChoice
+            lastSleepChoice = p.lastSleepChoice,
+            automaticAmbience = p.automaticAmbience
         )
     }
 }

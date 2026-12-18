@@ -47,7 +47,14 @@ data class Book(
     @ColumnInfo(defaultValue = "0") val mono: Boolean = false,
     @ColumnInfo(defaultValue = "0") val evenVolume: Boolean = false,
     /** [no.highres.audiobook.player.EqPreset.stored]. */
-    @ColumnInfo(defaultValue = "0") val eqPreset: Int = 0
+    @ColumnInfo(defaultValue = "0") val eqPreset: Int = 0,
+    /** The catalogue's genre, which Automatic ambience reads. Editable. */
+    val genre: String? = null,
+    /** How loud the narration is (RMS, dBFS), measured on first play; null until then ([Loudness]). */
+    val loudnessDb: Float? = null,
+    /** [no.highres.audiobook.player.AmbienceChoice.stored]: null = never chosen, "off", or an ambience. */
+    val ambience: String? = null,
+    @ColumnInfo(defaultValue = "20") val ambienceVolume: Int = 20
 ) {
     val progress: Float get() = if (durationMs > 0) (positionMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
 }

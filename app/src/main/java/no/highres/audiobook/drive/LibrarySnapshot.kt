@@ -50,7 +50,8 @@ data class SnapshotSettings(
     val podcastsPerRow: Int = 1,
     /** Background tone, 0–10, of the light and the dark theme. */
     val toneLight: Int = 5,
-    val toneDark: Int = 5
+    val toneDark: Int = 5,
+    val automaticAmbience: Boolean = false
 )
 
 @Serializable
@@ -68,6 +69,10 @@ data class SnapshotBook(
     val mono: Boolean = false,
     val evenVolume: Boolean = false,
     val eqPreset: Int = 0,
+    val genre: String? = null,
+    /** Null: never chosen; "off"; or an ambience name (ADR 0008). */
+    val ambience: String? = null,
+    val ambienceVolume: Int = 20,
     val status: String,
     val addedAt: Long,
     val lastPlayedAt: Long? = null,
@@ -116,6 +121,8 @@ data class SnapshotPodcast(
     val notifyNew: Boolean = false,
     /** Place on the Podcasts tab, smallest first. 0 for all in files from before the order could be changed. */
     val sortOrder: Int = 0,
+    val ambience: String? = null,
+    val ambienceVolume: Int = 20,
     /** Favourite episodes, found again by guid or audio address after the feed's first refresh (ADR 0007). */
     val favourites: List<SnapshotFavourite> = emptyList()
 )

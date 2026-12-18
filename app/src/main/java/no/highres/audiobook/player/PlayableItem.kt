@@ -28,7 +28,13 @@ data class PlayableItem(
     /** Mono, even volume and EQ, from the book or the episode's podcast. */
     val sound: SoundChoices = SoundChoices(),
     /** An episode's feed chapters link (`podcast:chapters`), if any. */
-    val chaptersUrl: String? = null
+    val chaptersUrl: String? = null,
+    /** Background sound, from the book or the episode's podcast (ADR 0008). */
+    val ambience: AmbienceChoice = AmbienceChoice(),
+    /** A book's genre, for Automatic ambience; null for episodes. */
+    val genre: String? = null,
+    /** A book's measured narration level (dBFS), or null. */
+    val loudnessDb: Float? = null
 ) {
     val isEpisode: Boolean get() = kind == ItemKind.EPISODE
 }

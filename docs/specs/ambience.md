@@ -1,7 +1,7 @@
 # Ambience: background sound under the narration
 
 Agreed with Magnus on 2026-12-18 (two grill rounds in the thread "Planlegge innebygget ambient-musikk").
-Decision record: `docs/decisions/0008-ambience.md` (Proposed until Magnus says go).
+Decision record: `docs/decisions/0008-ambience.md` (Accepted).
 
 ## Spec
 Prototype: none. Ambience is a new part of the existing speed sheet, built from the sheet's own rows
@@ -15,7 +15,8 @@ Acceptance criteria:
   - **Sounds**, made by the app itself, work at once and offline: Rain, Fireplace, Wind, Space hum.
   - **Music**, real CC0 tracks: Sci-fi, Fantasy, Drama, Thriller, Mystery, Calm, plus Forest (a field recording,
     because a forest can't be made convincingly). Each mood has **3 tracks**, played one after another in a
-    shuffled order with a ~4 s crossfade, so a 10-hour book doesn't repeat the same 4 minutes. A mood (~8 MB) is
+    shuffled order; each track fades in and out softly, so the change is a gentle dip, and a 10-hour book doesn't
+    repeat the same 4 minutes. A mood (~8 MB) is
     downloaded the first time it is chosen, on Wi-Fi or mobile data, and kept on the phone. While it downloads the
     chip shows a small progress ring; the narration is never held up.
 - [ ] Books can use every ambience. Podcasts offer the Sounds only (Rain, Fireplace, Wind, Space hum).

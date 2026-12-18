@@ -24,7 +24,7 @@ interface BookDao {
      */
     @Query(
         "SELECT id, title, author, series, seriesIndex, coverPath, durationMs, speed, skipSilence, voiceBoost, " +
-            "mono, evenVolume, eqPreset, " +
+            "mono, evenVolume, eqPreset, genre, ambience, ambienceVolume, " +
             "status, storage, driveFolderId, (COALESCE(lastPlayedAt, 0) / $BACKUP_POSITION_EVERY_MS) AS playedBucket " +
             "FROM books ORDER BY id"
     )
@@ -111,6 +111,19 @@ interface BookDao {
         evenVolume: Boolean,
         eqPreset: Int
     )
+
+    @Query("UPDATE books SET ambience = :ambience, ambienceVolume = :volume WHERE id = :id")
+    suspend fun setAmbience(id: String, ambience: String?, volume: Int)
+
+    @Query("UPDATE books SET genre = :genre WHERE id = :id")
+    suspend fun setGenre(id: String, genre: String?)
+
+    @Query("UPDATE books SET loudnessDb = :db WHERE id = :id")
+    suspend fun setLoudness(id: String, db: Float)
+
+    /** Books whose genre was never looked up, for the one-time fill ([no.highres.audiobook.metadata.GenreFill]). */
+    @Query("SELECT * FROM books WHERE genre IS NULL")
+    suspend fun withoutGenre(): List<Book>
 
     @Query("UPDATE books SET status = :status WHERE id = :id")
     suspend fun setStatus(id: String, status: BookStatus)
@@ -234,6 +247,9 @@ data class BookBackupKey(
     val mono: Boolean,
     val evenVolume: Boolean,
     val eqPreset: Int,
+    val genre: String?,
+    val ambience: String?,
+    val ambienceVolume: Int,
     val status: BookStatus,
     val storage: StorageState,
     val driveFolderId: String?,

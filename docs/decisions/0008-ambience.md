@@ -1,7 +1,7 @@
 # 0008: Ambience under the narration
 
 Date: 2026-12-18
-Status: Proposed (agreed in two grill rounds 2026-12-18; Accepted when Magnus says go)
+Status: Accepted (Magnus, two grill rounds and "Build" 2026-12-18)
 
 ## Context
 Magnus wants quiet background sound that fits a book's mood (sci-fi, fantasy, drama…) mixed under the narration.

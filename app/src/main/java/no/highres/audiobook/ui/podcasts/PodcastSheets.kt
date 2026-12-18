@@ -41,6 +41,8 @@ import no.highres.audiobook.data.DownloadState
 import no.highres.audiobook.data.Episode
 import no.highres.audiobook.data.PendingImage
 import no.highres.audiobook.data.Podcast
+import no.highres.audiobook.player.AmbienceChoice
+import no.highres.audiobook.player.AmbienceRules
 import no.highres.audiobook.player.EqPreset
 import no.highres.audiobook.player.SoundChoices
 import no.highres.audiobook.podcast.AutoDownload
@@ -59,6 +61,7 @@ import no.highres.audiobook.ui.components.nearestChoice
 import no.highres.audiobook.ui.favourites.FavouriteRow
 import no.highres.audiobook.ui.format.hoursMinutes
 import no.highres.audiobook.ui.format.speedLabel
+import no.highres.audiobook.ui.player.AmbienceSheetPart
 import no.highres.audiobook.ui.player.AudioSettingsSheet
 import no.highres.audiobook.ui.theme.Radius
 import no.highres.audiobook.ui.theme.Space
@@ -146,6 +149,7 @@ private fun PodcastAudioSheet(p: Podcast, onDismiss: () -> Unit) {
     var boost by remember { mutableStateOf(p.voiceBoost) }
     val initialSound = SoundChoices(p.mono, p.evenVolume, EqPreset.of(p.eqPreset))
     var sound by remember { mutableStateOf(initialSound) }
+    var ambience by remember { mutableStateOf(AmbienceChoice(p.ambience, p.ambienceVolume)) }
     fun save() = container.appScope.launch {
         container.db.podcasts().saveAudio(
             p.id,
@@ -179,7 +183,20 @@ private fun PodcastAudioSheet(p: Podcast, onDismiss: () -> Unit) {
             sound = it
             if (live) engine.setSound(it) else save()
         },
-        onDismiss = onDismiss
+        onDismiss = onDismiss,
+        ambience = AmbienceSheetPart(
+            choice = ambience,
+            resolved = AmbienceRules.resolve(ambience, automatic = false, genre = null, isEpisode = true),
+            isEpisode = true,
+            onChoice = {
+                ambience = it
+                if (live) {
+                    engine.setAmbience(it)
+                } else {
+                    container.appScope.launch { container.db.podcasts().setAmbience(p.id, it.stored, it.volume) }
+                }
+            }
+        )
     )
 }
 

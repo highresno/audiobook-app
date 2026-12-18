@@ -398,7 +398,14 @@ private fun PlayerBody(now: NowPlaying, cover: CoverColors, onClose: () -> Unit,
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                BottomPill(speedLabel(now.speed), active = now.speed != 1f) { sheet = PlayerSheet.SPEED }
+                // A small wave beside the speed while ambience plays under the narration (ADR 0008).
+                val ambienceOn = now.ambience.ambience != null
+                BottomPill(
+                    speedLabel(now.speed),
+                    active = now.speed != 1f,
+                    icon = if (ambienceOn) R.drawable.ic_wave_sine else null,
+                    label = if (ambienceOn) stringResource(R.string.ambience_on_speed, speedLabel(now.speed)) else null
+                ) { sheet = PlayerSheet.SPEED }
                 // Android's own output switcher (phone, earbuds, car, speakers). Only Android 14+ lets apps open it.
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
                     val context = LocalContext.current

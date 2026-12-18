@@ -32,7 +32,8 @@ object MetadataParsers {
                 authors,
                 cover,
                 MetadataMatch.Source.GOOGLE_BOOKS,
-                info["publishedDate"].str()?.take(4)
+                info["publishedDate"].str()?.take(4),
+                genreOf(info["categories"].arr()?.mapNotNull { it.str() })
             )
         }
     }
@@ -48,7 +49,12 @@ object MetadataParsers {
                 o["artistName"].str().orEmpty(),
                 cover,
                 MetadataMatch.Source.ITUNES,
-                o["releaseDate"].str()?.take(4)
+                o["releaseDate"].str()?.take(4),
+                genreOf(
+                    listOfNotNull(o["primaryGenreName"].str()) + o["genres"].arr()?.mapNotNull {
+                        it.str()
+                    }.orEmpty()
+                )
             )
         }
     }
@@ -65,8 +71,19 @@ object MetadataParsers {
                 authors,
                 coverId?.let { "https://covers.openlibrary.org/b/id/$it-L.jpg" },
                 MetadataMatch.Source.OPEN_LIBRARY,
-                (o["first_publish_year"] as? JsonPrimitive)?.contentOrNull
+                (o["first_publish_year"] as? JsonPrimitive)?.contentOrNull,
+                genreOf(o["subject"].arr()?.mapNotNull { it.str() }?.take(MAX_SUBJECTS))
             )
         }
     }
+
+    /** Several genres or subjects as one line, each once, or null when there are none. */
+    private fun genreOf(parts: List<String>?): String? = parts.orEmpty()
+        .filter { it.isNotBlank() && !it.equals("Books", ignoreCase = true) }
+        .distinctBy { it.lowercase() }
+        .joinToString(", ")
+        .ifEmpty { null }
+
+    /** Open Library lists dozens of subjects; the first few say the most. */
+    private const val MAX_SUBJECTS = 8
 }
