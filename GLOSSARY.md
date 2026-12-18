@@ -66,6 +66,7 @@ One row per concept. Code names are generic and stable. UI names can change.
 | App release | `AppRelease` | update/Releases.kt | One CI build published as a GitHub release. Tag `v0.1.<run>` (stable) or `v0.1.<run>-exp`. |
 | Updater | `Updater` | update/Updater.kt | Checks, downloads and installs new app builds. |
 | Playback prefs | `PlaybackPrefs`, `PlaybackSettings` | settings/AppSettings.kt, player/PlaybackSettings.kt | Settings' skip intervals, smart rewind on/off and theme. `PlaybackSettings` is the engine's copy. Backed up in `library.json`. |
+| Mix with other apps | `mixWithOthers` | settings/AppSettings.kt, player/PlaybackEngine.kt | Settings toggle (off by default): the player gives up audio focus, so music or sound from another app plays alongside instead of pausing it. Stays on the phone, not in `library.json`. |
 | Theme mode | `ThemeMode` | settings/AppSettings.kt | System, Light or Dark. |
 | Background tone | `BackgroundTone`, `toneLight` / `toneDark`, `toneShift` | ui/theme/BackgroundTone.kt | Settings' 0–10 slider (5 = kit colours) that makes background and surfaces slightly darker or lighter. Light and dark keep their own step. Not called contrast. |
 | Settings | `SettingsScreen` | ui/you/SettingsScreen.kt | The page one step under You (gear in its header, or the Settings row): Playback, Appearance, Google Drive, Podcasts, Devices, Updates, About. Not the podcast's own settings sheet. |

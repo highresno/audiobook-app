@@ -132,13 +132,7 @@ class PlaybackEngine(
 
     val player: ExoPlayer = playerBuilder(context)
         .setMediaSourceFactory(sourcesByAddress)
-        .setAudioAttributes(
-            AudioAttributes.Builder()
-                .setUsage(C.USAGE_MEDIA)
-                .setContentType(C.AUDIO_CONTENT_TYPE_SPEECH)
-                .build(),
-            true
-        )
+        .setAudioAttributes(AUDIO_ATTRIBUTES, !initialSettings.mixWithOthers)
         .setHandleAudioBecomingNoisy(true)
         .setWakeMode(C.WAKE_MODE_NETWORK)
         .build()
@@ -262,6 +256,11 @@ class PlaybackEngine(
     /** Skip intervals, smart rewind and the sleep timer's shake and fade, kept up to date from Settings. */
     var settings: PlaybackSettings = initialSettings
         set(value) {
+            // "Mix with other apps": without audio focus, music in another app no longer pauses us, and we don't
+            // pause it.
+            if (value.mixWithOthers != field.mixWithOthers) {
+                player.setAudioAttributes(AUDIO_ATTRIBUTES, !value.mixWithOthers)
+            }
             field = value
             // Turned off while a timer runs: stop listening for shakes, and bring a fading volume back up.
             if (!value.shake) {
@@ -1317,6 +1316,12 @@ class PlaybackEngine(
         private const val VOICE_BOOST_GAIN_MB = 600
         private const val RESTART_WITHIN_MS = 5_000L
         private const val SHAKE_BUZZ_MS = 60L
+
+        /** Spoken word played as media. */
+        private val AUDIO_ATTRIBUTES: AudioAttributes = AudioAttributes.Builder()
+            .setUsage(C.USAGE_MEDIA)
+            .setContentType(C.AUDIO_CONTENT_TYPE_SPEECH)
+            .build()
 
         /**
          * How long playing may go on before a saved place that still can't be placed is given up. Long enough that

@@ -66,7 +66,7 @@ import no.highres.audiobook.ui.theme.TouchTarget
 private val SKIP_BACK_CHOICES = PlaybackPrefs.SKIP_BACK_CHOICES
 private val SKIP_FORWARD_CHOICES = PlaybackPrefs.SKIP_FORWARD_CHOICES
 
-/** Settings' Playback group: skip intervals and smart rewind. */
+/** Settings' Playback group: skip intervals, smart rewind, mixing with other apps and the night sleep timer. */
 @Composable
 fun PlaybackSection() {
     val container = LocalContainer.current
@@ -100,6 +100,12 @@ private fun PlaybackRows(prefs: PlaybackPrefs, settings: AppSettings, scope: Cor
         prefs.smartRewind,
         icon = R.drawable.ic_arrow_back_up
     ) { on -> scope.launch { settings.setSmartRewind(on) } }
+    ToggleRow(
+        stringResource(R.string.mix_with_others),
+        stringResource(R.string.mix_with_others_hint),
+        prefs.mixWithOthers,
+        icon = R.drawable.ic_volume
+    ) { on -> scope.launch { settings.setMixWithOthers(on) } }
     NightSleepRows(prefs, settings, scope)
 }
 

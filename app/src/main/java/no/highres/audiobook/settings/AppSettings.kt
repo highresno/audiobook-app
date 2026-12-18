@@ -78,7 +78,9 @@ data class PlaybackPrefs(
     val nightStartHour: Int = NightSleep.DEFAULT_START_HOUR,
     val nightEndHour: Int = NightSleep.DEFAULT_END_HOUR,
     /** The last length picked in the sleep sheet: minutes, [NightSleep.END_OF_CHAPTER], or 0 for none yet. */
-    val lastSleepChoice: Int = 0
+    val lastSleepChoice: Int = 0,
+    /** "Mix with other apps": play alongside another app's audio. Stays on this phone, not in library.json. */
+    val mixWithOthers: Boolean = false
 ) {
     /** Skip lengths moved to the nearest choice Settings offers (a hand-edited backup can hold anything). */
     fun withinChoices(): PlaybackPrefs = copy(
@@ -139,6 +141,7 @@ class AppSettings(private val context: Context) {
         val nightStartHour = intPreferencesKey("sleep_night_start")
         val nightEndHour = intPreferencesKey("sleep_night_end")
         val lastSleepChoice = intPreferencesKey("sleep_last_choice")
+        val mixWithOthers = booleanPreferencesKey("mix_with_others")
     }
 
     /** The stored preferences. A read error (a full or failing disk) gives the defaults instead of a crash. */
@@ -165,7 +168,8 @@ class AppSettings(private val context: Context) {
                 ?: NightSleep.DEFAULT_START_HOUR,
             nightEndHour = it[Keys.nightEndHour]?.takeIf { h -> h in NightSleep.END_HOURS }
                 ?: NightSleep.DEFAULT_END_HOUR,
-            lastSleepChoice = it[Keys.lastSleepChoice] ?: 0
+            lastSleepChoice = it[Keys.lastSleepChoice] ?: 0,
+            mixWithOthers = it[Keys.mixWithOthers] ?: false
         )
     }.distinctUntilChanged()
 
@@ -180,6 +184,8 @@ class AppSettings(private val context: Context) {
     suspend fun setShakeToExtend(on: Boolean) = context.store.edit { it[Keys.shakeToExtend] = on }
 
     suspend fun setFadeOut(on: Boolean) = context.store.edit { it[Keys.fadeOut] = on }
+
+    suspend fun setMixWithOthers(on: Boolean) = context.store.edit { it[Keys.mixWithOthers] = on }
 
     suspend fun setNightSleep(on: Boolean) = context.store.edit { it[Keys.nightSleep] = on }
 
