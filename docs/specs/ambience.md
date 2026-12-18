@@ -13,10 +13,11 @@ Acceptance criteria:
 - [ ] The Speed button shows a small wave icon while ambience plays. Nothing else in the player changes.
 - [ ] Two kinds of ambience:
   - **Sounds**, made by the app itself, work at once and offline: Rain, Fireplace, Wind, Space hum.
-  - **Music**, real CC0 tracks: Sci-fi, Fantasy, Drama, Thriller, Mystery, Calm, plus Forest (a field recording,
-    because a forest can't be made convincingly). Each mood has **3 tracks**, played one after another in a
+  - **Music**: Sci-fi, Fantasy, Drama, Thriller, Mystery, Calm, plus Forest (birds, leaves and a stream).
+    Original tracks made by the repo's own generator (`tools/ambience/compose.py`), so they are CC0 and need no
+    credit; the moods' sources can be swapped for recorded CC0 tracks later by changing the release files. Each mood has **3 tracks**, played one after another in a
     shuffled order; each track fades in and out softly, so the change is a gentle dip, and a 10-hour book doesn't
-    repeat the same 4 minutes. A mood (~8 MB) is
+    repeat the same 4 minutes. A mood (~10 MB) is
     downloaded the first time it is chosen, on Wi-Fi or mobile data, and kept on the phone. While it downloads the
     chip shows a small progress ring; the narration is never held up.
 - [ ] Books can use every ambience. Podcasts offer the Sounds only (Rain, Fireplace, Wind, Space hum).
@@ -69,12 +70,12 @@ Logic the prototype does not show:
 - **Sounds** are synthesised in Kotlin (`AmbienceSynth`, pure and unit-tested): filtered noise for rain and wind,
   brown noise with random crackles for the fireplace, slow detuned sine drones for space hum. Each has slow random
   movement so it never sounds like a short loop. Played through an `AudioTrack` on its own thread.
-- **Music** files are OGG Opus (~96 kb/s, 3–5 min, made loopable), ~2–3 MB each, ~8 MB per mood, ~55 MB for all seven. They are
-  assets on a dedicated GitHub release `ambience-v1` in this repo, with a `ambience.json` manifest (id, file, size,
-  MD5, licence, source link). A download is kept only if its MD5 matches. The app updater (`Releases.parse`) already skips
+- **Music** files are OGG Opus (96 kb/s, 4 min, soft 4 s ends), ~3.5 MB each, ~10 MB per mood, ~72 MB for all
+  seven. The "Ambience music" workflow renders them from `tools/ambience/compose.py` and publishes them as assets on
+  the GitHub release `ambience-v1`, with an `ambience.json` manifest (mood, file, size, MD5, licence, source). A download is kept only if its MD5 matches. The app updater (`Releases.parse`) already skips
   releases whose tag is not `vX.Y.Z` or that have no APK, so it never sees this one.
-- Licences: only CC0 tracks (no credit needed). Their sources are listed in `ambience.json` and in
-  `docs/ambience-sources.md`, so they can be checked later.
+- Licences: CC0 only (no credit needed). The source of each track is in `ambience.json` and
+  `docs/ambience-sources.md`.
 - Music plays through a second, small ExoPlayer with `REPEAT_MODE_ONE`, `handleAudioFocus = false`, usage MEDIA,
   content type MUSIC. Its volume = ambience volume × the voice's sleep-fade volume.
 - Ambience volume is applied after the voice's own Sound effects, so voice boost, EQ and even volume shape only the
@@ -95,7 +96,8 @@ Files to touch:
 - `drive/LibrarySnapshot.kt`, `drive/DriveSync.kt`: two new defaulted fields per book and podcast.
 - `ui/player/PlayerSheets.kt` (Ambience part), `ui/podcasts/PodcastSheets.kt`, `ui/you/SettingsSections.kt` (Downloaded ambience row).
 - `res/values/strings.xml`, `GLOSSARY.md` (Ambience row), `SPEC.md` (one line under Player, after Magnus's go).
-- Release `ambience-v1` with the 21 tracks and `ambience.json`; `docs/ambience-sources.md`.
+- `tools/ambience/compose.py` and `.github/workflows/ambience.yml` (renders the 21 tracks and publishes release
+  `ambience-v1` with `ambience.json`); `docs/ambience-sources.md`.
 
 Reused from the app: the speed sheet's Sound part and `SoundChoices` pattern (remembered per item), `ToggleRow`,
 `Segmented`, `SleepTimerLogic.volume`, `Md5`, OkHttp client, the episode download's progress style.
@@ -112,6 +114,6 @@ Risks:
 - Generated sounds are made on paper; they will need tuning by ear on the phone (like `SoundProfile`).
 - Genre data from the catalogues is uneven ("Fiction" alone is common), so many books will land on Off; the
   genre is editable for that reason.
-- Picking 21 good CC0 tracks takes judgement; Magnus should hear them before the release is final.
+- The music is generated, not played by people; Magnus should hear it, and any mood can be replaced later.
 - A second audio stream costs some battery; small for an AudioTrack, a bit more for Opus decoding.
 - Some Bluetooth car units mix two streams oddly; ambience volume is easy to set to 0 per book.
