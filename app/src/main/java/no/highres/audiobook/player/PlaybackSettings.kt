@@ -18,7 +18,9 @@ data class PlaybackSettings(
     /** The last length picked in the sleep sheet: minutes, [NightSleep.END_OF_CHAPTER], or 0 for none yet. */
     val lastSleepChoice: Int = 0,
     /** Books without their own ambience choice get one from their genre. */
-    val automaticAmbience: Boolean = false
+    val automaticAmbience: Boolean = false,
+    /** Keep playing alongside music or other audio from another app, instead of pausing (no audio focus). */
+    val mixWithOthers: Boolean = false
 ) {
     companion object {
         fun from(p: PlaybackPrefs) = PlaybackSettings(
@@ -31,7 +33,8 @@ data class PlaybackSettings(
             nightStartHour = p.nightStartHour,
             nightEndHour = p.nightEndHour,
             lastSleepChoice = p.lastSleepChoice,
-            automaticAmbience = p.automaticAmbience
+            automaticAmbience = p.automaticAmbience,
+            mixWithOthers = p.mixWithOthers
         )
     }
 }
