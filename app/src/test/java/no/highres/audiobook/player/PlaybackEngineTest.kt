@@ -230,12 +230,12 @@ class PlaybackEngineTest {
         assertTrue(await { engine.load("a", play = false) })
         assertEquals(Ambience.RAIN, ambience.shown)
         assertEquals(0.4f, ambience.gain, 0.001f)
-        assertEquals(false, ambience.playing)
+        assertEquals(false, ambience.sounding)
 
         engine.togglePlay()
-        runUntil { ambience.playing }
+        runUntil { ambience.sounding }
         engine.togglePlay()
-        runUntil { !ambience.playing }
+        runUntil { !ambience.sounding }
 
         engine.setAmbience(AmbienceChoice(AmbienceRules.OFF, 40))
         assertEquals(null, ambience.shown)
@@ -260,13 +260,13 @@ class PlaybackEngineTest {
         addBook("a", listOf(3_000), chapters = listOf(1_500L, 3_000L))
         runBlocking { db.books().setAmbience("a", Ambience.WIND.stored, 20) }
         assertTrue(await { engine.load("a", play = true) })
-        runUntil { ambience.playing }
+        runUntil { ambience.sounding }
         engine.setSleepEndOfChapter()
         runUntil { !engine.player.playWhenReady }
         idleMainLooper()
         // The timer's reset of the voice's volume must not bring the ambience back up.
-        assertEquals(0f, ambience.fade, 0f)
-        runUntil { !ambience.playing }
+        assertEquals(0f, ambience.lastFade, 0f)
+        runUntil { !ambience.sounding }
     }
 
     @Test
@@ -282,8 +282,8 @@ class PlaybackEngineTest {
     private class RecordingAmbience : AmbienceOutput {
         var shown: Ambience? = null
         var gain = 0f
-        var playing = false
-        var fade = 1f
+        var sounding = false
+        var lastFade = 1f
 
         override fun show(ambience: Ambience?, gain: Float) {
             shown = ambience
@@ -291,11 +291,11 @@ class PlaybackEngineTest {
         }
 
         override fun setPlaying(playing: Boolean) {
-            this.playing = playing
+            sounding = playing
         }
 
         override fun setFade(fade: Float) {
-            this.fade = fade
+            lastFade = fade
         }
 
         override fun release() = Unit
