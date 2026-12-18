@@ -57,7 +57,8 @@ fun AmbienceSection(
     choice: AmbienceChoice,
     resolved: ResolvedAmbience,
     isEpisode: Boolean,
-    onChoice: (AmbienceChoice) -> Unit
+    onChoice: (AmbienceChoice) -> Unit,
+    onPreviewVolume: (Int) -> Unit = {}
 ) {
     val container = LocalContainer.current
     val c = Theme.colors
@@ -121,10 +122,13 @@ fun AmbienceSection(
         }
         ThinSlider(
             value = volume.toFloat(),
-            onValueChange = { volume = it.toInt().coerceIn(0, 100) },
+            onValueChange = {
+                volume = it.toInt().coerceIn(0, 100)
+                onPreviewVolume(volume)
+            },
             look = SliderLook.CONTROL,
-            // Heard and saved when let go, so a drag writes the database once.
-            onValueChangeFinished = { onChoice(choice.copy(stored = chosen.stored, volume = volume)) },
+            // Heard while dragging, saved once when let go. Only the volume: a mood Auto picked stays Auto.
+            onValueChangeFinished = { onChoice(choice.copy(volume = volume)) },
             valueRange = 0f..100f,
             modifier = Modifier.padding(horizontal = Space.s5).semantics { stateDescription = spoken }
         )

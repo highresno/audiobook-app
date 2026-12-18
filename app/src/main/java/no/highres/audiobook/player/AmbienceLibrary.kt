@@ -71,13 +71,26 @@ class AmbienceLibrary(context: Context) {
         lock.withLock {
             if (tracks(mood).isNotEmpty()) return@withLock true
             set(mood, AmbienceDownload.Downloading(0f))
-            val ok = try {
-                fetch(mood)
+            var ok = false
+            var finished = false
+            try {
+                ok = fetch(mood)
+                finished = true
             } catch (e: IOException) {
-                false
+                finished = true
+            } finally {
+                // Stopped half-way (the listener picked something else): not failed, just not here yet.
+                if (!ok) dir.listFiles { f -> f.name.endsWith(".part") }?.forEach { it.delete() }
+                set(
+                    mood,
+                    when {
+                        ok -> AmbienceDownload.Ready
+                        finished -> AmbienceDownload.Failed
+                        else -> AmbienceDownload.Missing
+                    }
+                )
+                _bytes.value = sizeOnDisk()
             }
-            set(mood, if (ok) AmbienceDownload.Ready else AmbienceDownload.Failed)
-            _bytes.value = sizeOnDisk()
             ok
         }
     }
@@ -135,7 +148,8 @@ class AmbienceLibrary(context: Context) {
 
     private fun set(mood: Ambience, state: AmbienceDownload) = _states.update { it + (mood to state) }
 
-    private fun sizeOnDisk(): Long = dir.listFiles()?.filter { it.isFile }?.sumOf { it.length() } ?: 0L
+    private fun sizeOnDisk(): Long =
+        dir.listFiles()?.filter { it.isFile && !it.name.endsWith(".part") }?.sumOf { it.length() } ?: 0L
 
     companion object {
         /** The release that holds the music. Tags that are not `vX.Y.Z` are skipped by the app updater. */

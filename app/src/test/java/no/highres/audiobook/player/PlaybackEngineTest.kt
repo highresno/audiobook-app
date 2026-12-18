@@ -52,6 +52,7 @@ class PlaybackEngineTest {
     private lateinit var scope: CoroutineScope
     private lateinit var engine: PlaybackEngine
     private val clock = FakeClock(true)
+    private val ambience = RecordingAmbience()
 
     @Before
     fun setUp() {
@@ -78,6 +79,7 @@ class PlaybackEngineTest {
             PlaybackSettings(smartRewind = false),
             UpNext(db.queue()),
             SessionRecorder(db.sessions(), scope),
+            ambienceOut = ambience,
             playerBuilder = { ctx -> ExoPlayer.Builder(ctx, renderers).setClock(clock) }
         )
     }
@@ -219,6 +221,84 @@ class PlaybackEngineTest {
         runUntil { loaded != null }
         assertEquals(null, engine.loadedId())
         assertEquals(0, engine.player.mediaItemCount)
+    }
+
+    @Test
+    fun ambienceFollowsTheNarration() {
+        addBook("a", listOf(5_000))
+        runBlocking { db.books().setAmbience("a", Ambience.RAIN.stored, 40) }
+        assertTrue(await { engine.load("a", play = false) })
+        assertEquals(Ambience.RAIN, ambience.shown)
+        assertEquals(0.4f, ambience.gain, 0.001f)
+        assertEquals(false, ambience.playing)
+
+        engine.togglePlay()
+        runUntil { ambience.playing }
+        engine.togglePlay()
+        runUntil { !ambience.playing }
+
+        engine.setAmbience(AmbienceChoice(AmbienceRules.OFF, 40))
+        assertEquals(null, ambience.shown)
+        runUntil { book("a").ambience == AmbienceRules.OFF }
+    }
+
+    @Test
+    fun automaticAmbienceComesFromTheGenreUntilTheListenerChooses() {
+        addBook("a", listOf(5_000))
+        runBlocking { db.books().setGenre("a", "Fiction / Fantasy / Epic") }
+        engine.settings = PlaybackSettings(smartRewind = false, automaticAmbience = true)
+        assertTrue(await { engine.load("a", play = false) })
+        assertEquals(Ambience.FANTASY, ambience.shown)
+        assertTrue(engine.state.value!!.ambience.auto)
+
+        engine.settings = PlaybackSettings(smartRewind = false, automaticAmbience = false)
+        assertEquals(null, ambience.shown)
+    }
+
+    @Test
+    fun theSleepTimerStopsVoiceAndAmbienceTogether() {
+        addBook("a", listOf(3_000), chapters = listOf(1_500L, 3_000L))
+        runBlocking { db.books().setAmbience("a", Ambience.WIND.stored, 20) }
+        assertTrue(await { engine.load("a", play = true) })
+        runUntil { ambience.playing }
+        engine.setSleepEndOfChapter()
+        runUntil { !engine.player.playWhenReady }
+        idleMainLooper()
+        // The timer's reset of the voice's volume must not bring the ambience back up.
+        assertEquals(0f, ambience.fade, 0f)
+        runUntil { !ambience.playing }
+    }
+
+    @Test
+    fun unloadingSilencesTheAmbience() {
+        addBook("a", listOf(5_000))
+        runBlocking { db.books().setAmbience("a", Ambience.RAIN.stored, 20) }
+        assertTrue(await { engine.load("a", play = false) })
+        await { engine.unloadIf { true } }
+        assertEquals(null, ambience.shown)
+    }
+
+    /** Remembers what the engine last asked of the ambience. */
+    private class RecordingAmbience : AmbienceOutput {
+        var shown: Ambience? = null
+        var gain = 0f
+        var playing = false
+        var fade = 1f
+
+        override fun show(ambience: Ambience?, gain: Float) {
+            shown = ambience
+            this.gain = gain
+        }
+
+        override fun setPlaying(playing: Boolean) {
+            this.playing = playing
+        }
+
+        override fun setFade(fade: Float) {
+            this.fade = fade
+        }
+
+        override fun release() = Unit
     }
 
     // --- helpers ---

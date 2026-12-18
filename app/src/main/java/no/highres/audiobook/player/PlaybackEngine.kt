@@ -41,6 +41,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeoutOrNull
 import no.highres.audiobook.R
 import no.highres.audiobook.auto.CoverProvider
 import no.highres.audiobook.data.Chapter
@@ -633,24 +634,36 @@ class PlaybackEngine(
         publish()
     }
 
-    private var measuringLoudnessOf: String? = null
+    /** Books whose level was measured (or tried) since the app started: each is tried once. */
+    private val loudnessTried = mutableSetOf<String>()
 
     /** A book's narration level is measured once, the first time it has ambience, so the ambience can match it. */
     private fun measureLoudnessIfNeeded(it: PlayableItem) {
-        if (it.isEpisode || it.loudnessDb != null || measuringLoudnessOf == it.id) return
-        measuringLoudnessOf = it.id
+        if (it.isEpisode || it.loudnessDb != null || !loudnessTried.add(it.id)) return
         scope.launch {
-            val db = runCatching { measureLoudness(it.id) }.getOrNull()
-            measuringLoudnessOf = null
+            val db = withTimeoutOrNull(LOUDNESS_TIMEOUT_MS) { runCatching { measureLoudness(it.id) }.getOrNull() }
             // The item watcher brings the saved level back into the loaded item, and applies it.
             if (db != null) store.saveLoudness(it.id, db)
         }
     }
 
+    /**
+     * Set when the sleep timer stops playing: the ambience stays silent until the next Play, instead of coming back
+     * up for a moment when the timer resets the volume.
+     */
+    private var ambienceHeld = false
+
     /** The narration's volume, and the ambience's with it, so the sleep timer's fade lowers both. */
     private fun setVoiceVolume(volume: Float) {
         player.volume = volume
-        ambienceOut.setFade(volume)
+        if (!ambienceHeld) ambienceOut.setFade(volume)
+    }
+
+    /** The volume slider moving in the speed sheet: heard at once, saved by [setAmbience] when let go. */
+    fun previewAmbienceVolume(volume: Int) {
+        val it = item ?: return
+        val resolved = AmbienceRules.resolve(it.ambience, settings.automaticAmbience, it.genre, it.isEpisode)
+        ambienceOut.show(resolved.ambience, AmbienceRules.gain(volume, it.loudnessDb))
     }
 
     private fun applySound(choices: SoundChoices) {
@@ -1125,6 +1138,8 @@ class PlaybackEngine(
         item?.let { sessions.start(it.id, position()) }
         if (pendingStartMs != null && pendingPlayingSince == null) pendingPlayingSince = SystemClock.elapsedRealtime()
         startNightSleepIfDue()
+        ambienceHeld = false
+        ambienceOut.setFade(player.volume)
         ambienceOut.setPlaying(true)
         if (sleepMode != SleepTimerMode.Off && settings.shake) shake.start()
         lastTickAt = SystemClock.elapsedRealtime()
@@ -1205,6 +1220,9 @@ class PlaybackEngine(
                 val total = knownDuration()
                 val atBookEnd = it != null && !it.isEpisode && total > 0 && total - position() <= AT_END_MS
                 stopReason = if (atBookEnd) SessionEnd.FINISHED else SessionEnd.SLEEP_TIMER
+                // Voice and ambience stop together.
+                ambienceOut.setFade(0f)
+                ambienceHeld = true
                 player.pause()
                 setSleep(SleepTimerMode.Off)
                 stoppedBySleep = true
@@ -1375,6 +1393,9 @@ class PlaybackEngine(
 
     companion object {
         private const val TICK_MS = 500L
+
+        /** Measuring a book's level reads a minute of audio; a stuck decoder must not keep it going. */
+        private const val LOUDNESS_TIMEOUT_MS = 30_000L
         private const val SAVE_EVERY_MS = 5_000L
         private const val VOICE_BOOST_GAIN_MB = 600
         private const val RESTART_WITHIN_MS = 5_000L

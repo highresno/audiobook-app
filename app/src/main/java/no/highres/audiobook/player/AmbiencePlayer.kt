@@ -41,7 +41,9 @@ class AmbiencePlayer(
 
     override fun show(ambience: Ambience?, gain: Float) {
         this.gain = gain
-        if (ambience == wanted) {
+        // The same ambience: only the volume changes, unless it isn't sounding yet (a music download that failed
+        // and is tried again).
+        if (ambience == wanted && (current != null || ambience == null || !playing || download?.isActive == true)) {
             applyVolumes()
             return
         }
@@ -196,10 +198,17 @@ class AmbiencePlayer(
             val block = ShortArray(BLOCK_SHORTS)
             try {
                 while (running) {
+                    // Only writes while the track plays, so a write never waits on a paused track and release()
+                    // always gets through.
+                    if (track.playState != AudioTrack.PLAYSTATE_PLAYING) {
+                        Thread.sleep(IDLE_MS)
+                        continue
+                    }
                     synth.fill(block)
-                    // Blocks while the track is paused and full; stop() on release lets it return.
                     if (track.write(block, 0, block.size) < 0) break
                 }
+            } catch (_: InterruptedException) {
+                // Released while idle.
             } finally {
                 runCatching { track.release() }
             }
@@ -225,7 +234,10 @@ class AmbiencePlayer(
 
         override fun release() {
             running = false
+            runCatching { track.pause() }
+            runCatching { track.flush() }
             runCatching { track.stop() }
+            writer.interrupt()
         }
     }
 
@@ -268,5 +280,8 @@ class AmbiencePlayer(
         /** About a quarter second of audio per write, and twice that in the track's buffer. */
         private const val BLOCK_SHORTS = 4_096
         private const val BUFFER_BYTES = 44_100
+
+        /** How often the writer looks again while the sound is paused. */
+        private const val IDLE_MS = 50L
     }
 }

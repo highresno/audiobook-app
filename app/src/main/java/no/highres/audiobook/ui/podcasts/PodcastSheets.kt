@@ -195,7 +195,8 @@ private fun PodcastAudioSheet(p: Podcast, onDismiss: () -> Unit) {
                 } else {
                     container.appScope.launch { container.db.podcasts().setAmbience(p.id, it.stored, it.volume) }
                 }
-            }
+            },
+            onPreviewVolume = { v -> if (live) engine.previewAmbienceVolume(v) }
         )
     )
 }

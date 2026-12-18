@@ -93,7 +93,13 @@ fun SpeedSheet(now: NowPlaying, onDismiss: () -> Unit) {
         onVoiceBoost = engine::setVoiceBoost,
         onSound = engine::setSound,
         onDismiss = onDismiss,
-        ambience = AmbienceSheetPart(now.item.ambience, now.ambience, now.item.isEpisode, engine::setAmbience)
+        ambience = AmbienceSheetPart(
+            now.item.ambience,
+            now.ambience,
+            now.item.isEpisode,
+            engine::setAmbience,
+            engine::previewAmbienceVolume
+        )
     )
 }
 
@@ -102,7 +108,8 @@ class AmbienceSheetPart(
     val choice: AmbienceChoice,
     val resolved: ResolvedAmbience,
     val isEpisode: Boolean,
-    val onChoice: (AmbienceChoice) -> Unit
+    val onChoice: (AmbienceChoice) -> Unit,
+    val onPreviewVolume: (Int) -> Unit = {}
 )
 
 /**
@@ -189,7 +196,7 @@ fun AudioSettingsSheet(
             onSelect = { i -> pick(choices.copy(eq = presets[i])) },
             modifier = Modifier.padding(horizontal = Space.s5, vertical = Space.s2)
         )
-        ambience?.let { AmbienceSection(it.choice, it.resolved, it.isEpisode, it.onChoice) }
+        ambience?.let { AmbienceSection(it.choice, it.resolved, it.isEpisode, it.onChoice, it.onPreviewVolume) }
         Text(
             footer,
             style = Theme.type.caption,

@@ -10,7 +10,7 @@ Prototype: none. Ambience is a new part of the existing speed sheet, built from 
 Acceptance criteria:
 - [ ] The speed sheet (player, and a podcast's settings) has an **Ambience** part under Sound: a row of choices and
       one **Volume** slider. Default for every book and podcast: **Off**.
-- [ ] The Speed button shows a small wave icon while ambience plays. Nothing else in the player changes.
+- [ ] The Speed button shows a small wave icon while the item has ambience on. Nothing else in the player changes.
 - [ ] Two kinds of ambience:
   - **Sounds**, made by the app itself, work at once and offline: Rain, Fireplace, Wind, Space hum.
   - **Music**: Sci-fi, Fantasy, Drama, Thriller, Mystery, Calm, plus Forest (birds, leaves and a stream).
@@ -40,12 +40,13 @@ Acceptance criteria:
 - [ ] Switching to another book or episode switches to that item's ambience (or silence) with a short crossfade.
 - [ ] Ambience never asks for audio focus of its own and never pauses other apps; it follows the narration's focus.
       (The "mix with other apps" switch from the other thread applies to the whole app unchanged.)
-- [ ] Settings gets one row, "Downloaded ambience", showing the space the music takes, with "Remove" (Settings has
-      no Storage part today; the row goes with the download settings).
+- [ ] Settings → Playback, under Automatic ambience: a "Downloaded ambience" row with the space the music takes,
+      and "Remove". Shown only when something is downloaded.
 - [ ] No network or a failed download: the chip shows "Couldn't download – Tap to retry"; nothing else changes.
 
 Out of scope:
-- Ducking (lowering ambience while the narrator speaks): Magnus chose even level only.
+- Ducking (lowering ambience while the narrator speaks): Magnus chose even level only. Ambience also doesn't
+  duck for a navigation prompt (the narration does); it is quiet already.
 - Automatic ambience for podcasts.
 - Ambience per chapter, several layers at once, a custom mixer, the listener's own music files.
 - Ambience in the home widget or in Android Auto's browse tree (it still plays in the car, chosen on the phone).
@@ -61,7 +62,7 @@ Logic the prototype does not show:
   | mystery, detective, noir, whodunit | Mystery |
   | nature, outdoors, wilderness | Forest |
   | romance, feel-good, humor, humour, cozy | Calm |
-  | drama, literary fiction, historical fiction, war, family | Drama |
+  | drama, literary, historical fiction, family saga, fiction / war | Drama |
   | anything else (non-fiction, biography, self-help, business…) | Off |
 - Loudness: on first play the app decodes three 20 s pieces spread over the book (MediaExtractor + MediaCodec, off
   the main thread), takes their RMS level and stores it as `Book.loudnessDb`. Ambience gain = slider × a factor that
