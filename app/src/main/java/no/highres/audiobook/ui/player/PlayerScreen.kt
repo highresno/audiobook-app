@@ -1,10 +1,7 @@
 package no.highres.audiobook.ui.player
 
-import android.content.Context
-import android.media.MediaRouter2
 import android.os.Build
 import androidx.activity.compose.BackHandler
-import androidx.annotation.RequiresApi
 import androidx.annotation.StringRes
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
@@ -15,6 +12,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.indication
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -37,13 +36,13 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -62,7 +61,6 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
@@ -79,12 +77,16 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import java.io.File
+import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
+import no.highres.audiobook.AppContainer
 import no.highres.audiobook.PlayerRequest
 import no.highres.audiobook.R
 import no.highres.audiobook.player.NowPlaying
+import no.highres.audiobook.player.PlayableItem
 import no.highres.audiobook.player.SleepTimerMode
+import no.highres.audiobook.player.chapterAt
 import no.highres.audiobook.ui.LocalContainer
 import no.highres.audiobook.ui.book.EditBookSheet
 import no.highres.audiobook.ui.components.CoverImage
@@ -94,9 +96,12 @@ import no.highres.audiobook.ui.components.ProgressLine
 import no.highres.audiobook.ui.components.RoundTextButton
 import no.highres.audiobook.ui.components.SliderLook
 import no.highres.audiobook.ui.components.ThinSlider
+import no.highres.audiobook.ui.components.Toast
+import no.highres.audiobook.ui.components.ToastAction
 import no.highres.audiobook.ui.components.generatedCoverTint
 import no.highres.audiobook.ui.components.rememberSlowBuffering
 import no.highres.audiobook.ui.format.clock
+import no.highres.audiobook.ui.format.hoursMinutes
 import no.highres.audiobook.ui.format.speedLabel
 import no.highres.audiobook.ui.format.timeLeftMs
 import no.highres.audiobook.ui.podcasts.EditPodcastSheet
@@ -122,7 +127,6 @@ private enum class PlayerSheet {
     TRANSCRIPT,
     MORE,
     BOOKMARKS,
-    BOOKMARK_ADDED,
     UP_NEXT,
     HISTORY,
     EDIT
@@ -130,7 +134,7 @@ private enum class PlayerSheet {
 
 /** Full-screen player: big cover, chapter-relative scrubber, three round controls, speed and sleep. */
 @Composable
-fun PlayerScreen(now: NowPlaying, onClose: () -> Unit, opening: Boolean = true) {
+fun PlayerScreen(now: NowPlaying, onClose: () -> Unit, onOpenItem: (PlayableItem) -> Unit, opening: Boolean = true) {
     // The player takes its accent from the cover, so the play button, scrubber and active controls match what plays.
     // The accent is dark on the light theme and light on the dark one, so the ink on it flips the same way.
     val cover = rememberCoverColors(now.item.artwork)
@@ -140,14 +144,21 @@ fun PlayerScreen(now: NowPlaying, onClose: () -> Unit, opening: Boolean = true) 
     val colors = base.copy(accent = accent, accentStrong = accent, onAccent = onAccent)
     CompositionLocalProvider(LocalColors provides colors) {
         MaterialTheme(colorScheme = MaterialTheme.colorScheme.copy(primary = accent, onPrimary = onAccent)) {
-            PlayerBody(now, cover, onClose, opening)
+            PlayerBody(now, cover, onClose, onOpenItem, opening)
         }
     }
 }
 
 @Composable
-private fun PlayerBody(now: NowPlaying, cover: CoverColors, onClose: () -> Unit, opening: Boolean) {
-    val engine = LocalContainer.current.engine
+private fun PlayerBody(
+    now: NowPlaying,
+    cover: CoverColors,
+    onClose: () -> Unit,
+    onOpenItem: (PlayableItem) -> Unit,
+    opening: Boolean
+) {
+    val container = LocalContainer.current
+    val engine = container.engine
     // Composed after the screens underneath, so Back closes the player first, not a search or list it covers.
     BackHandler(enabled = opening) { onClose() }
     // A light tick under the thumb confirms play, pause and skips, also with the eyes closed in bed.
@@ -155,9 +166,7 @@ private fun PlayerBody(now: NowPlaying, cover: CoverColors, onClose: () -> Unit,
     val tick = { haptics.performHapticFeedback(HapticFeedbackType.VirtualKey) }
     val prefs by LocalContainer.current.playbackPrefs.collectAsState()
     val c = Theme.colors
-    val pillOutline = c.accent.copy(alpha = PILL_OUTLINE_ALPHA)
     var sheet by rememberSaveable { mutableStateOf<PlayerSheet?>(null) }
-    var bookmarkAt by rememberSaveable { mutableLongStateOf(0L) }
     // The widget's sleep button opens the player with the sleep timer sheet.
     val request by LocalContainer.current.playerRequest.collectAsState()
     val requests = LocalContainer.current.playerRequest
@@ -181,6 +190,25 @@ private fun PlayerBody(now: NowPlaying, cover: CoverColors, onClose: () -> Unit,
     val inChapter = (now.positionMs - start).coerceIn(0L, length)
     val fraction = if (lengthUnknown) 0f else dragging ?: (inChapter.toFloat() / length)
     val shownPos = if (lengthUnknown) now.positionMs else (fraction * length).toLong()
+
+    /** A big jump the listener made can be a slip of the thumb: Undo takes them back to where they were. */
+    fun offerUndo(id: String, beforeMs: Long, toMs: Long) {
+        if (abs(toMs - beforeMs) < BIG_JUMP_MS) return
+        container.toasts.show(
+            Toast(R.string.toast_jumped, text = clock(toMs), icon = R.drawable.ic_arrow_back_up, undo = {
+                if (engine.loadedId() == id) engine.seekTo(beforeMs)
+            })
+        )
+    }
+
+    /** A chapter or bookmark was picked: it plays from there. */
+    fun playFrom(positionMs: Long) {
+        val id = now.item.id
+        val before = now.positionMs
+        container.appScope.launch { engine.playAt(id, positionMs) }
+        offerUndo(id, before, positionMs)
+        sheet = null
+    }
 
     // Drag the player down to close it, as on iOS: it follows the finger and closes past a quarter of the screen
     // or on a quick flick; otherwise it springs back. The chevron does the same for TalkBack and one tap.
@@ -263,25 +291,37 @@ private fun PlayerBody(now: NowPlaying, cover: CoverColors, onClose: () -> Unit,
                     )
                 }
             }
-            Text(
-                now.item.title,
-                style = Theme.type.titleMd,
-                color = c.text,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth()
-            )
-            if (now.item.subtitle.isNotBlank()) {
+            // The title leads to the book's or podcast's own page.
+            Column(
+                Modifier
+                    .clip(RoundedCornerShape(Radius.md))
+                    .clickable(
+                        role = Role.Button,
+                        onClickLabel = stringResource(
+                            if (now.item.isEpisode) R.string.open_podcast else R.string.open_book
+                        )
+                    ) { onOpenItem(now.item) }
+                    .padding(horizontal = Space.s3, vertical = Space.s1),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
                 Text(
-                    now.item.subtitle,
-                    style = Theme.type.body,
-                    color = c.textMuted,
+                    now.item.title,
+                    style = Theme.type.titleMd,
+                    color = c.text,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth()
+                    textAlign = TextAlign.Center
                 )
+                if (now.item.subtitle.isNotBlank()) {
+                    Text(
+                        now.item.subtitle,
+                        style = Theme.type.body,
+                        color = c.textMuted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        textAlign = TextAlign.Center
+                    )
+                }
             }
             if (now.playbackError) {
                 Text(
@@ -293,7 +333,7 @@ private fun PlayerBody(now: NowPlaying, cover: CoverColors, onClose: () -> Unit,
                     modifier = Modifier.fillMaxWidth().padding(top = Space.s2)
                 )
             } else if (now.item.isEpisode && now.item.publishedAt != null && chapter == null) {
-                // The prototype's date pill: when the episode came out.
+                // When the episode came out. Plain text: it opens nothing.
                 val day = dayText(now.item.publishedAt)
                 if (day.isNotEmpty()) {
                     Text(
@@ -301,29 +341,11 @@ private fun PlayerBody(now: NowPlaying, cover: CoverColors, onClose: () -> Unit,
                         style = Theme.type.small,
                         color = c.textMuted,
                         maxLines = 1,
-                        modifier = Modifier
-                            .padding(top = Space.s2)
-                            .clip(RoundedCornerShape(Radius.full))
-                            .border(LineWidth.hairline, pillOutline, RoundedCornerShape(Radius.full))
-                            .padding(horizontal = Space.s3, vertical = Space.s1)
+                        modifier = Modifier.padding(top = Space.s2)
                     )
                 }
             } else if (chapter != null) {
-                Text(
-                    stringResource(R.string.chapter_pill, chapter.title, clock(inChapter), clock(length)),
-                    style = Theme.type.small,
-                    color = c.textMuted,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier
-                        .padding(top = Space.s2)
-                        .clip(RoundedCornerShape(Radius.full))
-                        .border(LineWidth.hairline, pillOutline, RoundedCornerShape(Radius.full))
-                        .clickable(role = Role.Button, onClickLabel = stringResource(R.string.chapters)) {
-                            sheet = PlayerSheet.CHAPTERS
-                        }
-                        .padding(horizontal = Space.s3, vertical = Space.s1)
-                )
+                ChapterPill(chapter.title, onClick = { sheet = PlayerSheet.CHAPTERS })
             }
             val scrubState = stringResource(R.string.scrubber_state, clock(shownPos), clock(length))
             ThinSlider(
@@ -335,7 +357,14 @@ private fun PlayerBody(now: NowPlaying, cover: CoverColors, onClose: () -> Unit,
                 },
                 onValueChangeFinished = {
                     val frozen = dragChapter
-                    dragging?.let { f -> frozen?.let { (s0, len) -> engine.seekTo(s0 + (f * len).toLong()) } }
+                    dragging?.let { f ->
+                        frozen?.let { (s0, len) ->
+                            val target = s0 + (f * len).toLong()
+                            val before = now.positionMs
+                            engine.seekTo(target)
+                            offerUndo(now.item.id, before, target)
+                        }
+                    }
                     dragging = null
                     dragChapter = null
                 },
@@ -346,8 +375,25 @@ private fun PlayerBody(now: NowPlaying, cover: CoverColors, onClose: () -> Unit,
                     // TalkBack reads where you are in time, not a percentage.
                     .semantics { stateDescription = scrubState }
             )
-            Row(Modifier.fillMaxWidth()) {
-                Text(clock(shownPos), style = Theme.type.mono, color = c.textMuted, modifier = Modifier.weight(1f))
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(clock(shownPos), style = Theme.type.mono, color = c.textMuted, maxLines = 1)
+                // Beside the chapter's own time: how much of the whole book or episode is left.
+                Text(
+                    if (chapter != null && now.durationMs > 0) {
+                        stringResource(
+                            if (now.item.isEpisode) R.string.left_in_episode else R.string.left_in_book,
+                            hoursMinutes(timeLeftMs(now.durationMs - start - shownPos, now.speed))
+                        )
+                    } else {
+                        ""
+                    },
+                    style = Theme.type.caption,
+                    color = c.textMuted,
+                    textAlign = TextAlign.Center,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f).padding(horizontal = Space.s2)
+                )
                 if (!lengthUnknown) {
                     Text(
                         stringResource(R.string.time_left_short, clock(timeLeftMs(length - shownPos, now.speed))),
@@ -406,15 +452,15 @@ private fun PlayerBody(now: NowPlaying, cover: CoverColors, onClose: () -> Unit,
                     icon = if (ambienceOn) R.drawable.ic_wave_sine else null,
                     label = if (ambienceOn) stringResource(R.string.ambience_on_speed, speedLabel(now.speed)) else null
                 ) { sheet = PlayerSheet.SPEED }
-                // Android's own output switcher (phone, earbuds, car, speakers). Only Android 14+ lets apps open it.
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                    val context = LocalContext.current
-                    BottomPill(
-                        text = null,
-                        icon = R.drawable.ic_cast,
-                        label = stringResource(R.string.audio_output),
-                        active = false
-                    ) { showOutputSwitcher(context) }
+                // One tap marks the place and changes nothing else; a note can be added from the toast.
+                BottomPill(
+                    text = null,
+                    icon = R.drawable.ic_bookmark,
+                    label = stringResource(R.string.add_bookmark),
+                    active = false
+                ) {
+                    haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+                    container.appScope.launch { addBookmark(container, now) }
                 }
                 BottomPill(
                     text = when {
@@ -440,10 +486,7 @@ private fun PlayerBody(now: NowPlaying, cover: CoverColors, onClose: () -> Unit,
             now.chapters,
             now.chapterIndex,
             images = now.chapterImages,
-            onPick = {
-                engine.seekToChapter(it)
-                sheet = null
-            },
+            onPick = { i -> now.chapters.getOrNull(i)?.let { playFrom(it.startMs) } },
             onDismiss = { sheet = null },
             onRename = if (now.item.isEpisode) {
                 null
@@ -456,29 +499,27 @@ private fun PlayerBody(now: NowPlaying, cover: CoverColors, onClose: () -> Unit,
 
         PlayerSheet.MORE -> MoreSheet(
             now,
-            onChapters = { sheet = PlayerSheet.CHAPTERS },
-            onTranscript = { sheet = PlayerSheet.TRANSCRIPT },
-            onBookmarks = { sheet = PlayerSheet.BOOKMARKS },
-            onAddBookmark = { at ->
-                haptics.performHapticFeedback(HapticFeedbackType.Confirm)
-                bookmarkAt = at
-                sheet = PlayerSheet.BOOKMARK_ADDED
-            },
-            onUpNext = { sheet = PlayerSheet.UP_NEXT },
-            onHistory = { sheet = PlayerSheet.HISTORY },
-            onEdit = { sheet = PlayerSheet.EDIT },
+            MoreActions(
+                onTranscript = { sheet = PlayerSheet.TRANSCRIPT },
+                onBookmarks = { sheet = PlayerSheet.BOOKMARKS },
+                onUpNext = { sheet = PlayerSheet.UP_NEXT },
+                onHistory = { sheet = PlayerSheet.HISTORY },
+                onEdit = { sheet = PlayerSheet.EDIT }
+            ),
             onDismiss = { sheet = null }
         )
 
         PlayerSheet.TRANSCRIPT -> TranscriptSheet(now, onDismiss = { sheet = null })
 
-        PlayerSheet.BOOKMARKS -> BookmarksSheet(now, onDismiss = { sheet = null })
-
-        PlayerSheet.BOOKMARK_ADDED -> BookmarkAddedSheet(now, bookmarkAt, onDismiss = { sheet = null })
+        PlayerSheet.BOOKMARKS -> BookmarksSheet(now, onPick = { playFrom(it) }, onDismiss = { sheet = null })
 
         PlayerSheet.UP_NEXT -> UpNextSheet(onPlaying = { sheet = null }, onDismiss = { sheet = null })
 
-        PlayerSheet.HISTORY -> HistorySheet(now.item.id, onDismiss = { sheet = null })
+        PlayerSheet.HISTORY -> HistorySheet(
+            now.item.id,
+            onWentBack = { sheet = null },
+            onDismiss = { sheet = null }
+        )
 
         PlayerSheet.EDIT -> EditFromPlayer(now, onDismiss = { sheet = null })
 
@@ -577,6 +618,9 @@ private fun PastelWash(cover: CoverColors, artwork: String?, title: String) {
 /** A pale tint of the generated cover's colour, for books without an image. */
 private fun generatedWash(title: String): Color = lerp(generatedCoverTint(title), Color.White, GENERATED_WASH_MIX)
 
+/** A jump of this much or more gets an Undo: the skip buttons never do. */
+private const val BIG_JUMP_MS = 60_000L
+
 /** Dragged further down than this share of the screen, the player closes when let go. */
 private const val CLOSE_FRACTION = 0.25f
 
@@ -630,10 +674,72 @@ private fun BottomPill(
     }
 }
 
-/** Opens Android's output picker: phone speaker, earbuds, car or speakers. */
-@RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
-private fun showOutputSwitcher(context: Context) {
-    MediaRouter2.getInstance(context).showSystemOutputSwitcher()
+/** The chapter playing now. Opens the chapter list, which the small arrow says. */
+@Composable
+private fun ChapterPill(title: String, onClick: () -> Unit) {
+    val c = Theme.colors
+    val shape = RoundedCornerShape(Radius.full)
+    val interaction = remember { MutableInteractionSource() }
+    // The whole 48 dp height takes the tap; the pill inside stays slim.
+    Box(
+        Modifier
+            .heightIn(min = TouchTarget)
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                role = Role.Button,
+                onClickLabel = stringResource(R.string.chapters),
+                onClick = onClick
+            ),
+        contentAlignment = Alignment.Center
+    ) {
+        Row(
+            Modifier
+                .clip(shape)
+                .border(LineWidth.hairline, c.accent.copy(alpha = PILL_OUTLINE_ALPHA), shape)
+                .indication(interaction, ripple())
+                .padding(start = Space.s3, end = Space.s2, top = Space.s1, bottom = Space.s1),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(Space.s1)
+        ) {
+            Text(
+                title,
+                style = Theme.type.small,
+                color = c.textMuted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false)
+            )
+            Icon(
+                painterResource(R.drawable.ic_chevron_right),
+                null,
+                tint = c.textMuted,
+                modifier = Modifier.size(IconSize.xs)
+            )
+        }
+    }
+}
+
+/** Marks where the book or episode is now, and says so with a way to add a note. */
+private suspend fun addBookmark(container: AppContainer, now: NowPlaying) {
+    val at = container.engine.position()
+    val chapter = now.chapters.getOrNull(chapterAt(now.chapters.map { it.startMs }, at))
+    val place = listOf(chapter?.title ?: now.item.title, clock(at)).joinToString(" · ")
+    // The item can vanish at the same moment (an unsubscribe, a feed refresh): say so instead of crashing.
+    val id = runCatching { container.bookmarks.add(now.item.id, now.item.isEpisode, at) }.getOrNull()
+    container.toasts.show(
+        if (id == null) {
+            Toast(R.string.toast_bookmark_failed, icon = R.drawable.ic_alert_triangle)
+        } else {
+            Toast(
+                R.string.bookmark_added,
+                icon = R.drawable.ic_bookmark,
+                action = ToastAction(R.string.add_note) {
+                    container.bookmarkNote.value = NewBookmark(id, now.item.isEpisode, place)
+                }
+            )
+        }
+    )
 }
 
 /** Bar above the tabs while something is loaded. Tap opens the player. */
@@ -714,4 +820,8 @@ fun MiniPlayer(now: NowPlaying, onOpen: () -> Unit) {
 /** Why the audio stopped: no connection for a stream (Play tries again), or a file that can't be played. */
 @StringRes
 fun playbackErrorText(now: NowPlaying): Int =
-    if (now.playbackOffline) R.string.playback_offline else R.string.playback_error
+    when {
+        now.playbackOffline && now.isPlaying -> R.string.playback_waiting
+        now.playbackOffline -> R.string.playback_offline
+        else -> R.string.playback_error
+    }

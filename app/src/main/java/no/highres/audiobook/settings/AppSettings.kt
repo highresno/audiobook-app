@@ -73,7 +73,7 @@ data class PlaybackPrefs(
     val booksPerRow: Int = 2,
     /** Covers side by side in Podcasts. 1 shows a list with small covers. */
     val podcastsPerRow: Int = 1,
-    /** "Sleep timer at night": these stay on this phone and are not in library.json. */
+    /** "Sleep timer at night": pressing play between the two hours starts the timer with the last length. */
     val nightSleep: Boolean = false,
     val nightStartHour: Int = NightSleep.DEFAULT_START_HOUR,
     val nightEndHour: Int = NightSleep.DEFAULT_END_HOUR,
@@ -243,6 +243,10 @@ class AppSettings(private val context: Context) {
             it[Keys.booksPerRow] = prefs.booksPerRow
             it[Keys.podcastsPerRow] = prefs.podcastsPerRow
             it[Keys.automaticAmbience] = prefs.automaticAmbience
+            it[Keys.nightSleep] = prefs.nightSleep
+            it[Keys.nightStartHour] = prefs.nightStartHour
+            it[Keys.nightEndHour] = prefs.nightEndHour
+            it[Keys.lastSleepChoice] = prefs.lastSleepChoice
             it[Keys.wifiOnly] = wifiOnly
             // Only the choices Settings offers; anything else in a hand-edited backup means never.
             it[Keys.removePlayedAfterDays] =

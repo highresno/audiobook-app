@@ -87,7 +87,13 @@ fun ListRow(
                 overflow = TextOverflow.Ellipsis
             )
             if (subtitle != null) {
-                Text(subtitle, style = Theme.type.caption, color = c.textMuted, maxLines = 1)
+                Text(
+                    subtitle,
+                    style = Theme.type.caption,
+                    color = c.textMuted,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
         }
         trailing()

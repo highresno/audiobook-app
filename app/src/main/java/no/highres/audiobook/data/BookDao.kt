@@ -11,6 +11,13 @@ import no.highres.audiobook.player.FileDurations
 
 @Dao
 interface BookDao {
+    /** Finished books whose audio is both on the phone and in Drive, with the room they take: they can be freed. */
+    @Query(
+        "SELECT b.id AS id, b.title AS title, SUM(f.sizeBytes) AS bytes FROM books b JOIN book_files f " +
+            "ON f.bookId = b.id WHERE b.status = 'FINISHED' AND b.storage = 'BACKED_UP' GROUP BY b.id"
+    )
+    fun observeFreeable(): Flow<List<FreeableBook>>
+
     @Query("SELECT * FROM books ORDER BY COALESCE(lastPlayedAt, 0) DESC, addedAt DESC")
     fun observeAll(): Flow<List<Book>>
 
@@ -263,3 +270,6 @@ data class SavedSpot(val id: Long, val positionMs: Long)
 
 /** A History entry's span, for moving it when file lengths are corrected. */
 data class SavedSpan(val id: Long, val fromMs: Long, val toMs: Long)
+
+/** A finished book that can leave the phone, and how much room it takes. */
+data class FreeableBook(val id: String, val title: String, val bytes: Long)

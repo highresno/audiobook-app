@@ -18,10 +18,12 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
@@ -46,12 +48,14 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.flow.Flow
 import no.highres.audiobook.R
 import no.highres.audiobook.data.Book
 import no.highres.audiobook.data.BookStatus
 import no.highres.audiobook.net.online
 import no.highres.audiobook.player.NowPlaying
 import no.highres.audiobook.ui.LocalContainer
+import no.highres.audiobook.ui.components.ContinueRow
 import no.highres.audiobook.ui.components.CoverImage
 import no.highres.audiobook.ui.components.GhostRow
 import no.highres.audiobook.ui.components.GhostTile
@@ -76,7 +80,7 @@ import no.highres.audiobook.ui.theme.Theme
 import no.highres.audiobook.ui.theme.TouchTarget
 
 enum class LibraryFilter(val label: Int) {
-    ALL(R.string.filter_all),
+    UNFINISHED(R.string.filter_unfinished),
     IN_PROGRESS(R.string.filter_in_progress),
     NOT_STARTED(R.string.filter_not_started),
     FINISHED(R.string.filter_finished),
@@ -85,7 +89,12 @@ enum class LibraryFilter(val label: Int) {
 }
 
 @Composable
-fun LibraryScreen(onImport: () -> Unit, onOpenBook: (String) -> Unit, onPlay: (String) -> Unit) {
+fun LibraryScreen(
+    toTop: Flow<Any>,
+    onImport: () -> Unit,
+    onOpenBook: (String) -> Unit,
+    onPlay: (String) -> Unit
+) {
     val container = LocalContainer.current
     val books by remember { container.db.books().observeAll() }.collectAsState(initial = null)
     // The order shown, kept while the screen is open (see StableOrder).
@@ -93,7 +102,7 @@ fun LibraryScreen(onImport: () -> Unit, onOpenBook: (String) -> Unit, onPlay: (S
     // The position ticks twice a second while playing. Only the Continue card reads it, so the grid stays still.
     val nowState = container.engine.state.collectAsState()
     val nowId by remember { derivedStateOf { nowState.value?.item?.id } }
-    var filter by rememberSaveable { mutableStateOf(LibraryFilter.ALL) }
+    var filter by rememberSaveable { mutableStateOf(LibraryFilter.UNFINISHED) }
     var showFilter by rememberSaveable { mutableStateOf(false) }
     var author by rememberSaveable { mutableStateOf<String?>(null) }
     var searching by rememberSaveable { mutableStateOf(false) }
@@ -128,8 +137,11 @@ fun LibraryScreen(onImport: () -> Unit, onOpenBook: (String) -> Unit, onPlay: (S
         EmptyLibrary(onImport)
         return
     }
-    val continueBook = all.firstOrNull { it.id == nowId && it.status != BookStatus.FINISHED }
-        ?: all.firstOrNull { it.status == BookStatus.IN_PROGRESS && it.storage.hasAudio }
+    // The mini player already holds the book that is loaded, so the card is only for another one.
+    val continueBook = all.firstOrNull { it.status == BookStatus.IN_PROGRESS && it.storage.hasAudio }
+        ?.takeIf { it.id != nowId }
+    val grid = rememberLazyGridState()
+    LaunchedEffect(toTop) { toTop.collect { grid.animateScrollToItem(0) } }
 
     val searchActive = searching && query.isNotBlank()
     val shown: List<Book> = if (searching) {
@@ -140,6 +152,7 @@ fun LibraryScreen(onImport: () -> Unit, onOpenBook: (String) -> Unit, onPlay: (S
 
     LazyVerticalGrid(
         columns = GridCells.Fixed(perRow),
+        state = grid,
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(
             start = Space.s5,
@@ -176,7 +189,7 @@ fun LibraryScreen(onImport: () -> Unit, onOpenBook: (String) -> Unit, onPlay: (S
         }
         if (continueBook != null && !searching) {
             item(span = { GridItemSpan(maxLineSpan) }) {
-                ContinueCard(continueBook, nowState, onOpen = { onOpenBook(continueBook.id) }, onPlay = {
+                ContinueCard(continueBook, onOpen = { onOpenBook(continueBook.id) }, onPlay = {
                     onPlay(continueBook.id)
                 })
             }
@@ -246,14 +259,15 @@ fun LibraryScreen(onImport: () -> Unit, onOpenBook: (String) -> Unit, onPlay: (S
             items(shown, key = { it.id }) { b ->
                 BookTile(b, active = nowId == b.id, asRow = asRows, onClick = { onOpenBook(b.id) })
             }
-            if (!searching && filter == LibraryFilter.ALL) {
+            // Only when nothing is left to listen to: otherwise + at the top is the one way to import.
+            if (!searching && filter == LibraryFilter.UNFINISHED && shown.isEmpty()) {
                 item {
                     val title = stringResource(R.string.import_audiobook)
                     val hint = stringResource(R.string.import_hint)
                     if (asRows) GhostRow(title, hint, onImport) else GhostTile(title, hint, onImport)
                 }
             }
-            if (shown.isEmpty() && (searchActive || (!searching && filter != LibraryFilter.ALL))) {
+            if (shown.isEmpty() && (searchActive || (!searching && filter != LibraryFilter.UNFINISHED))) {
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     Text(
                         if (searchActive) {
@@ -294,8 +308,8 @@ fun LibraryScreen(onImport: () -> Unit, onOpenBook: (String) -> Unit, onPlay: (S
 
 /** The books a filter shows. Authors shows one author's books once one is picked. */
 private fun filteredBooks(all: List<Book>, filter: LibraryFilter, author: String?): List<Book> = when (filter) {
-    // As in the prototype, All is about what's next: finished books live under Finished (and in search).
-    LibraryFilter.ALL -> all.filter { it.status != BookStatus.FINISHED }
+    // About what's next: finished books live under Finished (and in search).
+    LibraryFilter.UNFINISHED -> all.filter { it.status != BookStatus.FINISHED }
 
     LibraryFilter.IN_PROGRESS -> all.filter { it.status == BookStatus.IN_PROGRESS }
 
@@ -326,61 +340,20 @@ private fun Header(onImport: () -> Unit, onSearch: () -> Unit) {
     }
 }
 
+/** The last book that was listened to, when the player holds something else. */
 @Composable
-private fun ContinueCard(book: Book, nowState: State<NowPlaying?>, onOpen: () -> Unit, onPlay: () -> Unit) {
-    val c = Theme.colors
-    val now = nowState.value
-    val isThis = now?.item?.id == book.id
-    val position = if (isThis) now!!.positionMs else book.positionMs
-    val chapterTitle = if (isThis) now!!.chapter?.title else null
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(Radius.lg))
-            .background(c.surface)
-            .clickable(role = Role.Button, onClick = onOpen)
-            .padding(Space.s3),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(Space.s4)
-    ) {
-        CoverImage(book.coverPath, book.title, Modifier.size(CoverSize.row))
-        Column(Modifier.weight(1f)) {
-            val playing = isThis && now!!.isPlaying
-            Text(
-                stringResource(if (playing) R.string.now_playing else R.string.library_continue),
-                style = Theme.type.label,
-                color = c.textMuted
-            )
-            Text(
-                book.title,
-                style = Theme.type.titleSm,
-                color = c.text,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Text(
-                listOfNotNull(
-                    chapterTitle,
-                    stringResource(R.string.time_left, hoursMinutes(timeLeftMs(book.durationMs - position, book.speed)))
-                ).joinToString(" · "),
-                style = Theme.type.caption,
-                color = c.textMuted,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Spacer(Modifier.size(Space.s3))
-            ProgressLine(
-                if (book.durationMs > 0) position.toFloat() / book.durationMs else 0f,
-                active = isThis && now!!.isPlaying
-            )
-        }
-        PlayButton(
-            playing = isThis && now!!.isPlaying,
-            label = stringResource(if (isThis && now!!.isPlaying) R.string.pause else R.string.play),
-            onClick = onPlay,
-            size = 48.dp
-        )
-    }
+private fun ContinueCard(book: Book, onOpen: () -> Unit, onPlay: () -> Unit) {
+    val left = hoursMinutes(timeLeftMs(book.durationMs - book.positionMs, book.speed))
+    ContinueRow(
+        artwork = book.coverPath,
+        title = book.title,
+        // What is left comes first: the end of a long line is what gets cut.
+        detail = listOf(stringResource(R.string.time_left, left), book.author).filter { it.isNotBlank() }
+            .joinToString(" · "),
+        fraction = if (book.durationMs > 0) book.positionMs.toFloat() / book.durationMs else 0f,
+        onOpen = onOpen,
+        onPlay = onPlay
+    )
 }
 
 @Composable

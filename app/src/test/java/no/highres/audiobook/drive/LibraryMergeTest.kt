@@ -163,4 +163,14 @@ class LibraryMergeTest {
         val old = """{"version":1,"savedAt":1,"books":[]}"""
         assertEquals(emptyList<SnapshotRemoval>(), LibrarySnapshotJson.decode(old)?.removed)
     }
+
+    @Test
+    fun whatOnlyTheOtherPhoneHeardInAPodcastIsKept() {
+        fun heard(guid: String, at: Long) = SnapshotEpisode(guid = guid, audioUrl = "https://x/$guid", positionMs = at)
+        val mine = snap("new", podcasts = listOf(podcast("p1").copy(episodes = listOf(heard("a", 50)))))
+        val theirs =
+            snap("old", podcasts = listOf(podcast("p1").copy(episodes = listOf(heard("a", 10), heard("b", 20)))))
+        val merged = LibraryMerge.merge(mine, theirs).podcasts.single().episodes
+        assertEquals(listOf("a" to 50L, "b" to 20L), merged.map { it.guid to it.positionMs })
+    }
 }

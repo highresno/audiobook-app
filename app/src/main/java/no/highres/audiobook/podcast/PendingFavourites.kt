@@ -47,9 +47,7 @@ object FavouriteRestore {
         val byAddress = stored.groupBy { EpisodeMatch.addressKey(it.audioUrl) }
         val out = mutableMapOf<String, Long>()
         for (f in favourites) {
-            val id = PodcastIds.episodeId(podcastId, f.guid).takeIf { it in ids }
-                ?: byAddress[EpisodeMatch.addressKey(f.audioUrl)]?.firstOrNull()?.id
-                ?: continue
+            val id = EpisodeMatch.find(podcastId, f.guid, f.audioUrl, ids, byAddress) ?: continue
             out[id] = maxOf(out[id] ?: 0L, f.at)
         }
         return out

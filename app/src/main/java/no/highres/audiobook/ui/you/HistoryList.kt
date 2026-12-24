@@ -7,6 +7,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -24,6 +25,8 @@ import no.highres.audiobook.ui.LocalContainer
 import no.highres.audiobook.ui.components.ListRow
 import no.highres.audiobook.ui.components.Sheet
 import no.highres.audiobook.ui.components.SmallButton
+import no.highres.audiobook.ui.components.Toast
+import no.highres.audiobook.ui.components.ToastHost
 import no.highres.audiobook.ui.format.hoursMinutes
 import no.highres.audiobook.ui.podcasts.dayText
 import no.highres.audiobook.ui.theme.Space
@@ -49,9 +52,15 @@ fun rememberHistory(itemId: String? = null, limit: Int = Int.MAX_VALUE): List<Hi
     return events
 }
 
-/** Rows of History: time of day, what happened, the item and day, and Go back. */
+/** Rows of History: what happened, when, in which item, and Go back. */
 @Composable
-fun HistoryRows(events: List<HistoryEvent>, showTitle: Boolean, onWentBack: () -> Unit) {
+fun HistoryRows(
+    events: List<HistoryEvent>,
+    showTitle: Boolean,
+    onWentBack: () -> Unit,
+    /** Shown in a sheet, so a note about a Go back that failed shows there too. */
+    inSheet: Boolean = false
+) {
     val container = LocalContainer.current
     val context = LocalContext.current
     // The phone's own 12- or 24-hour clock.
@@ -66,23 +75,35 @@ fun HistoryRows(events: List<HistoryEvent>, showTitle: Boolean, onWentBack: () -
         ListRow(
             title = what,
             subtitle = listOfNotNull(
-                e.title.takeIf { showTitle },
-                stringResource(R.string.history_when, dayText(e.atMs), time)
+                stringResource(R.string.history_when, dayText(e.atMs), time),
+                e.title.takeIf { showTitle }
             ).joinToString(" · ")
         ) {
             SmallButton(stringResource(R.string.go_back), onClick = {
                 container.appScope.launch {
-                    if (container.engine.goBack(e.itemId, e.goBackMs)) onWentBack()
+                    if (container.engine.playAt(e.itemId, e.goBackMs)) {
+                        onWentBack()
+                    } else {
+                        container.toasts.show(
+                            Toast(
+                                R.string.cant_go_back,
+                                text = e.title,
+                                icon = R.drawable.ic_alert_triangle,
+                                inSheet = inSheet
+                            )
+                        )
+                    }
                 }
             })
         }
     }
 }
 
-/** The player's History: big moves in what is playing now, each with Go back. */
+/** History of one item (from the player), or of everything when [itemId] is null (from You), each with Go back. */
 @Composable
-fun HistorySheet(itemId: String, onDismiss: () -> Unit) {
-    val events = rememberHistory(itemId, limit = SHEET_LIMIT)
+fun HistorySheet(itemId: String?, onWentBack: () -> Unit, onDismiss: () -> Unit) {
+    val container = LocalContainer.current
+    val events = rememberHistory(itemId, limit = if (itemId == null) ALL_LIMIT else ITEM_LIMIT)
     Sheet(onDismiss, title = stringResource(R.string.history)) {
         val list = events ?: return@Sheet
         if (list.isEmpty()) {
@@ -94,8 +115,14 @@ fun HistorySheet(itemId: String, onDismiss: () -> Unit) {
             )
             return@Sheet
         }
-        HistoryRows(list, showTitle = false, onWentBack = onDismiss)
+        HistoryRows(list, showTitle = itemId == null, onWentBack = onWentBack, inSheet = true)
+        ToastHost(
+            container.toasts,
+            Modifier.align(Alignment.CenterHorizontally).padding(top = Space.s2),
+            inSheet = true
+        )
     }
 }
 
-private const val SHEET_LIMIT = 8
+private const val ITEM_LIMIT = 8
+private const val ALL_LIMIT = 40

@@ -53,6 +53,14 @@ class DriveApi(
     suspend fun findOrCreateFolder(name: String, parentId: String?): DriveFile =
         findFolder(name, parentId) ?: createFolder(name, parentId)
 
+    /** Gives a file or folder a new name. Its id, contents and place stay the same. */
+    suspend fun rename(id: String, name: String): DriveFile = parseFile(
+        call(
+            Request.Builder().url("$API/files/$id?fields=$FIELDS")
+                .patch("""{"name":${jsonString(name)}}""".toRequestBody(JSON_MIME))
+        )
+    )
+
     suspend fun findFile(name: String, parentId: String): DriveFile? =
         list("trashed=false and name='${escape(name)}' and '$parentId' in parents").firstOrNull()
 

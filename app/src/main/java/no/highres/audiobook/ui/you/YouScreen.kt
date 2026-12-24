@@ -11,9 +11,13 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -37,14 +41,18 @@ import no.highres.audiobook.stats.Stats
 import no.highres.audiobook.ui.LocalContainer
 import no.highres.audiobook.ui.components.Group
 import no.highres.audiobook.ui.components.IconAction
+import no.highres.audiobook.ui.components.ListRow
 import no.highres.audiobook.ui.theme.Space
 import no.highres.audiobook.ui.theme.Theme
 
 @Composable
-fun YouScreen(onOpenPlayer: () -> Unit, onOpenSettings: () -> Unit) {
+fun YouScreen(toTop: Flow<Any>, onOpenPlayer: () -> Unit, onOpenSettings: () -> Unit) {
     val container = LocalContainer.current
     val c = Theme.colors
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+    val scroll = rememberScrollState()
+    LaunchedEffect(toTop) { toTop.collect { scroll.animateScrollTo(0) } }
+    var historyOpen by rememberSaveable { mutableStateOf(false) }
+    Column(Modifier.fillMaxSize().verticalScroll(scroll)) {
         Row(
             Modifier.fillMaxWidth().padding(start = Space.s5, end = Space.s2, top = Space.s4, bottom = Space.s2),
             verticalAlignment = Alignment.CenterVertically
@@ -69,14 +77,35 @@ fun YouScreen(onOpenPlayer: () -> Unit, onOpenSettings: () -> Unit) {
                 Stats.compute(sessions, System.currentTimeMillis(), ZoneId.systemDefault(), open)
             }.conflate().flowOn(Dispatchers.Default).distinctUntilChanged()
         }.collectAsState(initial = null)
+        // Only when Drive needs the listener; when all is well, Settings has the details.
+        DriveAttentionSection()
         stats?.let { StatsSection(it) }
-        val history = rememberHistory(limit = YOU_HISTORY_LIMIT)
+        // One more than is shown, to know whether there is more to see.
+        val history = rememberHistory(limit = YOU_HISTORY_SHOWN + 1)
         if (!history.isNullOrEmpty()) {
             SectionTitle(stringResource(R.string.history))
-            Group { HistoryRows(history, showTitle = true, onWentBack = onOpenPlayer) }
+            Group {
+                HistoryRows(history.take(YOU_HISTORY_SHOWN), showTitle = true, onWentBack = onOpenPlayer)
+                if (history.size > YOU_HISTORY_SHOWN) {
+                    ListRow(
+                        stringResource(R.string.see_all_plain),
+                        titleColor = c.accent,
+                        onClick = { historyOpen = true }
+                    )
+                }
+            }
         }
-        DriveStatusSection()
         Spacer(Modifier.height(Space.s8))
+    }
+    if (historyOpen) {
+        HistorySheet(
+            itemId = null,
+            onWentBack = {
+                historyOpen = false
+                onOpenPlayer()
+            },
+            onDismiss = { historyOpen = false }
+        )
     }
 }
 
@@ -96,7 +125,7 @@ internal fun SectionTitle(text: String) {
 
 private const val STATS_DAYS = 400L
 private const val DAY_MS = 24 * 60 * 60 * 1000L
-private const val YOU_HISTORY_LIMIT = 4
+private const val YOU_HISTORY_SHOWN = 3
 
 /** Emits today's date, and again each time the day changes. */
 private fun dayChanges(): Flow<LocalDate> = flow {

@@ -2,6 +2,7 @@ package no.highres.audiobook.drive
 
 import android.content.Context
 import android.util.Log
+import androidx.core.content.edit
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import java.io.File
@@ -11,6 +12,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import no.highres.audiobook.AppContainer
 import no.highres.audiobook.AudiobookApp
+import no.highres.audiobook.data.Book
 import no.highres.audiobook.data.StorageState
 
 /**
@@ -55,6 +57,7 @@ class LibraryBackupWorker(context: Context, params: WorkerParameters) : Coroutin
                     books.setCoverDrive(b.id, uploaded.id, cover)
                 } || imagesLeft
             }
+            renameFolders(books.all(), api)
             // Custom podcast images live next to library.json; episodes never go to Drive.
             val podcasts = container.db.podcasts()
             for (p in podcasts.all()) {
@@ -154,6 +157,28 @@ class LibraryBackupWorker(context: Context, params: WorkerParameters) : Coroutin
     }
 
     /**
+     * A book given another title gets its Drive folder renamed to match, so the folder can be recognised there. The
+     * name last given is remembered, so nothing is asked of Drive when no title changed. Never stops the backup.
+     */
+    private suspend fun renameFolders(books: List<Book>, api: DriveApi) {
+        val names = applicationContext.getSharedPreferences(FOLDER_NAMES, Context.MODE_PRIVATE)
+        for (b in books) {
+            val folder = b.driveFolderId ?: continue
+            val name = DriveSync.folderName(b)
+            if (names.getString(folder, null) == name) continue
+            try {
+                val now = api.getFile(folder) ?: continue
+                if (now.name != name) api.rename(folder, name)
+                names.edit { putString(folder, name) }
+            } catch (e: DriveAuthException) {
+                throw e
+            } catch (e: IOException) {
+                Log.w(TAG, "Couldn't rename a book's Drive folder", e)
+            }
+        }
+    }
+
+    /**
      * Runs one image upload. Returns false when it should be tried again later (a network or server error).
      * A file Drive refuses (4xx) is skipped until the next backup, so it can never block library.json.
      */
@@ -173,6 +198,7 @@ class LibraryBackupWorker(context: Context, params: WorkerParameters) : Coroutin
     private companion object {
         const val TAG = "LibraryBackup"
         const val MAX_ATTEMPTS = 8
+        const val FOLDER_NAMES = "drive_folder_names"
 
         /** How many times to read and merge again when another phone wrote library.json at the same moment. */
         const val WRITE_ROUNDS = 3

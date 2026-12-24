@@ -17,15 +17,13 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import no.highres.audiobook.R
-import no.highres.audiobook.ui.components.Group
 import no.highres.audiobook.ui.components.IconAction
-import no.highres.audiobook.ui.components.ListRow
 import no.highres.audiobook.ui.theme.Space
 import no.highres.audiobook.ui.theme.Theme
 
 /**
  * Everything that is set once and rarely changed, one step under the You tab, so You itself stays about listening:
- * the app's update first, then Playback, Appearance, Google Drive, Podcasts, Devices, Updates and About.
+ * the app's update first, then Playback, Appearance, Google Drive, Podcasts and Devices.
  */
 @Composable
 fun SettingsScreen(onBack: () -> Unit) {
@@ -44,21 +42,12 @@ fun SettingsScreen(onBack: () -> Unit) {
             modifier = Modifier.padding(horizontal = Space.s5).semantics { heading() }
         )
         // The update comes first, so a new version is one tap away from the gear on You.
-        UpdateCard()
+        UpdatesSection()
         PlaybackSection()
         AppearanceSection()
         DriveSettingsSection()
         PodcastsSection()
         ResumeSection()
-        UpdatesSection()
-        SectionTitle(stringResource(R.string.about))
-        Group {
-            ListRow(
-                title = stringResource(R.string.android_auto),
-                subtitle = stringResource(R.string.android_auto_hint),
-                icon = R.drawable.ic_car
-            )
-        }
         Spacer(Modifier.height(Space.s8))
     }
 }

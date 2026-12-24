@@ -47,15 +47,24 @@ import no.highres.audiobook.ui.theme.Radius
 import no.highres.audiobook.ui.theme.Space
 import no.highres.audiobook.ui.theme.Theme
 
+/** What a toast offers besides Undo, such as "Add note". */
+class ToastAction(
+    @param:StringRes val label: Int,
+    /** Runs in the app's scope, so it finishes even if the screen goes away. */
+    val run: suspend () -> Unit
+)
+
 /** A short note at the bottom of the screen, with Undo when the action can be taken back. */
 class Toast(
     @param:StringRes val title: Int,
     val text: String? = null,
     @param:DrawableRes val icon: Int = R.drawable.ic_circle_check,
-    /** Puts things back as they were. Runs in the app's scope, so it finishes even if the screen goes away. */
-    val undo: (suspend () -> Unit)? = null,
+    /** Puts things back as they were. */
+    undo: (suspend () -> Unit)? = null,
     /** Shown inside the open sheet it came from, which would otherwise cover it. */
-    val inSheet: Boolean = false
+    val inSheet: Boolean = false,
+    /** The toast's one button: Undo unless something else is given. */
+    val action: ToastAction? = undo?.let { ToastAction(R.string.undo, it) }
 )
 
 /** Holds the one toast showing now. A new toast replaces the old one, as in the prototype. */
@@ -71,10 +80,10 @@ class Toaster(private val scope: CoroutineScope) {
         _current.compareAndSet(toast, null)
     }
 
-    fun undo(toast: Toast) {
+    fun act(toast: Toast) {
         dismiss(toast)
-        val action = toast.undo ?: return
-        scope.launch { action() }
+        val action = toast.action ?: return
+        scope.launch { action.run() }
     }
 }
 
@@ -83,19 +92,25 @@ class Toaster(private val scope: CoroutineScope) {
  * host shows toasts from the screen; a sheet's host ([inSheet]) shows the ones from inside that sheet.
  */
 @Composable
-fun ToastHost(toaster: Toaster, modifier: Modifier = Modifier, inSheet: Boolean = false) {
+fun ToastHost(
+    toaster: Toaster,
+    modifier: Modifier = Modifier,
+    inSheet: Boolean = false,
+    /** For a sheet that others open on top of and return to: it shows their toasts too. */
+    everyToast: Boolean = false
+) {
     val toast by toaster.current.collectAsState()
-    val shown = toast?.takeIf { it.inSheet == inSheet }
+    val shown = toast?.takeIf { everyToast || it.inSheet == inSheet }
     // Someone who asked Android for more time to act (Accessibility > Time to take action) gets it here too.
     val accessibility = LocalAccessibilityManager.current
     LaunchedEffect(shown) {
         if (shown != null) {
-            val base = if (shown.undo != null) UNDO_SHOWN_MS else SHOWN_MS
+            val base = if (shown.action != null) ACTION_SHOWN_MS else SHOWN_MS
             val wait = accessibility?.calculateRecommendedTimeoutMillis(
                 base,
                 containsIcons = true,
                 containsText = true,
-                containsControls = shown.undo != null
+                containsControls = shown.action != null
             ) ?: base
             delay(wait)
             toaster.dismiss(shown)
@@ -111,12 +126,12 @@ fun ToastHost(toaster: Toaster, modifier: Modifier = Modifier, inSheet: Boolean 
         exit = fadeOut(tween(Motion.MICRO)),
         modifier = modifier
     ) {
-        ToastPill(last, onUndo = { toaster.undo(last) })
+        ToastPill(last, onAction = { toaster.act(last) })
     }
 }
 
 @Composable
-private fun ToastPill(toast: Toast, onUndo: () -> Unit) {
+private fun ToastPill(toast: Toast, onAction: () -> Unit) {
     val c = Theme.colors
     val shape = RoundedCornerShape(Radius.full)
     Row(
@@ -124,7 +139,7 @@ private fun ToastPill(toast: Toast, onUndo: () -> Unit) {
             .widthIn(max = 420.dp)
             .background(c.surfaceOverlay, shape)
             .border(LineWidth.hairline, c.border, shape)
-            .padding(start = Space.s4, end = if (toast.undo != null) Space.s1 else Space.s4)
+            .padding(start = Space.s4, end = if (toast.action != null) Space.s1 else Space.s4)
             .semantics { liveRegion = LiveRegionMode.Polite },
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(Space.s2)
@@ -138,11 +153,11 @@ private fun ToastPill(toast: Toast, onUndo: () -> Unit) {
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f, fill = false).padding(vertical = Space.s3)
         )
-        if (toast.undo != null) TextAction(stringResource(R.string.undo), onUndo)
+        toast.action?.let { TextAction(stringResource(it.label), onAction) }
     }
 }
 
 private const val SHOWN_MS = 3_000L
 
-/** Long enough to find Undo; TalkBack users get the same time. */
-private const val UNDO_SHOWN_MS = 5_000L
+/** Long enough to find the button; TalkBack users get the same time. */
+private const val ACTION_SHOWN_MS = 5_000L

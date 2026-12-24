@@ -22,7 +22,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import kotlinx.coroutines.launch
 import no.highres.audiobook.R
-import no.highres.audiobook.data.FavouriteEpisode
+import no.highres.audiobook.data.EpisodeWithPodcast
 import no.highres.audiobook.ui.LocalContainer
 import no.highres.audiobook.ui.components.CoverImage
 import no.highres.audiobook.ui.components.IconAction
@@ -86,7 +86,7 @@ fun FavouritesSheet(onPlaying: () -> Unit, onDismiss: () -> Unit) {
 }
 
 @Composable
-private fun FavouriteListRow(f: FavouriteEpisode, onPlay: () -> Unit, onRemove: () -> Unit) {
+private fun FavouriteListRow(f: EpisodeWithPodcast, onPlay: () -> Unit, onRemove: () -> Unit) {
     val c = Theme.colors
     val e = f.episode
     Row(

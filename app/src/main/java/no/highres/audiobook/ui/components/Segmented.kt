@@ -14,7 +14,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Text
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -23,6 +24,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.sp
 import no.highres.audiobook.ui.theme.LineWidth
 import no.highres.audiobook.ui.theme.Radius
 import no.highres.audiobook.ui.theme.Segment
@@ -74,14 +76,25 @@ fun Segmented(
                         spoken?.getOrNull(i)?.let { said -> Modifier.semantics { contentDescription = said } }
                             ?: Modifier
                     )
-                    .padding(horizontal = Space.s2),
+                    .padding(horizontal = Space.s1),
                 contentAlignment = Alignment.Center
             ) {
-                Text(label, style = Theme.type.bodyStrong, color = if (on) c.text else c.textMuted, maxLines = 1)
+                // With large text a long label gets a little smaller instead of being cut off.
+                BasicText(
+                    label,
+                    style = Theme.type.bodyStrong.copy(color = if (on) c.text else c.textMuted),
+                    maxLines = 1,
+                    autoSize = TextAutoSize.StepBased(
+                        minFontSize = SMALLEST_LABEL,
+                        maxFontSize = Theme.type.bodyStrong.fontSize
+                    )
+                )
             }
         }
     }
 }
+
+private val SMALLEST_LABEL = 9.sp
 
 /**
  * Index of the choice closest to [value], so a value that isn't one of the segments (restored from a backup, say)

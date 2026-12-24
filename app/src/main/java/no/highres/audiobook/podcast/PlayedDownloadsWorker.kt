@@ -33,7 +33,7 @@ class PlayedDownloadsWorker(context: Context, params: WorkerParameters) : Corout
         val keep = setOfNotNull(loaded, container.listening.lastPlayableId())
         PlayedDownloads.toRemove(candidates, days, System.currentTimeMillis(), keep).forEach {
             // Through the container, so an episode that got loaded meanwhile is reloaded as a stream.
-            withContext(Dispatchers.Main) { container.removeEpisodeDownload(it) }
+            withContext(Dispatchers.Main) { container.removeEpisodeDownload(it, byListener = false) }
         }
         return Result.success()
     }

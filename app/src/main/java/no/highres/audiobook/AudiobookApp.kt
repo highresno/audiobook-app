@@ -1,6 +1,9 @@
 package no.highres.audiobook
 
 import android.app.Application
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import no.highres.audiobook.podcast.PlayedDownloadsWorker
 import no.highres.audiobook.update.UpdateWorker
@@ -28,8 +31,13 @@ class AudiobookApp : Application() {
             // Stats look back a year; keep two, then let old listening go.
             container.db.sessions().deleteBefore(System.currentTimeMillis() - KEEP_SESSIONS_MS)
         }
-        // Genres for Automatic ambience, for books imported before genres were kept. One lookup at a time.
-        container.appScope.launch { container.genreFill.fillAll() }
+        // Genres for books imported before genres were kept, one lookup at a time. Only Automatic ambience uses them,
+        // so nothing is asked of the catalogues until it is on.
+        container.appScope.launch {
+            container.settings.playback.map { it.automaticAmbience }.distinctUntilChanged().collectLatest { on ->
+                if (on) container.genreFill.fillAll()
+            }
+        }
         if (container.updater.enabled) {
             UpdateWorker.schedule(this)
             container.appScope.launch { container.updater.check(userAsked = false) }

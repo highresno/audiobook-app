@@ -25,8 +25,9 @@ object History {
 
     /**
      * Newest first. A jump is when listening to an item picks up far from where it last stopped, whether the seek
-     * happened while playing or while paused. The sleep timer stopping is listed too, with Go back to where that
-     * stretch of listening began, so a listener who fell asleep finds their place.
+     * happened while playing or while paused. The sleep timer stopping is listed too, with Go back to where the
+     * timer was last set or extended (the last place the listener was surely awake), or else to where that stretch
+     * of listening began.
      */
     fun events(rows: List<SessionRow>, limit: Int = Int.MAX_VALUE): List<HistoryEvent> {
         val out = mutableListOf<HistoryEvent>()
@@ -47,7 +48,8 @@ object History {
                 }
             }
             if (r.endReason == SessionEnd.SLEEP_TIMER) {
-                out += HistoryEvent(r.itemId, r.title, HistoryEvent.Kind.SLEEP_TIMER, r.endedAt, r.fromMs, r.toMs)
+                val awake = r.awakeMs ?: r.fromMs
+                out += HistoryEvent(r.itemId, r.title, HistoryEvent.Kind.SLEEP_TIMER, r.endedAt, awake, r.toMs)
             }
             last[r.itemId] = r
         }

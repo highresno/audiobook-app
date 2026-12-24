@@ -35,7 +35,8 @@ interface PodcastDao {
     @Query("SELECT * FROM podcasts WHERE id = :id")
     suspend fun get(id: String): Podcast?
 
-    @Query("SELECT * FROM podcasts ORDER BY addedAt")
+    /** In the listener's own order, as the Podcasts tab and the car show them. */
+    @Query("SELECT * FROM podcasts ORDER BY sortOrder, COALESCE(customTitle, title) COLLATE NOCASE")
     suspend fun all(): List<Podcast>
 
     /** Emits when anything that goes into library.json changes, but not on every feed refresh. */
@@ -128,7 +129,7 @@ interface PodcastDao {
             "FROM episodes e JOIN podcasts p ON p.id = e.podcastId " +
             "WHERE e.favouritedAt IS NOT NULL ORDER BY e.favouritedAt DESC"
     )
-    fun observeFavourites(): Flow<List<FavouriteEpisode>>
+    fun observeFavourites(): Flow<List<EpisodeWithPodcast>>
 
     @Query("UPDATE episodes SET favouritedAt = :at WHERE id = :id")
     suspend fun setFavourite(id: String, at: Long?)
@@ -143,6 +144,48 @@ interface PodcastDao {
 
     @Query("SELECT * FROM episodes WHERE id = :id")
     suspend fun episode(id: String): Episode?
+
+    /** Episodes with anything worth keeping in library.json: heard from, played or bookmarked (ADR 0005). */
+    @Query(
+        "SELECT * FROM episodes WHERE podcastId = :podcastId AND (played = 1 OR positionMs > 0 " +
+            "OR id IN (SELECT episodeId FROM episode_bookmarks))"
+    )
+    suspend fun listenedOf(podcastId: String): List<Episode>
+
+    /**
+     * Emits when an episode is started, played or unplayed. The place itself isn't here, or every save while
+     * listening would ask for a backup; a pause asks for one instead.
+     */
+    @Query("SELECT id, played, positionMs > 0 AS started FROM episodes WHERE played = 1 OR positionMs > 0 ORDER BY id")
+    fun observeListenedKey(): Flow<List<ListenedKey>>
+
+    /**
+     * Puts back what library.json knew about an episode, unless it was already listened to here since.
+     */
+    @Query(
+        "UPDATE episodes SET played = :played, positionMs = :positionMs, lastPlayedAt = :playedAt, isNew = 0 " +
+            "WHERE id = :id AND played = 0 AND positionMs = 0 AND lastPlayedAt IS NULL"
+    )
+    suspend fun restoreListening(id: String, played: Boolean, positionMs: Long, playedAt: Long?)
+
+    /** New episodes of every podcast, newest first, with their podcast. */
+    @Query(
+        "SELECT e.*, COALESCE(NULLIF(TRIM(p.customTitle), ''), p.title) AS podcastTitle, " +
+            "COALESCE(p.customImagePath, e.imageUrl, p.imageUrl) AS artwork " +
+            "FROM episodes e JOIN podcasts p ON p.id = e.podcastId " +
+            "WHERE e.isNew = 1 AND e.played = 0 ORDER BY e.publishedAt DESC LIMIT :limit"
+    )
+    fun observeNewEpisodes(limit: Int): Flow<List<EpisodeWithPodcast>>
+
+    /** The episode listened to last, if it is not played to the end, with its podcast. */
+    @Query(
+        "SELECT e.*, COALESCE(NULLIF(TRIM(p.customTitle), ''), p.title) AS podcastTitle, " +
+            "COALESCE(p.customImagePath, e.imageUrl, p.imageUrl) AS artwork " +
+            "FROM episodes e JOIN podcasts p ON p.id = e.podcastId " +
+            "WHERE e.lastPlayedAt IS NOT NULL AND e.played = 0 AND e.positionMs > 0 " +
+            "ORDER BY e.lastPlayedAt DESC LIMIT 1"
+    )
+    fun observeContinue(): Flow<EpisodeWithPodcast?>
 
     @Query("SELECT id FROM episodes WHERE podcastId = :podcastId")
     suspend fun episodeIds(podcastId: String): List<String>
@@ -181,6 +224,10 @@ interface PodcastDao {
     )
     suspend fun updateEpisodeLinks(id: String, chaptersUrl: String?, transcriptUrl: String?, transcriptType: String?)
 
+    /** The feed's text about the episode, written only when it changed. */
+    @Query("UPDATE episodes SET description = :description WHERE id = :id AND description != :description")
+    suspend fun updateEpisodeDescription(id: String, description: String)
+
     /**
      * Keeps feed details fresh for episodes the phone already knows, without touching listening state. The feed's
      * length only fills in an unknown one: a length the player measured is truer than the feed's rounded guess.
@@ -211,6 +258,7 @@ interface PodcastDao {
         known.forEach {
             updateEpisodeFromFeed(it.id, it.title, it.audioUrl, it.mimeType, it.publishedAt, it.imageUrl, it.durationMs)
             updateEpisodeLinks(it.id, it.chaptersUrl, it.transcriptUrl, it.transcriptType)
+            updateEpisodeDescription(it.id, it.description)
         }
         insertEpisodes(fresh)
         gone.chunked(DELETE_CHUNK).forEach { deleteEpisodes(it) }
@@ -226,6 +274,12 @@ interface PodcastDao {
     )
     suspend fun recentlyPlayed(limit: Int): List<Episode>
 
+    /** A podcast's oldest episodes not played yet, for one listened to oldest first (Android Auto). */
+    @Query(
+        "SELECT * FROM episodes WHERE podcastId = :podcastId AND played = 0 ORDER BY publishedAt ASC LIMIT :limit"
+    )
+    suspend fun nextEpisodes(podcastId: String, limit: Int): List<Episode>
+
     /** A podcast's newest episodes (Android Auto). */
     @Query("SELECT * FROM episodes WHERE podcastId = :podcastId ORDER BY publishedAt DESC LIMIT :limit")
     suspend fun newestEpisodes(podcastId: String, limit: Int): List<Episode>
@@ -240,6 +294,10 @@ interface PodcastDao {
     @Query("UPDATE episodes SET played = :played, isNew = 0 WHERE id = :id")
     suspend fun setPlayed(id: String, played: Boolean)
 
+    /** Puts an episode back exactly as it was before it was marked played or unplayed, for Undo. */
+    @Query("UPDATE episodes SET played = :played, positionMs = :positionMs, isNew = :isNew WHERE id = :id")
+    suspend fun restorePlace(id: String, played: Boolean, positionMs: Long, isNew: Boolean)
+
     @Query("UPDATE episodes SET positionMs = :positionMs WHERE id = :id")
     suspend fun setPosition(id: String, positionMs: Long)
 
@@ -249,8 +307,28 @@ interface PodcastDao {
     @Query("UPDATE episodes SET isNew = 0 WHERE podcastId = :podcastId AND isNew = 1")
     suspend fun clearNew(podcastId: String)
 
+    @Query("UPDATE episodes SET isNew = 0 WHERE isNew = 1")
+    suspend fun clearAllNew()
+
+    @Query("UPDATE episodes SET isNew = 0 WHERE id = :id AND isNew = 1")
+    suspend fun clearNewEpisode(id: String)
+
+    @Query("UPDATE episodes SET isNew = 0 WHERE podcastId = :podcastId AND isNew = 1 AND publishedAt < :before")
+    suspend fun clearNewBefore(podcastId: String, before: Long)
+
     @Query("UPDATE episodes SET download = :state, localPath = :localPath WHERE id = :id")
     suspend fun setDownload(id: String, state: DownloadState, localPath: String?)
+
+    /** Queues a download, and remembers whether the app or the listener asked for it. */
+    @Query(
+        "UPDATE episodes SET download = 'QUEUED', localPath = NULL, autoDownloaded = :automatic, " +
+            "downloadDeclined = 0 WHERE id = :id"
+    )
+    suspend fun queueDownload(id: String, automatic: Boolean)
+
+    /** The listener took the download away: "Download new episodes" never fetches this episode again. */
+    @Query("UPDATE episodes SET downloadDeclined = 1 WHERE id = :id")
+    suspend fun declineDownload(id: String)
 
     /**
      * Moves a queued download to downloading in one step. Returns 0 when Remove download (NONE) or a finished
@@ -294,13 +372,16 @@ interface PodcastDao {
 /** A stored episode's id and audio address, for matching feed items (see EpisodeMatch). */
 data class EpisodeAddress(val id: String, val audioUrl: String)
 
-/** A favourite episode with the podcast it belongs to, for the Favourites list. */
-data class FavouriteEpisode(
+/** An episode with the podcast it belongs to, for lists that mix podcasts (Favourites, New episodes, Continue). */
+data class EpisodeWithPodcast(
     @Embedded val episode: Episode,
     val podcastTitle: String,
     /** The listener's own podcast image first, then the episode's, then the feed's, as Up next shows it. */
     val artwork: String?
 )
+
+/** Which episodes were started or played; a change means library.json needs saving. */
+data class ListenedKey(val id: String, val played: Boolean, val started: Boolean)
 
 /** Which episodes are favourites and since when; a change means library.json needs saving. */
 data class FavouriteKey(val id: String, val favouritedAt: Long)

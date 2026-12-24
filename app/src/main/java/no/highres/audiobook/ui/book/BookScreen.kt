@@ -51,7 +51,6 @@ import no.highres.audiobook.ui.components.PrimaryButton
 import no.highres.audiobook.ui.components.RoundAction
 import no.highres.audiobook.ui.components.Sheet
 import no.highres.audiobook.ui.components.TextAction
-import no.highres.audiobook.ui.components.Toast
 import no.highres.audiobook.ui.format.clock
 import no.highres.audiobook.ui.format.fileSize
 import no.highres.audiobook.ui.format.hoursMinutes
@@ -129,9 +128,7 @@ fun BookScreen(bookId: String, onBack: () -> Unit, onPlay: (String, Boolean) -> 
 
     /** Plays this book from [ms]. Never touches another loaded book when this one has no audio on the phone. */
     fun playAt(ms: Long) {
-        scope.launch {
-            if (container.engine.load(b.id, play = true)) container.engine.seekTo(ms)
-        }
+        scope.launch { container.engine.playAt(b.id, ms) }
     }
 
     LazyColumn(Modifier.fillMaxSize()) {
@@ -292,7 +289,12 @@ fun BookScreen(bookId: String, onBack: () -> Unit, onPlay: (String, Boolean) -> 
                 val isCurrent = ch.index == current && started
                 ListRow(
                     title = ch.title,
-                    subtitle = if (isCurrent) stringResource(R.string.now_playing) else null,
+                    // Only while it really plays; otherwise this is simply where the listener is.
+                    subtitle = when {
+                        !isCurrent -> null
+                        playingThis -> stringResource(R.string.now_playing)
+                        else -> stringResource(R.string.you_are_here)
+                    },
                     highlighted = isCurrent,
                     onClick = if (hasAudio) ({ playAt(ch.startMs) }) else null
                 ) {
@@ -320,9 +322,14 @@ fun BookScreen(bookId: String, onBack: () -> Unit, onPlay: (String, Boolean) -> 
         ChaptersSheet(
             chapters,
             current,
-            onPick = {
-                showChapters = false
-                if (hasAudio) playAt(chapters[it].startMs)
+            // A book that is only in Google Drive has nothing to play: its chapters are only for reading (and naming).
+            onPick = if (hasAudio) {
+                { i ->
+                    showChapters = false
+                    playAt(chapters[i].startMs)
+                }
+            } else {
+                null
             },
             onDismiss = { showChapters = false },
             onRename = { index, title -> container.engine.renameChapter(bookId, index, title) }
@@ -333,37 +340,7 @@ fun BookScreen(bookId: String, onBack: () -> Unit, onPlay: (String, Boolean) -> 
     }
     if (showMore) {
         Sheet(onDismiss = { showMore = false }) {
-            ListRow(
-                stringResource(
-                    if (b.status == BookStatus.FINISHED) R.string.mark_unfinished else R.string.mark_finished
-                ),
-                icon = R.drawable.ic_circle_check,
-                onClick = {
-                    showMore = false
-                    val finished = b.status != BookStatus.FINISHED
-
-                    // Through the player when this book is loaded; otherwise straight to the database. Either way
-                    // the stats follow, so Undo also takes the book back out of "finished this year".
-                    suspend fun markFinished(target: Boolean) {
-                        if (!container.engine.setFinished(b.id, target)) {
-                            container.editor.setFinished(b.id, target)
-                            if (target) {
-                                container.engine.recordFinishedByHand(b.id, b.positionMs)
-                            } else {
-                                container.engine.recordUnfinishedByHand(b.id)
-                            }
-                        }
-                    }
-                    container.appScope.launch { markFinished(finished) }
-                    container.toasts.show(
-                        Toast(
-                            if (finished) R.string.toast_marked_finished else R.string.toast_marked_unfinished,
-                            text = b.title,
-                            undo = { markFinished(!finished) }
-                        )
-                    )
-                }
-            )
+            FinishedRow(b.id, b.title, b.status == BookStatus.FINISHED, onDone = { showMore = false })
             ListRow(stringResource(R.string.delete_book), icon = R.drawable.ic_trash, titleColor = c.danger, onClick = {
                 showMore = false
                 confirmDelete = true
@@ -389,7 +366,7 @@ fun BookScreen(bookId: String, onBack: () -> Unit, onPlay: (String, Boolean) -> 
                         container.engine.unloadIf { it.id == b.id }
                     }
                     freeUpMessage = when (result) {
-                        FreeUpResult.FREED -> null
+                        FreeUpResult.FREED, FreeUpResult.IN_USE -> null
                         FreeUpResult.NOT_BACKED_UP -> R.string.free_up_not_backed_up
                         FreeUpResult.CHANGED_ON_PHONE -> R.string.free_up_changed_on_phone
                         FreeUpResult.CHANGED_IN_DRIVE -> R.string.free_up_changed

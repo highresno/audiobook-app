@@ -25,9 +25,9 @@ import no.highres.audiobook.data.BookFile
 import no.highres.audiobook.data.Chapter
 import no.highres.audiobook.data.ImageShrink
 
-/** Something the user picked: one file, or a folder of files. */
+/** Something the user picked: one or more files, or a folder of files. */
 sealed interface ImportSource {
-    data class SingleFile(val uri: Uri) : ImportSource
+    data class Files(val uris: List<Uri>) : ImportSource
 
     data class Folder(val treeUri: Uri) : ImportSource
 }
@@ -45,7 +45,42 @@ sealed interface ImportOutcome {
 
 /** Copies picked audio into app storage, reads tags and chapters, and stores a new [Book]. */
 class BookImporter(private val context: Context, private val books: BookDao) {
-    private data class Picked(val uri: Uri, val name: String, val size: Long, val path: String = name)
+    internal data class Picked(val uri: Uri, val name: String, val size: Long, val path: String = name)
+
+    /** One book found in what the listener picked, ready to import. */
+    class PickedBook internal constructor(
+        internal val audio: List<Picked>,
+        internal val cover: Picked?,
+        internal val folderName: String?
+    )
+
+    /**
+     * The books in [source]: one or more, see [BookGrouping]. Empty when there is no audio in it.
+     */
+    suspend fun booksIn(source: ImportSource): List<PickedBook> = withContext(Dispatchers.IO) {
+        val everything = when (source) {
+            is ImportSource.Files -> source.uris.mapNotNull { describe(it) }
+            is ImportSource.Folder -> listFolder(source.treeUri)
+        }
+        val audio = everything.filter { ImportFilter.isBookAudio(it.name, it.size) }
+            .sortedWith { a, b -> NaturalOrder.compare(a.path, b.path) }
+        // Files picked one by one have no folder to be named after.
+        val rootName = (source as? ImportSource.Folder)?.let { folderName(it.treeUri).orEmpty() }
+        val groups = BookGrouping.split(audio.map { BookGrouping.Entry(it.path, it.size) })
+        groups.map { g ->
+            val paths = g.paths.toSet()
+            // One book: any cover in the folder is its cover. Several: only one from the book's own folders.
+            val own = g.paths.map { it.substringBeforeLast('/', "") }.toSet() + g.folder
+            val images = everything.filter { groups.size == 1 || it.path.substringBeforeLast('/', "") in own - "" }
+            val cover = FolderCover.pick(images.map { it.path })?.let { path -> images.first { it.path == path } }
+            PickedBook(
+                audio.filter { it.path in paths },
+                cover,
+                // A whole M4B among others is named by its tags or its file, never by the folder they share.
+                if (g.folder in paths) null else g.folder.substringAfterLast('/').ifEmpty { null } ?: rootName
+            )
+        }
+    }
 
     /**
      * Room for the book, counting cache Android would clear to make space. When the phone can't say, the import
@@ -65,19 +100,13 @@ class BookImporter(private val context: Context, private val books: BookDao) {
      * read to find its chapter breaks.
      */
     suspend fun import(
-        source: ImportSource,
+        found: PickedBook,
         onProgress: (Float) -> Unit = {},
         onFindingChapters: (Float) -> Unit = {}
     ): ImportOutcome =
         withContext(Dispatchers.IO) {
-            val everything = when (source) {
-                is ImportSource.SingleFile -> listOfNotNull(describe(source.uri))
-                is ImportSource.Folder -> listFolder(source.treeUri)
-            }
-            val picked = everything.filter { ImportFilter.isBookAudio(it.name, it.size) }
-                .sortedWith { a, b -> NaturalOrder.compare(a.path, b.path) }
-            val folderCover = FolderCover.pick(everything.map { it.path })
-                ?.let { path -> everything.firstOrNull { it.path == path } }
+            val picked = found.audio
+            val folderCover = found.cover
             if (picked.isEmpty()) return@withContext ImportOutcome.NoAudio
 
             val key = sourceKey(picked)
@@ -138,10 +167,7 @@ class BookImporter(private val context: Context, private val books: BookDao) {
                 val title = ChapterPlan.bookTitle(
                     album = tags.album,
                     trackTitle = tags.title,
-                    folderName = when (source) {
-                        is ImportSource.Folder -> folderName(source.treeUri).orEmpty()
-                        is ImportSource.SingleFile -> null
-                    },
+                    folderName = found.folderName,
                     fileName = picked.first().name
                 )
 
@@ -255,7 +281,7 @@ class BookImporter(private val context: Context, private val books: BookDao) {
                     val name = c.getString(1) ?: continue
                     if (ImportFilter.isHidden(name)) continue
                     if (c.getString(2) == DocumentsContract.Document.MIME_TYPE_DIR) {
-                        if (depth < 2) walk(id, depth + 1, "$prefix$name/")
+                        if (depth < MAX_FOLDER_DEPTH) walk(id, depth + 1, "$prefix$name/")
                     } else {
                         out += Picked(
                             DocumentsContract.buildDocumentUriUsingTree(treeUri, id),
@@ -377,6 +403,9 @@ class BookImporter(private val context: Context, private val books: BookDao) {
 
         /** Room kept free after an import, for covers, the database and the system. */
         private const val SPACE_MARGIN_BYTES = 100L * 1024 * 1024
+
+        /** Author / series / book / disc. */
+        private const val MAX_FOLDER_DEPTH = 4
         private const val SNIFF_BYTES = 16
 
         /** A folder image larger than this is not a cover (a scan or a poster); the generated cover is used. */

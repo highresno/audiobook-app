@@ -165,4 +165,14 @@ class DriveApiTest {
         api.download("f1", target) {}
         assertEquals(listOf<Byte>(1, 2, 3), target.readBytes().toList())
     }
+
+    @Test
+    fun `a renamed folder keeps its id and gets the new name`() = runTest {
+        server.enqueue(json(body = """{"id":"f1","name":"Dune"}"""))
+        api.rename("f1", "Dune")
+        val request = server.takeRequest()
+        assertEquals("PATCH", request.method)
+        assertTrue(request.path!!.startsWith("/drive/v3/files/f1"))
+        assertEquals("""{"name":"Dune"}""", request.body.readUtf8())
+    }
 }

@@ -120,13 +120,16 @@ class MainActivity : ComponentActivity() {
     }
 
     /**
-     * The widget opens the player (or its sleep timer). The "Update ready" notification opens the app and shows
+     * The widget and the playback notification open the player (or its sleep timer), and the "new episodes"
+     * notification its podcast. The "Update ready" notification opens the app and shows
      * Android's install dialog. Voice search on the phone ("play Dune on Audiobook") plays the best match.
      */
     private fun handleIntent(intent: Intent?) {
         val container = (application as AudiobookApp).container
         when (intent?.action) {
             ACTION_OPEN_PLAYER -> container.playerRequest.value = PlayerRequest.PLAYER
+
+            ACTION_OPEN_PODCAST -> container.podcastRequest.value = intent.getStringExtra(EXTRA_PODCAST_ID)
 
             ACTION_OPEN_SLEEP -> container.playerRequest.value = PlayerRequest.SLEEP_TIMER
 
@@ -198,6 +201,8 @@ class MainActivity : ComponentActivity() {
     companion object {
         const val ACTION_OPEN_PLAYER = "no.highres.audiobook.OPEN_PLAYER"
         const val ACTION_OPEN_SLEEP = "no.highres.audiobook.OPEN_SLEEP"
+        const val ACTION_OPEN_PODCAST = "no.highres.audiobook.OPEN_PODCAST"
+        const val EXTRA_PODCAST_ID = "podcastId"
         private const val START_PREFS_WAIT_MS = 300L
 
         /** Once per process: a screen turn makes a new activity, which must not ask again. */

@@ -59,8 +59,15 @@ object LibraryMerge {
         }
         return mine.copy(
             books = mine.books + keptBooks,
-            podcasts = mine.podcasts + keptPodcasts,
+            podcasts = mine.podcasts.map { withTheirListening(it, existing) } + keptPodcasts,
             removed = Removals.prune(mine.removed + theirRemovals, mine.savedAt)
         )
+    }
+
+    /** This phone's podcast, with what only the other phone has listened to in it. For an episode in both, mine wins. */
+    private fun withTheirListening(mine: SnapshotPodcast, existing: LibrarySnapshot): SnapshotPodcast {
+        val theirs = existing.podcasts.firstOrNull { it.id == mine.id || it.feedUrl == mine.feedUrl } ?: return mine
+        val known = mine.episodes.map { it.guid }.toSet()
+        return mine.copy(episodes = mine.episodes + theirs.episodes.filter { it.guid !in known })
     }
 }

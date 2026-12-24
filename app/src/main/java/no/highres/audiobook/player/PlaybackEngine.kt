@@ -34,9 +34,11 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -46,6 +48,7 @@ import no.highres.audiobook.R
 import no.highres.audiobook.auto.CoverProvider
 import no.highres.audiobook.data.Chapter
 import no.highres.audiobook.data.SessionEnd
+import no.highres.audiobook.net.online
 import no.highres.audiobook.podcast.FeedChapters
 import no.highres.audiobook.podcast.IntroOutro
 
@@ -104,6 +107,8 @@ class PlaybackEngine(
     private val measureLoudness: suspend (bookId: String) -> Float? = { null },
     /** Mixes to mono when the book or podcast asks for it; part of the player's audio chain. */
     private val mono: MonoAudioProcessor = MonoAudioProcessor(),
+    /** Whether the phone has a network, for streams that lost theirs. */
+    private val online: () -> Flow<Boolean> = { context.online() },
     /** Where the player is built from. Tests hand in one with a fake clock and fake renderers. */
     playerBuilder: (Context) -> ExoPlayer.Builder = { ExoPlayer.Builder(it, SoundRenderers(it, mono)) }
 ) {
@@ -380,6 +385,10 @@ class PlaybackEngine(
                 override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
                     wantsToPlay = playWhenReady
                     lastActiveWallMs = System.currentTimeMillis()
+                    if (!playWhenReady && networkWait != null) {
+                        stopWaitingForNetwork()
+                        publish()
+                    }
                     // Paused while a seek was still buffering: that is a real stop.
                     if (!playWhenReady && listening && !player.isPlaying) {
                         listening = false
@@ -409,6 +418,7 @@ class PlaybackEngine(
                         readySinceLoad = true
                         playbackError = false
                         playbackOffline = false
+                        stopWaitingForNetwork()
                         learnStreamDuration()
                     }
                     // Ended or failed while buffering: no isPlaying change will come, so stop here.
@@ -428,6 +438,7 @@ class PlaybackEngine(
                     playbackOffline = error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED ||
                         error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT
                     publish()
+                    if (playbackOffline && player.playWhenReady) resumeWhenOnline()
                 }
 
                 override fun onPositionDiscontinuity(
@@ -497,25 +508,19 @@ class PlaybackEngine(
         return true
     }
 
-    /**
-     * Listen again / Play from the start: [id] placed at its start before any sound, so the old spot is never heard
-     * for a moment first. Returns false when the item has no audio on the phone.
-     */
-    suspend fun playFromStart(id: String): Boolean = loadLock.withLock {
-        if (!loadLocked(id, play = false)) return@withLock false
-        seekTo(0)
-        if (!listening && !player.isPlaying) playFromAnywhere()
-        true
-    }
+    /** Listen again / Play from the start. */
+    suspend fun playFromStart(id: String): Boolean = playAt(id, 0)
 
     /**
-     * History's Go back: [itemId] at [positionMs], loaded first if another item is playing. Returns false when the
-     * item has no audio on the phone, so nothing else moves.
+     * Plays [id] from [positionMs]: a chapter, a bookmark, History's Go back. It is placed there before any sound, so
+     * the old spot is never heard for a moment first. Returns false when the item has no audio on the phone, so
+     * nothing else moves.
      */
-    suspend fun goBack(itemId: String, positionMs: Long): Boolean {
-        if (!load(itemId, play = false)) return false
+    suspend fun playAt(id: String, positionMs: Long): Boolean = loadLock.withLock {
+        if (!loadLocked(id, play = false)) return@withLock false
         seekTo(positionMs)
-        return true
+        if (!listening && !player.isPlaying) playFromAnywhere()
+        true
     }
 
     /** For a headset or car asking to resume after the app was closed: loads the last item without playing. */
@@ -537,11 +542,46 @@ class PlaybackEngine(
         MediaSession.MediaItemsWithStartPosition(prepared.items, prepared.startIndex, prepared.startPositionMs)
     }
 
+    /** Waits for the network after a stream was cut off (see [resumeWhenOnline]). Null when not waiting. */
+    private var networkWait: Job? = null
+
+    /**
+     * A stream lost its network (a tunnel, a lift): it goes on by itself once there is one again, for a few minutes.
+     * It counts as playing meanwhile, so the button says Pause, and a pause or another item ends the wait.
+     */
+    private fun resumeWhenOnline() {
+        if (networkWait != null) return
+        wantsToPlay = true
+        networkWait = scope.launch {
+            withTimeoutOrNull(NETWORK_WAIT_FOR_MS) {
+                while (isActive) {
+                    delay(NETWORK_WAIT_EVERY_MS)
+                    online().first { it }
+                    if (player.playbackState == Player.STATE_IDLE) {
+                        wantsToPlay = true
+                        player.prepare()
+                    }
+                }
+            }
+            // Given up: only the listener starts it again.
+            networkWait = null
+            player.pause()
+            wantsToPlay = false
+            publish()
+        }
+        publish()
+    }
+
+    private fun stopWaitingForNetwork() {
+        networkWait?.cancel()
+        networkWait = null
+    }
+
     /** Id of the book or episode loaded now, if any. */
     fun loadedId(): String? = item?.id
 
     fun togglePlay() {
-        if (listening || player.isPlaying) player.pause() else playFromAnywhere()
+        if (listening || player.isPlaying || networkWait != null) player.pause() else playFromAnywhere()
     }
 
     /** Waiting for audio after a seek (or a slow stream) while meant to play: not a pause. */
@@ -572,7 +612,7 @@ class PlaybackEngine(
         val (index, pos) = timeline.toFile(target)
         player.seekTo(index, pos)
         // "End of chapter" follows the listener to the chapter they moved to.
-        if (sleepMode is SleepTimerMode.EndOfChapter) setSleepEndOfChapter()
+        if (sleepMode is SleepTimerMode.EndOfChapter) stopAtEndOfChapter()
         publish()
     }
 
@@ -688,18 +728,31 @@ class PlaybackEngine(
     fun setSleepMinutes(minutes: Int) {
         sleepChoiceMinutes = minutes
         setSleep(SleepTimerMode.Minutes(minutes * 60_000L))
+        sleepTouched()
+    }
+
+    /** The listener set or extended the timer: they are awake here, and a timer set while paused waits from now. */
+    private fun sleepTouched() {
+        sessions.awakeAt(position())
+        if (!listening) sleepIdleSince = SystemClock.elapsedRealtime()
     }
 
     /** Ten more minutes, from the sleep sheet or a shake of the phone. Also brings a fading volume back up. */
     fun extendSleep() {
         if (sleepMode == SleepTimerMode.Off || SleepTimerLogic.waitsForLength(sleepMode)) return
         sleepMode = SleepTimerLogic.extend(sleepMode, position(), player.playbackParameters.speed)
+        sleepTouched()
         setVoiceVolume(1f)
         publish()
     }
 
     /** Stops at the end of the chapter playing now, or of the episode (which has no chapters). */
     fun setSleepEndOfChapter() {
+        stopAtEndOfChapter()
+        sleepTouched()
+    }
+
+    private fun stopAtEndOfChapter() {
         if (chapters.isEmpty()) {
             val total = knownDuration()
             if (total > 0) {
@@ -732,15 +785,15 @@ class PlaybackEngine(
     /**
      * Marks the loaded item finished (a book) or played (an episode), or not, from a menu. Returns false when [id]
      * is not the loaded item, so the caller saves it directly. Finishing pauses; "not finished" near the end goes
-     * back to the start, or Play would end it again at once.
+     * back to the start, or Play would end it again at once. [keepPlace] (Undo) leaves the place alone.
      */
-    suspend fun setFinished(id: String, finished: Boolean): Boolean {
+    suspend fun setFinished(id: String, finished: Boolean, keepPlace: Boolean = false): Boolean {
         val it = item?.takeIf { i -> i.id == id } ?: return false
         // Change the flag before pausing, so the pause's own save already knows.
         item = it.copy(finished = finished)
         if (finished) {
             player.pause()
-        } else {
+        } else if (!keepPlace) {
             val total = knownDuration()
             if (total > 0 && position() >= total - NEAR_END_MS) {
                 seekTo(if (it.isEpisode) IntroOutro.startPositionMs(0, it.introSkipSec, total) else 0L)
@@ -774,6 +827,7 @@ class PlaybackEngine(
         placingSeek = false
         if (player.isPlaying) player.pause()
         saveNow()
+        stopWaitingForNetwork()
         player.stop()
         player.clearMediaItems()
         ticker?.cancel()
@@ -873,6 +927,7 @@ class PlaybackEngine(
         // A sleep timer set before picking something else keeps going: minutes keep counting, and "end of
         // chapter" moves to the chapter (or episode) the new item starts in. Before, it was silently turned off.
         val keepMinutes = sleepMode as? SleepTimerMode.Minutes
+        stopWaitingForNetwork()
         val keepChoice = sleepChoiceMinutes
         val keepEndOfChapter = sleepMode is SleepTimerMode.EndOfChapter
         item = p.item
@@ -929,7 +984,7 @@ class PlaybackEngine(
         chapterStarts = chapters.map { c -> c.startMs }
         // A running "End of chapter" moves to the chapter now known to be playing.
         if (sleepMode is SleepTimerMode.EndOfChapter && !SleepTimerLogic.waitsForLength(sleepMode)) {
-            setSleepEndOfChapter()
+            stopAtEndOfChapter()
         }
         publish()
     }
@@ -1056,7 +1111,7 @@ class PlaybackEngine(
             item = it.copy(durationMs = timeline.totalMs)
             scope.launch { store.saveLearnedDurations(it.id, durations, learned) }
             // "End of chapter" follows the chapter's corrected end.
-            if (sleepMode is SleepTimerMode.EndOfChapter) setSleepEndOfChapter()
+            if (sleepMode is SleepTimerMode.EndOfChapter) stopAtEndOfChapter()
         }
         val pending = pendingStartMs
         if (pending != null) {
@@ -1135,8 +1190,10 @@ class PlaybackEngine(
         unfinishIfListeningAgain()
         // Normally done before play() already; this covers a start that came another way.
         applySmartRewind()
-        item?.let { sessions.start(it.id, position()) }
+        item?.let { sessions.start(it.id, position(), interrupted) }
+        interrupted = false
         if (pendingStartMs != null && pendingPlayingSince == null) pendingPlayingSince = SystemClock.elapsedRealtime()
+        dropLeftoverSleep()
         startNightSleepIfDue()
         ambienceHeld = false
         ambienceOut.setFade(player.volume)
@@ -1150,6 +1207,25 @@ class PlaybackEngine(
                 delay(TICK_MS)
             }
         }
+    }
+
+    /** Playing stopped without a pause (a notification sound, a call): it goes on as the same stretch of listening. */
+    private var interrupted = false
+
+    /** When a running sleep timer began to wait because nothing played (elapsed realtime). */
+    private var sleepIdleSince: Long? = null
+
+    /**
+     * A timer left over from last night must not stop the book in the middle of the day: after half an hour without
+     * playing it is gone. A shorter pause (or a call) keeps it.
+     */
+    private fun dropLeftoverSleep() {
+        val since = sleepIdleSince
+        sleepIdleSince = null
+        if (since == null || sleepMode == SleepTimerMode.Off) return
+        if (SystemClock.elapsedRealtime() - since < SLEEP_LEFTOVER_MS) return
+        nightTimerDeclined = false
+        setSleep(SleepTimerMode.Off)
     }
 
     /** The listener turned the timer off: the night timer leaves it off until they pause and play again. */
@@ -1180,6 +1256,7 @@ class PlaybackEngine(
     }
 
     private fun onStoppedPlaying() {
+        sleepIdleSince = SystemClock.elapsedRealtime()
         // A pause by hand ends "turned off for now": the next Play at night gets the timer again.
         if (stopReason == null && !player.playWhenReady) nightTimerDeclined = false
         ticker?.cancel()
@@ -1192,7 +1269,11 @@ class PlaybackEngine(
             setSleep(SleepTimerMode.Off)
         }
         val ended = player.playbackState == Player.STATE_ENDED
-        sessions.end(position(), if (ended) SessionEnd.FINISHED else stopReason ?: SessionEnd.PAUSED)
+        interrupted = player.playWhenReady && !ended
+        // Stopped in the last seconds, in the closing words: as good as heard to the end.
+        val nearEnd = pendingStartMs == null && IntroOutro.isPlayed(position(), knownDuration())
+        val finishedBook = ended || (nearEnd && item?.isEpisode == false)
+        sessions.end(position(), if (finishedBook) SessionEnd.FINISHED else stopReason ?: SessionEnd.PAUSED)
         stopReason = null
         val it = item ?: return
         if (ended) return
@@ -1201,8 +1282,7 @@ class PlaybackEngine(
         scope.launch { store.setPausedAt(it, now) }
         saveNow()
         if (!player.playWhenReady) onPaused()
-        // An episode stopped in its last seconds counts as played.
-        if (it.isEpisode && !it.finished && IntroOutro.isPlayed(position(), knownDuration())) markFinished()
+        if (!it.finished && nearEnd) markFinished()
     }
 
     private fun tick() {
@@ -1375,7 +1455,7 @@ class PlaybackEngine(
             // Until an episode's length is measured, the feed's figure is shown (but never acted on).
             durationMs = knownDuration().takeIf { d -> d > 0 } ?: if (it.isEpisode) it.durationMs else 0L,
             // Steady through a seek's short buffering, so the play button doesn't flicker.
-            isPlaying = listening || player.isPlaying,
+            isPlaying = listening || player.isPlaying || networkWait != null,
             chapterIndex = chapterAt(chapterStarts, pos),
             speed = player.playbackParameters.speed,
             skipSilence = player.skipSilenceEnabled,
@@ -1386,7 +1466,7 @@ class PlaybackEngine(
             playbackOffline = playbackOffline,
             sleepChoiceMinutes = sleepChoiceMinutes.takeIf { sleepMode is SleepTimerMode.Minutes },
             sound = it.sound,
-            buffering = isBuffering(),
+            buffering = isBuffering() || networkWait != null,
             ambience = AmbienceRules.resolve(it.ambience, settings.automaticAmbience, it.genre, it.isEpisode)
         )
     }
@@ -1396,6 +1476,13 @@ class PlaybackEngine(
 
         /** Measuring a book's level reads a minute of audio; a stuck decoder must not keep it going. */
         private const val LOUDNESS_TIMEOUT_MS = 30_000L
+
+        /** A sleep timer nothing has played under for this long is a leftover from last night. */
+        private const val SLEEP_LEFTOVER_MS = 30 * 60_000L
+
+        /** How long, and how often, a cut-off stream tries to go on. */
+        private const val NETWORK_WAIT_FOR_MS = 5 * 60_000L
+        private const val NETWORK_WAIT_EVERY_MS = 3_000L
         private const val SAVE_EVERY_MS = 5_000L
         private const val VOICE_BOOST_GAIN_MB = 600
         private const val RESTART_WITHIN_MS = 5_000L

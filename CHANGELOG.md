@@ -2,6 +2,40 @@
 
 Every change to the app, newest first. Each improvement round links its full audit report in `docs/audits/`.
 
+## Fixes and a more efficient UI — 2026-12-24
+
+From a review of the whole app by four independent agents. Plan: [docs/specs/efficient-ui.md](docs/specs/efficient-ui.md), decisions: [ADR 0009](docs/decisions/0009-efficient-ui.md) and [ADR 0005](docs/decisions/0005-episode-state-in-backup.md), now accepted.
+
+### Added
+- **New episodes** from all your podcasts at the top of the Podcasts tab, and a half-heard episode to continue.
+- **What an episode is about**, in its sheet.
+- **Undo after a big jump** in the player, and on Mark as played (which also brings your place back).
+- **Podcast listening in the Drive backup:** where you were in each episode, what you have played, and your episode bookmarks come back on a new phone (`library.json` version 2). Tested by `ListeningRestoreTest` and `SnapshotPodcastsTest`.
+- **Import several books at once:** choose several files, or a folder with several books in it. Tested by `BookGroupingTest`.
+- **Free up finished books** in one go (Settings → Google Drive). Each copy in Drive is still checked before anything leaves the phone.
+- **Mark finished** in the player's More, and tapping the title opens the book's or podcast's page.
+
+### Changed
+- **Player:** Speed, Bookmark and Sleep under the controls; audio output is in More. A bookmark is one tap, with Add note in its toast. The time left in the book sits under the scrubber.
+- **Speed sheet:** speed and skip silence first; Sound and Ambience have their own sheets.
+- **Podcast page:** smaller header, quieter rows, and download in the episode's sheet. New episodes stay marked until you play or open them, or tap Mark all as seen.
+- **Library:** Continue hides when the mini player already has the book, and the import tile shows only when nothing is left to listen to. "All books" is called Unfinished.
+- **You and Settings:** Drive shows on You only when it needs you, the night timer moved to the sleep sheet, the update choices sit with the update, and covers per row are choices instead of sliders.
+- Tapping the tab you are on scrolls to the top, and a book's page is still open when you come back to the Library.
+- Hints wrap to two lines instead of being cut off.
+
+### Fixed
+- A sleep timer from last night no longer stops the book the next day. Tested by `PlaybackEngineTest`.
+- Go back after the sleep timer returns to where you were last awake, not to where you pressed play. Tested by `HistoryTest` and `SessionRecorderTest`.
+- A podcast that streams goes on by itself after a tunnel or a lift.
+- A book stopped in its last seconds is finished. Tested by `PlaybackEngineTest`.
+- Automatic downloads no longer pile up, and one you removed stays away. Tested by `AutoDownloadTest`.
+- A bookmark's note is kept when you swipe its sheet away.
+- Go back to a book that is only in Google Drive now says why it can't.
+- A chapter no longer says "Now playing" while the book is paused or not loaded.
+- The night timer's hours are backed up, a new-episode notification opens its podcast, and a book's folder in Drive follows its new title. Tested by `DriveApiTest`.
+- Podcasts are checked again on the next visit when the phone was offline last time.
+
 ## Favourites, podcast order and a faster way to Settings — 2026-12-16
 
 Grilled with Magnus. Plan: [docs/specs/favourites-and-podcast-order.md](docs/specs/favourites-and-podcast-order.md), decision: [ADR 0007](docs/decisions/0007-favourites-and-podcast-order.md).

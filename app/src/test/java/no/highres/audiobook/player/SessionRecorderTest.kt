@@ -19,10 +19,10 @@ class SessionRecorderTest {
             return saved.size.toLong()
         }
 
-        override suspend fun extend(id: Long, endedAt: Long, toMs: Long, reason: SessionEnd) {
+        override suspend fun extend(id: Long, endedAt: Long, toMs: Long, reason: SessionEnd, awakeMs: Long?) {
             val i = saved.indexOfFirst { it.id == id }
             if (i >= 0 && saved[i].endedAt <= endedAt) {
-                saved[i] = saved[i].copy(endedAt = endedAt, toMs = toMs, endReason = reason)
+                saved[i] = saved[i].copy(endedAt = endedAt, toMs = toMs, endReason = reason, awakeMs = awakeMs)
             }
         }
 
@@ -139,5 +139,34 @@ class SessionRecorderTest {
         recorder.end(60_000, SessionEnd.FINISHED)
         recorder.unfinishedByHand("b")
         assertEquals(1, saved.count { it.endReason == SessionEnd.FINISHED })
+    }
+
+    @Test
+    fun theLastSignOfBeingAwakeIsKeptWithTheStretch() {
+        recorder.start("b", 0)
+        now = 10_000
+        recorder.checkpoint(10_000)
+        recorder.awakeAt(12_000)
+        now = 60_000
+        recorder.end(60_000, SessionEnd.SLEEP_TIMER)
+        assertEquals(12_000L, saved.single().awakeMs)
+
+        // The next stretch starts without one.
+        recorder.start("b", 60_000)
+        now = 90_000
+        recorder.end(90_000, SessionEnd.PAUSED)
+        assertEquals(null, saved.last().awakeMs)
+    }
+
+    @Test
+    fun aSoundFromAnotherAppKeepsTheLastSignOfBeingAwake() {
+        recorder.start("b", 0)
+        recorder.awakeAt(5_000)
+        now = 20_000
+        recorder.end(20_000, SessionEnd.PAUSED)
+        recorder.start("b", 20_000, sameStretch = true)
+        now = 60_000
+        recorder.end(60_000, SessionEnd.SLEEP_TIMER)
+        assertEquals(5_000L, saved.last().awakeMs)
     }
 }

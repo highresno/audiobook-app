@@ -6,6 +6,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import no.highres.audiobook.player.NightSleep
 
 /** Everything needed to rebuild the library from Drive. Stored as `library.json` in the Lydbøker folder. */
 @Serializable
@@ -51,7 +52,11 @@ data class SnapshotSettings(
     /** Background tone, 0–10, of the light and the dark theme. */
     val toneLight: Int = 5,
     val toneDark: Int = 5,
-    val automaticAmbience: Boolean = false
+    val automaticAmbience: Boolean = false,
+    val nightSleep: Boolean = false,
+    val nightStartHour: Int = NightSleep.DEFAULT_START_HOUR,
+    val nightEndHour: Int = NightSleep.DEFAULT_END_HOUR,
+    val lastSleepChoice: Int = 0
 )
 
 @Serializable
@@ -124,7 +129,20 @@ data class SnapshotPodcast(
     val ambience: String? = null,
     val ambienceVolume: Int = 20,
     /** Favourite episodes, found again by guid or audio address after the feed's first refresh (ADR 0007). */
-    val favourites: List<SnapshotFavourite> = emptyList()
+    val favourites: List<SnapshotFavourite> = emptyList(),
+    /** Episodes started, played or bookmarked, found again the same way (ADR 0005). Never their audio. */
+    val episodes: List<SnapshotEpisode> = emptyList()
+)
+
+/** What the listener did with an episode: enough to find it in the feed again, and to carry on where they were. */
+@Serializable
+data class SnapshotEpisode(
+    val guid: String,
+    val audioUrl: String,
+    val positionMs: Long = 0,
+    val played: Boolean = false,
+    val playedAt: Long? = null,
+    val bookmarks: List<SnapshotBookmark> = emptyList()
 )
 
 /** A favourite episode: enough to find it in the feed again, and when it became one. */
@@ -142,8 +160,11 @@ object LibrarySnapshotJson {
 
     fun encode(snapshot: LibrarySnapshot): String = json.encodeToString(LibrarySnapshot.serializer(), snapshot)
 
-    /** Newest library.json layout this app understands. */
-    const val VERSION = 1
+    /**
+     * Newest library.json layout this app understands. 2 added what was listened to in podcasts: an app that only
+     * knows 1 must not write the file again without it (ADR 0005).
+     */
+    const val VERSION = 2
 
     /** Null when the text is broken or was written by a newer app that this one cannot fully understand. */
     fun decode(text: String): LibrarySnapshot? =

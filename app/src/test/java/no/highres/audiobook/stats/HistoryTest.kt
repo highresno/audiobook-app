@@ -73,4 +73,14 @@ class HistoryTest {
         )
         assertTrue(events.isEmpty())
     }
+
+    @Test
+    fun goBackAfterTheSleepTimerReturnsToWhereTheListenerWasLastAwake() {
+        val events = History.events(
+            listOf(
+                row("a", at = 0, from = 5 * min, to = 65 * min, end = SessionEnd.SLEEP_TIMER).copy(awakeMs = 35 * min)
+            )
+        )
+        assertEquals(35 * min, events.single().goBackMs)
+    }
 }

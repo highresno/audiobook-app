@@ -24,7 +24,9 @@ data class ListenSession(
     val endedAt: Long,
     val fromMs: Long,
     val toMs: Long,
-    val endReason: SessionEnd
+    val endReason: SessionEnd,
+    /** Where the listener last set or extended the sleep timer in this stretch: they were awake there. */
+    val awakeMs: Long? = null
 ) {
     val listenedMs: Long get() = (endedAt - startedAt).coerceAtLeast(0)
 }
@@ -37,7 +39,8 @@ data class SessionRow(
     val endedAt: Long,
     val fromMs: Long,
     val toMs: Long,
-    val endReason: SessionEnd
+    val endReason: SessionEnd,
+    val awakeMs: Long? = null
 )
 
 @Dao
@@ -50,17 +53,18 @@ interface ListenSessionDao {
      * checkpoints that land out of order can't shorten it.
      */
     @Query(
-        "UPDATE listen_sessions SET endedAt = :endedAt, toMs = :toMs, endReason = :reason " +
+        "UPDATE listen_sessions SET endedAt = :endedAt, toMs = :toMs, endReason = :reason, awakeMs = :awakeMs " +
             "WHERE id = :id AND endedAt <= :endedAt"
     )
-    suspend fun extend(id: Long, endedAt: Long, toMs: Long, reason: SessionEnd)
+    suspend fun extend(id: Long, endedAt: Long, toMs: Long, reason: SessionEnd, awakeMs: Long?)
 
     @Query("SELECT * FROM listen_sessions WHERE startedAt >= :since ORDER BY startedAt")
     fun observeSince(since: Long): Flow<List<ListenSession>>
 
     @Query(
         "SELECT s.itemId AS itemId, COALESCE(b.title, e.title) AS title, s.startedAt AS startedAt, " +
-            "s.endedAt AS endedAt, s.fromMs AS fromMs, s.toMs AS toMs, s.endReason AS endReason " +
+            "s.endedAt AS endedAt, s.fromMs AS fromMs, s.toMs AS toMs, s.endReason AS endReason, " +
+            "s.awakeMs AS awakeMs " +
             "FROM listen_sessions s LEFT JOIN books b ON b.id = s.itemId LEFT JOIN episodes e ON e.id = s.itemId " +
             "WHERE s.startedAt >= :since AND (b.id IS NOT NULL OR e.id IS NOT NULL) ORDER BY s.startedAt"
     )

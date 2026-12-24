@@ -1,5 +1,7 @@
 package no.highres.audiobook.ui.player
 
+import android.media.MediaRouter2
+import android.os.Build
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -8,6 +10,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -25,11 +28,14 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Deferred
@@ -46,6 +52,7 @@ import no.highres.audiobook.player.SleepTimerMode
 import no.highres.audiobook.player.SoundChoices
 import no.highres.audiobook.player.chapterAt
 import no.highres.audiobook.ui.LocalContainer
+import no.highres.audiobook.ui.book.FinishedRow
 import no.highres.audiobook.ui.components.CoverImage
 import no.highres.audiobook.ui.components.IconAction
 import no.highres.audiobook.ui.components.ListRow
@@ -63,6 +70,7 @@ import no.highres.audiobook.ui.components.fieldColors
 import no.highres.audiobook.ui.favourites.FavouriteRow
 import no.highres.audiobook.ui.format.clock
 import no.highres.audiobook.ui.format.speedLabel
+import no.highres.audiobook.ui.podcasts.EpisodeStateRows
 import no.highres.audiobook.ui.theme.CoverSize
 import no.highres.audiobook.ui.theme.IconSize
 import no.highres.audiobook.ui.theme.Panel
@@ -76,6 +84,7 @@ private val SLEEP_MINUTES = listOf(5, 10, 15, 30, 45, 60)
 
 /** 0.5× to 3× in steps of 0.05×: 51 values, so 49 steps between the ends. */
 private const val SPEED_STEPS = 49
+private val PAGE_VALUE_MAX = 180.dp
 
 @Composable
 fun SpeedSheet(now: NowPlaying, onDismiss: () -> Unit) {
@@ -112,9 +121,11 @@ class AmbienceSheetPart(
     val onPreviewVolume: (Int) -> Unit = {}
 )
 
+private enum class AudioPage { SPEED, SOUND, AMBIENCE }
+
 /**
- * Speed, then Sound: skip silence, voice boost, mono, even volume and EQ, then Ambience when [ambience] is given. Used by the player, and by a podcast's
- * settings when nothing of it plays.
+ * Speed and Skip silence, the two that are changed often, and below them Sound and Ambience, each with what is on
+ * now and a sheet of its own (ADR 0009). Used by the player, and by a podcast's settings when nothing of it plays.
  */
 @Composable
 fun AudioSettingsSheet(
@@ -131,79 +142,147 @@ fun AudioSettingsSheet(
     ambience: AmbienceSheetPart? = null
 ) {
     val c = Theme.colors
+    var page by rememberSaveable { mutableStateOf(AudioPage.SPEED) }
     // Keyed on the values, so a change from the car or the notification while the sheet is open shows here too.
     var shown by remember(speed) { mutableFloatStateOf(speed) }
     var silence by remember(skipSilence) { mutableStateOf(skipSilence) }
     var boost by remember(voiceBoost) { mutableStateOf(voiceBoost) }
     var choices by remember(sound) { mutableStateOf(sound) }
-    fun pick(next: SoundChoices) {
-        choices = next
-        onSound(next)
-    }
     val shownLabel = speedLabel(shown)
-    Sheet(onDismiss, title = stringResource(R.string.speed_title, shownLabel)) {
-        ThinSlider(
-            value = shown,
-            onValueChange = { shown = (Math.round(it * 20) / 20f) },
-            look = SliderLook.CONTROL,
-            onValueChangeFinished = { onSpeed(shown) },
-            valueRange = 0.5f..3f,
-            // Steps of 0.05×, so TalkBack's volume-key steps land on real speeds; the custom track draws no ticks.
-            steps = SPEED_STEPS,
-            // TalkBack reads "1.25×", not a raw number.
-            modifier = Modifier.padding(horizontal = Space.s5).semantics { stateDescription = shownLabel }
-        )
-        // The chosen preset is shown by a filled segment and read as selected, not by colour alone.
-        Segmented(
-            options = SPEED_PRESETS.map { speedLabel(it) },
-            selected = SPEED_PRESETS.indexOf(shown),
-            onSelect = { i ->
-                shown = SPEED_PRESETS[i]
-                onSpeed(SPEED_PRESETS[i])
-            },
-            modifier = Modifier.padding(horizontal = Space.s5, vertical = Space.s2)
-        )
+    val back = { page = AudioPage.SPEED }
+    when (page) {
+        AudioPage.SPEED -> Sheet(onDismiss, title = stringResource(R.string.speed_title, shownLabel)) {
+            ThinSlider(
+                value = shown,
+                onValueChange = { shown = (Math.round(it * 20) / 20f) },
+                look = SliderLook.CONTROL,
+                onValueChangeFinished = { onSpeed(shown) },
+                valueRange = 0.5f..3f,
+                // Steps of 0.05×, so TalkBack's volume-key steps land on real speeds; the custom track draws no ticks.
+                steps = SPEED_STEPS,
+                // TalkBack reads "1.25×", not a raw number.
+                modifier = Modifier.padding(horizontal = Space.s5).semantics { stateDescription = shownLabel }
+            )
+            // The chosen preset is shown by a filled segment and read as selected, not by colour alone.
+            Segmented(
+                options = SPEED_PRESETS.map { speedLabel(it) },
+                selected = SPEED_PRESETS.indexOf(shown),
+                onSelect = { i ->
+                    shown = SPEED_PRESETS[i]
+                    onSpeed(SPEED_PRESETS[i])
+                },
+                modifier = Modifier.padding(horizontal = Space.s5, vertical = Space.s2)
+            )
+            ToggleRow(stringResource(R.string.skip_silence), stringResource(R.string.skip_silence_hint), silence) {
+                silence = it
+                onSkipSilence(it)
+            }
+            PageRow(stringResource(R.string.sound), soundSummary(boost, choices)) { page = AudioPage.SOUND }
+            ambience?.let {
+                val name = it.resolved.ambience?.let { a -> stringResource(ambienceName(a)) }
+                PageRow(stringResource(R.string.ambience), name ?: stringResource(R.string.off)) {
+                    page = AudioPage.AMBIENCE
+                }
+            }
+            SavedNote(footer)
+        }
+
+        AudioPage.SOUND -> Sheet(back, title = stringResource(R.string.sound)) {
+            SoundRows(
+                boost,
+                choices,
+                onVoiceBoost = {
+                    boost = it
+                    onVoiceBoost(it)
+                },
+                onSound = {
+                    choices = it
+                    onSound(it)
+                }
+            )
+            SavedNote(footer)
+        }
+
+        AudioPage.AMBIENCE -> Sheet(back, title = stringResource(R.string.ambience)) {
+            ambience?.let { AmbienceSection(it.choice, it.resolved, it.isEpisode, it.onChoice, it.onPreviewVolume) }
+            SavedNote(footer)
+        }
+    }
+}
+
+/** A row that opens a sheet of its own, with what is chosen there now. */
+@Composable
+private fun PageRow(title: String, value: String, onClick: () -> Unit) {
+    val c = Theme.colors
+    ListRow(title, onClick = onClick) {
         Text(
-            stringResource(R.string.sound),
-            style = Theme.type.caption,
-            color = c.textMuted,
-            modifier = Modifier.padding(start = Space.s5, end = Space.s5, top = Space.s4, bottom = Space.s1)
-        )
-        ToggleRow(stringResource(R.string.skip_silence), stringResource(R.string.skip_silence_hint), silence) {
-            silence = it
-            onSkipSilence(it)
-        }
-        ToggleRow(stringResource(R.string.voice_boost), stringResource(R.string.voice_boost_hint), boost) {
-            boost = it
-            onVoiceBoost(it)
-        }
-        ToggleRow(stringResource(R.string.mono), stringResource(R.string.mono_hint), choices.mono) {
-            pick(choices.copy(mono = it))
-        }
-        ToggleRow(stringResource(R.string.even_volume), stringResource(R.string.even_volume_hint), choices.evenVolume) {
-            pick(choices.copy(evenVolume = it))
-        }
-        Text(
-            stringResource(R.string.eq),
+            value,
             style = Theme.type.body,
-            color = c.text,
-            modifier = Modifier.padding(start = Space.s5, end = Space.s5, top = Space.s3)
-        )
-        val presets = EqPreset.entries
-        Segmented(
-            options = presets.map { stringResource(eqLabel(it)) },
-            selected = presets.indexOf(choices.eq),
-            onSelect = { i -> pick(choices.copy(eq = presets[i])) },
-            modifier = Modifier.padding(horizontal = Space.s5, vertical = Space.s2)
-        )
-        ambience?.let { AmbienceSection(it.choice, it.resolved, it.isEpisode, it.onChoice, it.onPreviewVolume) }
-        Text(
-            footer,
-            style = Theme.type.caption,
             color = c.textMuted,
-            modifier = Modifier.padding(horizontal = Space.s5, vertical = Space.s2)
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.widthIn(max = PAGE_VALUE_MAX)
+        )
+        Icon(
+            painterResource(R.drawable.ic_chevron_right),
+            null,
+            tint = c.textMuted,
+            modifier = Modifier.size(IconSize.sm)
         )
     }
+}
+
+/** "Saved for this book": what these choices belong to. */
+@Composable
+private fun SavedNote(text: String) = Text(
+    text,
+    style = Theme.type.caption,
+    color = Theme.colors.textMuted,
+    modifier = Modifier.padding(horizontal = Space.s5, vertical = Space.s2)
+)
+
+/** What is on under Sound, such as "Voice boost, Clarity", or "Off". */
+@Composable
+private fun soundSummary(boost: Boolean, choices: SoundChoices): String = listOfNotNull(
+    R.string.voice_boost.takeIf { boost },
+    R.string.mono.takeIf { choices.mono },
+    R.string.even_volume.takeIf { choices.evenVolume },
+    eqLabel(choices.eq).takeIf { choices.eq != EqPreset.OFF }
+).map { stringResource(it) }.joinToString(", ").ifEmpty { stringResource(R.string.off) }
+
+@Composable
+private fun SoundRows(
+    boost: Boolean,
+    choices: SoundChoices,
+    onVoiceBoost: (Boolean) -> Unit,
+    onSound: (SoundChoices) -> Unit
+) {
+    ToggleRow(
+        stringResource(R.string.voice_boost),
+        stringResource(R.string.voice_boost_hint),
+        boost,
+        null,
+        onVoiceBoost
+    )
+    ToggleRow(stringResource(R.string.mono), stringResource(R.string.mono_hint), choices.mono) {
+        onSound(choices.copy(mono = it))
+    }
+    ToggleRow(stringResource(R.string.even_volume), stringResource(R.string.even_volume_hint), choices.evenVolume) {
+        onSound(choices.copy(evenVolume = it))
+    }
+    Text(
+        stringResource(R.string.eq),
+        style = Theme.type.body,
+        color = Theme.colors.text,
+        modifier = Modifier.padding(start = Space.s5, end = Space.s5, top = Space.s3)
+    )
+    val presets = EqPreset.entries
+    Segmented(
+        options = presets.map { stringResource(eqLabel(it)) },
+        selected = presets.indexOf(choices.eq),
+        onSelect = { i -> onSound(choices.copy(eq = presets[i])) },
+        modifier = Modifier.padding(horizontal = Space.s5, vertical = Space.s2)
+    )
 }
 
 private fun eqLabel(preset: EqPreset): Int = when (preset) {
@@ -291,19 +370,20 @@ fun SleepSheet(now: NowPlaying, onDismiss: () -> Unit) {
             checked = prefs.fadeOut,
             icon = R.drawable.ic_volume
         ) { on -> container.appScope.launch { container.settings.setFadeOut(on) } }
+        NightSleepRows()
     }
 }
 
 /**
  * The chapter list. With [onRename], a Rename action in the header switches to renaming: then tapping a chapter
- * edits its name instead of jumping to it.
+ * edits its name instead of jumping to it. Without [onPick] the chapters can only be read.
  */
 @Composable
 fun ChaptersSheet(
     chapters: List<Chapter>,
     current: Int,
     images: List<String?> = emptyList(),
-    onPick: (Int) -> Unit,
+    onPick: ((Int) -> Unit)?,
     onDismiss: () -> Unit,
     onRename: ((index: Int, title: String) -> Unit)? = null
 ) {
@@ -363,13 +443,19 @@ fun ChaptersSheet(
                     } else {
                         null
                     },
-                    onClick = {
-                        if (renameMode) {
-                            editing = ch.index
-                            name = ch.title
-                        } else {
-                            onPick(i)
+                    onClick = when {
+                        renameMode -> {
+                            {
+                                editing = ch.index
+                                name = ch.title
+                            }
                         }
+
+                        onPick != null -> {
+                            { onPick(i) }
+                        }
+
+                        else -> null
                     }
                 ) {
                     if (renameMode) {
@@ -388,133 +474,63 @@ fun ChaptersSheet(
     }
 }
 
-@Composable
-fun MoreSheet(
-    now: NowPlaying,
-    onChapters: () -> Unit,
-    onTranscript: () -> Unit,
-    onBookmarks: () -> Unit,
-    onAddBookmark: (Long) -> Unit,
-    onUpNext: () -> Unit,
-    onHistory: () -> Unit,
-    onEdit: () -> Unit,
-    onDismiss: () -> Unit
-) {
-    if (now.item.isEpisode) {
-        EpisodeMoreSheet(
-            now,
-            onChapters,
-            onTranscript,
-            onBookmarks,
-            onAddBookmark,
-            onUpNext,
-            onHistory,
-            onEdit,
-            onDismiss
-        )
-        return
-    }
-    Sheet(onDismiss) {
-        AddBookmarkRow(onAddBookmark)
-        if (now.chapters.isNotEmpty()) {
-            ListRow(
-                stringResource(R.string.chapters),
-                icon = R.drawable.ic_list,
-                onClick = onChapters
-            ) {
-                Text(
-                    stringResource(R.string.chapter_of, now.chapterIndex + 1, now.chapters.size),
-                    style = Theme.type.caption,
-                    color = Theme.colors.textMuted
-                )
-            }
-        }
-        ListRow(stringResource(R.string.bookmarks), icon = R.drawable.ic_bookmarks, onClick = onBookmarks)
-        UpNextRow(onUpNext)
-        ListRow(stringResource(R.string.history), icon = R.drawable.ic_history, onClick = onHistory)
-        ListRow(stringResource(R.string.edit_title_and_cover), icon = R.drawable.ic_pencil, onClick = onEdit)
-    }
-}
-
-/** Marks where the book or episode is now; the "Bookmark added" sheet then offers a note. */
-@Composable
-private fun AddBookmarkRow(onAddBookmark: (Long) -> Unit) {
-    val container = LocalContainer.current
-    ListRow(stringResource(R.string.add_bookmark), icon = R.drawable.ic_bookmark, onClick = {
-        onAddBookmark(container.engine.position())
-    })
-}
+/** What the player's More opens. */
+class MoreActions(
+    val onTranscript: () -> Unit,
+    val onBookmarks: () -> Unit,
+    val onUpNext: () -> Unit,
+    val onHistory: () -> Unit,
+    val onEdit: () -> Unit
+)
 
 /**
- * "Bookmark added": the bookmark is saved at once at [atMs]; a note is optional. Skip keeps it without one.
- * Saved in the app's scope, so closing the sheet never loses the bookmark.
+ * Everything about the item that isn't on the player itself. Chapters open from the chapter's name and a bookmark
+ * is one tap below, so neither is repeated here.
  */
 @Composable
-fun BookmarkAddedSheet(now: NowPlaying, atMs: Long, onDismiss: () -> Unit) {
+fun MoreSheet(now: NowPlaying, actions: MoreActions, onDismiss: () -> Unit) {
     val container = LocalContainer.current
-    val c = Theme.colors
-    var bookmarkId by rememberSaveable(atMs) { mutableStateOf<Long?>(null) }
-    var note by rememberSaveable(atMs) { mutableStateOf("") }
-    val pending = remember(atMs) { mutableStateOf<Deferred<Long>?>(null) }
-    // One token per sheet, kept across a turn of the phone: the same sheet never adds twice, a new one always adds.
-    val token = rememberSaveable(atMs) { UUID.randomUUID().toString() }
-    LaunchedEffect(atMs) {
-        if (bookmarkId != null) return@LaunchedEffect
-        val adding = container.bookmarks.addOnce(container.appScope, token, now.item.id, now.item.isEpisode, atMs)
-        pending.value = adding
-        // The item can vanish while the sheet is open (an unsubscribe, a feed refresh): say so instead of crashing.
-        val id = try {
-            adding.await()
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Exception) {
-            null
-        }
-        if (id == null) {
-            container.toasts.show(Toast(R.string.toast_bookmark_failed, icon = R.drawable.ic_alert_triangle))
-            onDismiss()
-        } else {
-            bookmarkId = id
-        }
-    }
-    val chapter = now.chapters.getOrNull(chapterAt(now.chapters.map { it.startMs }, atMs))
-    Sheet(onDismiss, title = stringResource(R.string.bookmark_added)) {
-        Text(
-            listOfNotNull(chapter?.title ?: now.item.title, clock(atMs)).joinToString(" · "),
-            style = Theme.type.caption,
-            color = c.textMuted,
-            modifier = Modifier.padding(horizontal = Space.s5)
-        )
-        OutlinedTextField(
-            note,
-            { note = it },
-            label = { Text(stringResource(R.string.note_optional)) },
-            placeholder = { Text(stringResource(R.string.note_placeholder)) },
-            minLines = 3,
-            colors = fieldColors(),
-            modifier = Modifier.fillMaxWidth().padding(horizontal = Space.s5, vertical = Space.s3).imePadding()
-        )
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = Space.s5, vertical = Space.s2),
-            horizontalArrangement = Arrangement.spacedBy(Space.s3, Alignment.End)
-        ) {
-            SecondaryButton(stringResource(R.string.skip), onClick = onDismiss)
-            PrimaryButton(
-                stringResource(R.string.save_note),
-                enabled = note.isNotBlank(),
-                onClick = {
-                    val text = note.trim()
-                    val known = bookmarkId
-                    val adding = pending.value
-                    container.appScope.launch {
-                        val id = known ?: adding?.await() ?: return@launch
-                        container.bookmarks.setNote(id, now.item.isEpisode, text)
-                    }
-                    onDismiss()
-                }
+    val episode by remember(now.item.id) { container.db.podcasts().observeEpisode(now.item.id) }
+        .collectAsState(initial = null)
+    Sheet(onDismiss) {
+        ListRow(stringResource(R.string.bookmarks), icon = R.drawable.ic_bookmarks, onClick = actions.onBookmarks)
+        UpNextRow(actions.onUpNext)
+        ListRow(stringResource(R.string.history), icon = R.drawable.ic_history, onClick = actions.onHistory)
+        episode?.let { e ->
+            if (e.transcriptUrl != null) {
+                ListRow(
+                    stringResource(R.string.transcript),
+                    icon = R.drawable.ic_file_text,
+                    onClick = actions.onTranscript
+                )
+            }
+            EpisodeStateRows(
+                // The player knows the place to the second; the stored one is a few seconds behind.
+                e.copy(positionMs = now.positionMs),
+                played = now.item.finished,
+                playing = now.isPlaying,
+                onDone = onDismiss
             )
         }
+        if (!now.item.isEpisode) FinishedRow(now.item.id, now.item.title, now.item.finished, onDone = onDismiss)
+        OutputRow(onDismiss)
+        ListRow(
+            stringResource(if (now.item.isEpisode) R.string.edit_name_and_image else R.string.edit_title_and_cover),
+            icon = R.drawable.ic_pencil,
+            onClick = actions.onEdit
+        )
     }
+}
+
+/** Android's own output switcher (phone, earbuds, car, speakers). Only Android 14 and later lets apps open it. */
+@Composable
+private fun OutputRow(onDone: () -> Unit) {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) return
+    val context = LocalContext.current
+    ListRow(stringResource(R.string.audio_output), icon = R.drawable.ic_cast, onClick = {
+        MediaRouter2.getInstance(context).showSystemOutputSwitcher()
+        onDone()
+    })
 }
 
 /** Opens Up next, with how many items wait there. */
@@ -529,107 +545,8 @@ private fun UpNextRow(onClick: () -> Unit) {
     }
 }
 
-/** An episode: played state, the download, favourite, and its feed chapters and transcript when it has them. */
 @Composable
-private fun EpisodeMoreSheet(
-    now: NowPlaying,
-    onChapters: () -> Unit,
-    onTranscript: () -> Unit,
-    onBookmarks: () -> Unit,
-    onAddBookmark: (Long) -> Unit,
-    onUpNext: () -> Unit,
-    onHistory: () -> Unit,
-    onEdit: () -> Unit,
-    onDismiss: () -> Unit
-) {
-    val container = LocalContainer.current
-    val episode by remember(now.item.id) { container.db.podcasts().observeEpisode(now.item.id) }
-        .collectAsState(initial = null)
-    val e = episode
-    Sheet(onDismiss) {
-        AddBookmarkRow(onAddBookmark)
-        ListRow(
-            stringResource(if (now.item.finished) R.string.mark_unplayed else R.string.mark_played),
-            icon = R.drawable.ic_circle_check,
-            onClick = {
-                val played = now.item.finished
-                container.appScope.launch { container.engine.setFinished(now.item.id, !played) }
-                container.toasts.show(
-                    Toast(
-                        if (played) R.string.toast_marked_unplayed else R.string.toast_marked_played,
-                        text = now.item.title,
-                        undo = {
-                            // After Up next moved on, the episode is no longer loaded: set it in the database instead.
-                            if (!container.engine.setFinished(now.item.id, played)) {
-                                container.podcasts.setPlayed(now.item.id, played)
-                            }
-                        }
-                    )
-                )
-                onDismiss()
-            }
-        )
-        if (e != null) {
-            when (e.download) {
-                DownloadState.NONE -> ListRow(
-                    stringResource(R.string.download_episode),
-                    icon = R.drawable.ic_download,
-                    onClick = {
-                        container.podcasts.download(e.id)
-                        onDismiss()
-                    }
-                )
-
-                DownloadState.QUEUED, DownloadState.DOWNLOADING -> ListRow(
-                    stringResource(R.string.cancel_download),
-                    icon = R.drawable.ic_x,
-                    onClick = {
-                        container.appScope.launch { container.podcasts.removeDownload(e.id) }
-                        onDismiss()
-                    }
-                )
-
-                // While it plays the file stays; paused, removing it keeps the place and streams from there.
-                DownloadState.DONE -> if (now.isPlaying) {
-                    ListRow(
-                        stringResource(R.string.downloaded),
-                        icon = R.drawable.ic_circle_check,
-                        onClick = null
-                    )
-                } else {
-                    ListRow(
-                        stringResource(R.string.remove_download),
-                        icon = R.drawable.ic_trash,
-                        onClick = {
-                            container.appScope.launch { container.removeEpisodeDownload(e.id) }
-                            onDismiss()
-                        }
-                    )
-                }
-            }
-        }
-        if (e != null) FavouriteRow(e.id, e.title, e.favouritedAt, onDone = onDismiss)
-        if (now.chapters.isNotEmpty()) {
-            ListRow(stringResource(R.string.chapters), icon = R.drawable.ic_list, onClick = onChapters) {
-                Text(
-                    stringResource(R.string.chapter_of, now.chapterIndex + 1, now.chapters.size),
-                    style = Theme.type.caption,
-                    color = Theme.colors.textMuted
-                )
-            }
-        }
-        if (e?.transcriptUrl != null) {
-            ListRow(stringResource(R.string.transcript), icon = R.drawable.ic_file_text, onClick = onTranscript)
-        }
-        ListRow(stringResource(R.string.bookmarks), icon = R.drawable.ic_bookmarks, onClick = onBookmarks)
-        UpNextRow(onUpNext)
-        ListRow(stringResource(R.string.history), icon = R.drawable.ic_history, onClick = onHistory)
-        ListRow(stringResource(R.string.edit_name_and_image), icon = R.drawable.ic_pencil, onClick = onEdit)
-    }
-}
-
-@Composable
-fun BookmarksSheet(now: NowPlaying, onDismiss: () -> Unit) {
+fun BookmarksSheet(now: NowPlaying, onPick: (Long) -> Unit, onDismiss: () -> Unit) {
     val container = LocalContainer.current
     val bookmarks = container.bookmarks
     val episode = now.item.isEpisode
@@ -669,8 +586,7 @@ fun BookmarksSheet(now: NowPlaying, onDismiss: () -> Unit) {
                         subtitle = listOfNotNull(ch?.title, clock(m.positionMs)).joinToString(" · "),
                         icon = R.drawable.ic_bookmark,
                         onClick = {
-                            container.engine.seekTo(m.positionMs)
-                            onDismiss()
+                            onPick(m.positionMs)
                         }
                     ) {
                         IconAction(

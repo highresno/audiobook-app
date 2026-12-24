@@ -7,7 +7,7 @@ import androidx.room.PrimaryKey
 
 /**
  * A bookmark in a podcast episode, with an optional note. Kept apart from book bookmarks because it belongs to an
- * episode, and goes when the episode does (unfollowing removes them). Never in the Drive backup, like episodes.
+ * episode, and goes when the episode does (unfollowing removes them). In library.json since ADR 0005.
  */
 @Entity(
     tableName = "episode_bookmarks",

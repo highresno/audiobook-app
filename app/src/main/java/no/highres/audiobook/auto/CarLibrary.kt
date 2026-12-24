@@ -99,7 +99,14 @@ class CarLibrary(private val context: Context, private val db: AppDatabase, priv
 
     private suspend fun episodesOf(podcastId: String): List<MediaItem> {
         val p = db.podcasts().get(podcastId) ?: return emptyList()
-        return db.podcasts().newestEpisodes(podcastId, BrowseTree.EPISODES_PER_PODCAST).map { episodeItem(it, p) }
+        return episodesFor(p).map { episodeItem(it, p) }
+    }
+
+    /** In the podcast's own order: the newest, or for a series heard oldest first, the next ones not played. */
+    private suspend fun episodesFor(p: Podcast): List<Episode> = if (p.oldestFirst) {
+        db.podcasts().nextEpisodes(p.id, BrowseTree.EPISODES_PER_PODCAST)
+    } else {
+        db.podcasts().newestEpisodes(p.id, BrowseTree.EPISODES_PER_PODCAST)
     }
 
     /** Books and episodes as entries for [BrowseTree], with the row each would show. */
@@ -109,7 +116,7 @@ class CarLibrary(private val context: Context, private val db: AppDatabase, priv
         val episodes = if (recentEpisodesOnly) {
             db.podcasts().recentlyPlayed(BrowseTree.CONTINUE_LIMIT)
         } else {
-            podcasts.keys.flatMap { db.podcasts().newestEpisodes(it, BrowseTree.EPISODES_PER_PODCAST) }
+            podcasts.values.flatMap { episodesFor(it) }
         }
         val entries = books.map(::bookEntry) +
             episodes.mapNotNull { e -> podcasts[e.podcastId]?.let { episodeEntry(e, it) } }

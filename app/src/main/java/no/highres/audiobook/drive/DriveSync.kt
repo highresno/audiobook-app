@@ -41,6 +41,7 @@ import no.highres.audiobook.data.Podcast
 import no.highres.audiobook.data.StorageState
 import no.highres.audiobook.importer.BookImporter
 import no.highres.audiobook.podcast.PendingFavourites
+import no.highres.audiobook.podcast.PendingListening
 import no.highres.audiobook.podcast.Podcasts
 import no.highres.audiobook.settings.AppSettings
 import no.highres.audiobook.settings.PlaybackPrefs
@@ -83,7 +84,10 @@ enum class FreeUpResult {
     CHANGED_IN_DRIVE,
     NEEDS_RECONNECT,
     OFFLINE,
-    DRIVE_ERROR
+    DRIVE_ERROR,
+
+    /** The listener took the book up again while Drive was checked, so it stays. */
+    IN_USE
 }
 
 /** Everything Drive: connecting, queuing uploads and downloads, freeing space, backup and restore of the library. */
@@ -372,8 +376,13 @@ class DriveSync(
 
     /**
      * Deletes the book's audio from the phone, but only after Drive confirms every file with a matching MD5.
+     * [stillWanted] is asked last, as the check takes a while for a large book.
      */
-    suspend fun freeUp(bookId: String, beforeDelete: suspend () -> Unit): FreeUpResult = withContext(Dispatchers.IO) {
+    suspend fun freeUp(
+        bookId: String,
+        stillWanted: suspend () -> Boolean = { true },
+        beforeDelete: suspend () -> Unit
+    ): FreeUpResult = withContext(Dispatchers.IO) {
         val book = db.books().get(bookId) ?: return@withContext FreeUpResult.NOT_BACKED_UP
         val files = db.books().files(bookId)
         if (book.storage != StorageState.BACKED_UP || files.isEmpty()) return@withContext FreeUpResult.NOT_BACKED_UP
@@ -411,6 +420,7 @@ class DriveSync(
         } catch (_: Exception) {
             return@withContext FreeUpResult.OFFLINE
         }
+        if (!stillWanted()) return@withContext FreeUpResult.IN_USE
         // Marked freed first, so nothing can load the book any more, then the player lets go of it.
         db.books().setStorage(bookId, StorageState.FREED)
         withContext(Dispatchers.Main) { beforeDelete() }
@@ -517,7 +527,11 @@ class DriveSync(
                     podcastsPerRow = p.podcastsPerRow,
                     toneLight = p.toneLight,
                     toneDark = p.toneDark,
-                    automaticAmbience = p.automaticAmbience
+                    automaticAmbience = p.automaticAmbience,
+                    nightSleep = p.nightSleep,
+                    nightStartHour = p.nightStartHour,
+                    nightEndHour = p.nightEndHour,
+                    lastSleepChoice = p.lastSleepChoice
                 )
             },
             podcasts = db.podcasts().all().map { p ->
@@ -549,12 +563,28 @@ class DriveSync(
                     // before the first refresh never loses them.
                     favourites = db.podcasts().favouritesOf(p.id).map {
                         SnapshotFavourite(it.guid, it.audioUrl, it.favouritedAt ?: 0L)
-                    } + PendingFavourites(context).get(p.id)
+                    } + PendingFavourites(context).get(p.id),
+                    episodes = listenedTo(p.id) + PendingListening(context).get(p.id)
                 )
             }
         )
         return built.copy(removed = liveRemovals(built))
     }
+
+    /** The episodes of a podcast that were started, played or bookmarked, for library.json (ADR 0005). */
+    private suspend fun listenedTo(podcastId: String): List<SnapshotEpisode> =
+        db.podcasts().listenedOf(podcastId).map { e ->
+            SnapshotEpisode(
+                guid = e.guid,
+                audioUrl = e.audioUrl,
+                positionMs = e.positionMs,
+                played = e.played,
+                playedAt = e.lastPlayedAt,
+                bookmarks = db.episodeBookmarks().of(e.id).map {
+                    SnapshotBookmark(it.positionMs, it.note, it.createdAt)
+                }
+            )
+        }
 
     /** library.json from Drive, or null when there is none yet. Throws when it can't be read. */
     private suspend fun readLibrary(rootId: String): LibrarySnapshot? {
@@ -655,7 +685,11 @@ class DriveSync(
                     podcastsPerRow = st.podcastsPerRow,
                     toneLight = st.toneLight,
                     toneDark = st.toneDark,
-                    automaticAmbience = st.automaticAmbience
+                    automaticAmbience = st.automaticAmbience,
+                    nightSleep = st.nightSleep,
+                    nightStartHour = st.nightStartHour,
+                    nightEndHour = st.nightEndHour,
+                    lastSleepChoice = st.lastSleepChoice
                 ),
                 st.wifiOnly,
                 st.removePlayedAfterDays
@@ -674,6 +708,12 @@ class DriveSync(
         // In the backed-up order, after any podcasts this phone already follows.
         val firstPlace = dao.nextSortOrder()
         val pendingFavourites = PendingFavourites(context)
+        val pendingListening = PendingListening(context)
+        // A podcast followed here before Drive was connected keeps its own settings, but gets back what was listened
+        // to; anything already heard on this phone wins (see ListeningRestore).
+        for (s in snapshot.podcasts.filter { it.id in known }) {
+            pendingListening.put(s.id, s.episodes)
+        }
         for ((place, s) in missing.withIndex()) {
             dao.insert(
                 Podcast(
@@ -703,6 +743,7 @@ class DriveSync(
             )
             // Marked once the first feed refresh has stored the episodes.
             pendingFavourites.put(s.id, s.favourites)
+            pendingListening.put(s.id, s.episodes)
             s.customImageDriveId?.let { driveId ->
                 runCatching {
                     val dir = Podcasts.podcastDir(context, s.id).apply { mkdirs() }
