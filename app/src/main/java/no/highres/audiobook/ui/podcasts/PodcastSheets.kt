@@ -37,8 +37,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import no.highres.audiobook.R
-import no.highres.audiobook.data.DownloadState
-import no.highres.audiobook.data.Episode
 import no.highres.audiobook.data.PendingImage
 import no.highres.audiobook.data.Podcast
 import no.highres.audiobook.player.AmbienceChoice
@@ -46,7 +44,6 @@ import no.highres.audiobook.player.AmbienceRules
 import no.highres.audiobook.player.EqPreset
 import no.highres.audiobook.player.SoundChoices
 import no.highres.audiobook.podcast.AutoDownload
-import no.highres.audiobook.podcast.IntroOutro
 import no.highres.audiobook.ui.LocalContainer
 import no.highres.audiobook.ui.components.ConfirmActions
 import no.highres.audiobook.ui.components.CoverImage
@@ -54,12 +51,9 @@ import no.highres.audiobook.ui.components.ListRow
 import no.highres.audiobook.ui.components.PrimaryButton
 import no.highres.audiobook.ui.components.Segmented
 import no.highres.audiobook.ui.components.Sheet
-import no.highres.audiobook.ui.components.Toast
 import no.highres.audiobook.ui.components.ToggleRow
 import no.highres.audiobook.ui.components.fieldColors
 import no.highres.audiobook.ui.components.nearestChoice
-import no.highres.audiobook.ui.favourites.FavouriteRow
-import no.highres.audiobook.ui.format.hoursMinutes
 import no.highres.audiobook.ui.format.speedLabel
 import no.highres.audiobook.ui.player.AmbienceSheetPart
 import no.highres.audiobook.ui.player.AudioSettingsSheet
@@ -342,93 +336,6 @@ fun UnsubscribeSheet(p: Podcast, onDone: () -> Unit, onDismiss: () -> Unit) {
                     }
                     container.upNext.removeGone()
                 }
-            }
-        )
-    }
-}
-
-/** An episode's actions: play, download or remove it, played state, favourite and Up next. */
-@Composable
-fun EpisodeSheet(e: Episode, onPlay: () -> Unit, onDismiss: () -> Unit) {
-    val container = LocalContainer.current
-    val now by container.engine.state.collectAsState()
-    val loaded = now?.item?.id == e.id
-    val played = e.played || IntroOutro.isPlayed(e.positionMs, e.durationMs)
-    Sheet(onDismiss, title = e.title) {
-        Text(
-            listOf(dayText(e.publishedAt), e.durationMs.takeIf { it > 0 }?.let { hoursMinutes(it) }.orEmpty())
-                .filter { it.isNotBlank() }
-                .joinToString(" · "),
-            style = Theme.type.caption,
-            color = Theme.colors.textMuted,
-            modifier = Modifier.padding(horizontal = Space.s5)
-        )
-        val playing = loaded && now?.isPlaying == true
-        PrimaryButton(
-            stringResource(if (playing) R.string.pause else R.string.play),
-            icon = if (playing) R.drawable.ic_player_pause_filled else R.drawable.ic_player_play_filled,
-            onClick = onPlay,
-            modifier = Modifier.fillMaxWidth().padding(horizontal = Space.s5, vertical = Space.s3)
-        )
-        when (e.download) {
-            DownloadState.NONE -> ListRow(
-                stringResource(R.string.download_episode),
-                icon = R.drawable.ic_download,
-                onClick = {
-                    container.podcasts.download(e.id)
-                    onDismiss()
-                }
-            )
-
-            DownloadState.QUEUED, DownloadState.DOWNLOADING -> ListRow(
-                stringResource(R.string.cancel_download),
-                icon = R.drawable.ic_x,
-                onClick = {
-                    container.appScope.launch { container.podcasts.removeDownload(e.id) }
-                    onDismiss()
-                }
-            )
-
-            // The file can't go while it plays; a paused episode in the player streams from the same place after.
-            DownloadState.DONE -> if (!playing) {
-                ListRow(
-                    stringResource(R.string.remove_download),
-                    icon = R.drawable.ic_trash,
-                    onClick = {
-                        container.appScope.launch { container.removeEpisodeDownload(e.id) }
-                        onDismiss()
-                    }
-                )
-            }
-        }
-        ListRow(
-            stringResource(if (played) R.string.mark_unplayed else R.string.mark_played),
-            icon = R.drawable.ic_circle_check,
-            onClick = {
-                container.appScope.launch {
-                    if (!container.engine.setFinished(e.id, !played)) container.podcasts.setPlayed(e.id, !played)
-                }
-                container.toasts.show(
-                    Toast(
-                        if (played) R.string.toast_marked_unplayed else R.string.toast_marked_played,
-                        text = e.title,
-                        undo = {
-                            if (!container.engine.setFinished(e.id, played)) container.podcasts.setPlayed(e.id, played)
-                        }
-                    )
-                )
-                onDismiss()
-            }
-        )
-        FavouriteRow(e.id, e.title, e.favouritedAt, onDone = onDismiss)
-        val queued by remember { container.upNext.ids }.collectAsState(initial = emptyList())
-        val inUpNext = e.id in queued
-        ListRow(
-            stringResource(if (inUpNext) R.string.remove_from_up_next else R.string.add_to_up_next),
-            icon = if (inUpNext) R.drawable.ic_playlist else R.drawable.ic_playlist_add,
-            onClick = {
-                container.appScope.launch { container.upNext.toggle(e.id) }
-                onDismiss()
             }
         )
     }

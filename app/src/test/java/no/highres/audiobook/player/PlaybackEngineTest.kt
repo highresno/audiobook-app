@@ -14,10 +14,13 @@ import androidx.media3.test.utils.robolectric.RobolectricUtil
 import androidx.room.Room
 import java.io.File
 import java.io.RandomAccessFile
+import java.time.Instant
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import no.highres.audiobook.data.AppDatabase
@@ -25,6 +28,9 @@ import no.highres.audiobook.data.Book
 import no.highres.audiobook.data.BookFile
 import no.highres.audiobook.data.BookStatus
 import no.highres.audiobook.data.Chapter
+import no.highres.audiobook.data.Episode
+import no.highres.audiobook.data.Podcast
+import no.highres.audiobook.data.StorageState
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
@@ -53,6 +59,7 @@ class PlaybackEngineTest {
     private lateinit var engine: PlaybackEngine
     private val clock = FakeClock(true)
     private val ambience = RecordingAmbience()
+    private val online = MutableStateFlow(false)
 
     @Before
     fun setUp() {
@@ -80,6 +87,7 @@ class PlaybackEngineTest {
             UpNext(db.queue()),
             SessionRecorder(db.sessions(), scope),
             ambienceOut = ambience,
+            online = { online },
             playerBuilder = { ctx -> ExoPlayer.Builder(ctx, renderers).setClock(clock) }
         )
     }
@@ -278,6 +286,94 @@ class PlaybackEngineTest {
         assertEquals(null, ambience.shown)
     }
 
+    @Test
+    fun playAtStartsAtThePlaceAlsoInAnotherBook() {
+        addBook("a", listOf(3_000))
+        addBook("b", listOf(5_000), positionMs = 500)
+        assertTrue(await { engine.load("a", play = false) })
+        assertTrue(await { engine.playAt("b", 2_000) })
+        runUntil { engine.player.isPlaying }
+        assertEquals("b", engine.loadedId())
+        assertTrue("at ${engine.position()}", engine.position() >= 2_000)
+    }
+
+    @Test
+    fun playAtSaysNoToABookWithoutAudioAndLeavesThePlayerAlone() {
+        addBook("a", listOf(3_000))
+        addBook("d", listOf(3_000))
+        runBlocking { db.books().setStorage("d", StorageState.FREED) }
+        assertTrue(await { engine.load("a", play = false) })
+        assertEquals(false, await { engine.playAt("d", 1_000) })
+        assertEquals("a", engine.loadedId())
+    }
+
+    @Test
+    fun aBookPausedInItsLastSecondsIsFinished() {
+        addBook("a", listOf(120_000), positionMs = 100_000)
+        assertTrue(await { engine.load("a", play = true) })
+        runUntil { engine.player.isPlaying }
+        engine.togglePlay()
+        runUntil { book("a").status == BookStatus.FINISHED }
+
+        // Undo of a "Mark finished" keeps the place, also this near the end.
+        val at = engine.position()
+        await { engine.setFinished("a", finished = false, keepPlace = true) }
+        assertEquals(at, engine.position())
+    }
+
+    @Test
+    fun aSleepTimerFromLastNightIsGoneTheNextDay() {
+        addBook("a", listOf(60_000))
+        assertTrue(await { engine.load("a", play = false) })
+        engine.setSleepMinutes(15)
+        shadowOf(Looper.getMainLooper()).idleFor(5, TimeUnit.MINUTES)
+        engine.togglePlay()
+        runUntil { engine.player.isPlaying }
+        // A short wait keeps it.
+        assertTrue(engine.state.value!!.sleepMode is SleepTimerMode.Minutes)
+        engine.togglePlay()
+        runUntil { !engine.player.isPlaying }
+
+        shadowOf(Looper.getMainLooper()).idleFor(31, TimeUnit.MINUTES)
+        engine.togglePlay()
+        runUntil { engine.player.isPlaying }
+        runUntil { engine.state.value!!.sleepMode == SleepTimerMode.Off }
+    }
+
+    @Test
+    fun aSleepTimerFromLastNightDoesNotFollowToAnotherBook() {
+        addBook("a", listOf(60_000))
+        addBook("b", listOf(60_000))
+        assertTrue(await { engine.load("a", play = false) })
+        engine.setSleepEndOfChapter()
+        shadowOf(Looper.getMainLooper()).idleFor(31, TimeUnit.MINUTES)
+        // Neither a move in the same book nor another book starts the wait over.
+        engine.seekTo(1_000)
+        assertTrue(await { engine.load("b", play = true) })
+        runUntil { engine.player.isPlaying }
+        runUntil { engine.state.value!!.sleepMode == SleepTimerMode.Off }
+    }
+
+    @Test
+    fun aStreamWithoutNetworkWaitsUntilItIsPausedOrTheNetworkIsBack() {
+        addEpisode("ep_1")
+        assertTrue(await { engine.load("ep_1", play = true) })
+        runUntil { engine.state.value!!.playbackOffline }
+        // It still counts as playing, so the button pauses it instead of starting it over.
+        assertTrue(engine.state.value!!.isPlaying)
+        engine.togglePlay()
+        idleMainLooper()
+        assertEquals(false, engine.state.value!!.isPlaying)
+        assertEquals(false, engine.player.playWhenReady)
+
+        // Trying again waits again, and another item ends the wait.
+        engine.togglePlay()
+        runUntil { engine.state.value!!.playbackOffline && engine.state.value!!.isPlaying }
+        addBook("a", listOf(3_000))
+        assertTrue(await { engine.load("a", play = false) })
+        assertEquals(false, engine.state.value!!.isPlaying)
+    }
+
     /** Remembers what the engine last asked of the ambience. */
     private class RecordingAmbience : AmbienceOutput {
         var shown: Ambience? = null
@@ -341,6 +437,24 @@ class PlaybackEngineTest {
         runBlocking { db.books().insertImported(book, files, chapterRows) }
     }
 
+    /** An episode at an address nothing answers on. */
+    private fun addEpisode(id: String) = runBlocking {
+        db.podcasts().insert(Podcast(id = "p", feedUrl = "u", title = "Show"))
+        db.podcasts().insertEpisodes(
+            listOf(
+                Episode(
+                    id = id,
+                    podcastId = "p",
+                    guid = id,
+                    title = id,
+                    publishedAt = 1,
+                    audioUrl = "http://127.0.0.1:1/$id.mp3",
+                    durationMs = 60_000
+                )
+            )
+        )
+    }
+
     private fun book(id: String): Book = runBlocking { db.books().get(id) }!!
 
     /** Runs a suspend call of the engine on the main thread, letting the main looper turn until it is done. */
@@ -351,9 +465,14 @@ class PlaybackEngineTest {
         return result!!.getOrThrow()
     }
 
-    private fun runUntil(condition: () -> Boolean) = RobolectricUtil.runMainLooperUntil({
-        condition()
-    }, TIMEOUT_MS, clock)
+    private fun runUntil(condition: () -> Boolean) {
+        // Instant reads the real clock; Robolectric fakes the others.
+        val deadline = Instant.now().plusSeconds(REAL_TIMEOUT_S)
+        RobolectricUtil.runMainLooperUntil({
+            check(Instant.now().isBefore(deadline)) { "Nothing happened in $REAL_TIMEOUT_S s: ${engine.state.value}" }
+            condition()
+        }, TIMEOUT_MS, clock)
+    }
 
     private fun idleMainLooper() {
         shadowOf(Looper.getMainLooper()).idle()
@@ -385,6 +504,10 @@ class PlaybackEngineTest {
     private fun le16(v: Int) = byteArrayOf(v.toByte(), (v shr 8).toByte())
 
     private companion object {
-        const val TIMEOUT_MS = 20_000L
+        /** On the fake clock, which runs ahead while the player's loader reads a file in real time: hence so long. */
+        const val TIMEOUT_MS = 1_800_000L
+
+        /** In real time, so a wait that never ends fails its own test and not the whole build. */
+        const val REAL_TIMEOUT_S = 30L
     }
 }

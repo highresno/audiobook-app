@@ -14,7 +14,7 @@ import no.highres.audiobook.MainActivity
 import no.highres.audiobook.R
 import no.highres.audiobook.data.Podcast
 
-/** "New episodes" for a podcast whose alerts are on. One notification per podcast; tapping it opens the app. */
+/** "New episodes" for a podcast whose alerts are on. One notification per podcast; tapping it opens the podcast. */
 object NewEpisodesNotification {
     private const val CHANNEL = "new-episodes"
 
@@ -37,8 +37,15 @@ object NewEpisodesNotification {
         }
         val id = notificationId(podcast.id)
         val open = Intent(context, MainActivity::class.java)
+            .setAction(MainActivity.ACTION_OPEN_PODCAST)
+            .putExtra(MainActivity.EXTRA_PODCAST_ID, podcast.id)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-        val tap = PendingIntent.getActivity(context, id, open, PendingIntent.FLAG_IMMUTABLE)
+        val tap = PendingIntent.getActivity(
+            context,
+            id,
+            open,
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
         val text = if (titles.size == 1) {
             titles.single()
         } else {

@@ -24,6 +24,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -39,11 +40,15 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import no.highres.audiobook.R
 import no.highres.audiobook.data.Podcast
 import no.highres.audiobook.data.PodcastWithNew
 import no.highres.audiobook.ui.LocalContainer
+import no.highres.audiobook.ui.components.ContinueRow
 import no.highres.audiobook.ui.components.CoverImage
 import no.highres.audiobook.ui.components.GhostRow
 import no.highres.audiobook.ui.components.GhostTile
@@ -53,6 +58,7 @@ import no.highres.audiobook.ui.components.LoadingPlaceholder
 import no.highres.audiobook.ui.components.rememberGridReorder
 import no.highres.audiobook.ui.components.reorderable
 import no.highres.audiobook.ui.favourites.FavouritesSheet
+import no.highres.audiobook.ui.format.hoursMinutes
 import no.highres.audiobook.ui.theme.CoverSize
 import no.highres.audiobook.ui.theme.IconSize
 import no.highres.audiobook.ui.theme.Motion
@@ -63,12 +69,19 @@ import no.highres.audiobook.ui.upnext.UpNextSheet
 
 private const val REFRESH_EVERY_MS = 15 * 60_000L
 
+/** An episode left half heard longer ago than this is not offered under Continue any more. */
+private const val CONTINUE_MAX_AGE_MS = 14 * 24 * 60 * 60_000L
+
+/** The Continue row shows whole minutes, so a place saved every few seconds redraws it once a minute. */
+private const val CONTINUE_STEP_MS = 60_000L
+
 /**
- * The Podcasts tab: Up next, Favourites (once there is one), followed podcasts in the listener's order with how many
- * new episodes each has, and a dashed "Add podcast" row. Long-press a podcast to drag it to a new place.
+ * The Podcasts tab: Continue (a half-heard episode the player doesn't hold), the newest episodes of every podcast,
+ * Up next, Favourites (once there is one), and followed podcasts in the listener's order with how many new episodes
+ * each has. Long-press a podcast to drag it to a new place. The dashed "Add podcast" shows only while there are none.
  */
 @Composable
-fun PodcastsScreen(onOpenPodcast: (String) -> Unit, onOpenPlayer: () -> Unit) {
+fun PodcastsScreen(toTop: Flow<Any>, onOpenPodcast: (String) -> Unit, onOpenPlayer: () -> Unit) {
     val container = LocalContainer.current
     val podcasts by remember { container.db.podcasts().observeAll() }.collectAsState(initial = null)
     val queued by remember { container.upNext.entries }.collectAsState(initial = emptyList())
@@ -77,6 +90,39 @@ fun PodcastsScreen(onOpenPodcast: (String) -> Unit, onOpenPlayer: () -> Unit) {
     var favouritesOpen by rememberSaveable { mutableStateOf(false) }
     val favourites by remember { container.db.podcasts().observeFavourites() }.collectAsState(initial = emptyList())
     val prefs by container.playbackPrefs.collectAsState()
+    val newEpisodes by remember { container.db.podcasts().observeNewEpisodes(NEW_EPISODES_SHOWN) }
+        .collectAsState(initial = emptyList())
+    val halfHeard by remember {
+        container.db.podcasts().observeContinue().map { row ->
+            row?.takeIf { System.currentTimeMillis() - (it.episode.lastPlayedAt ?: 0L) < CONTINUE_MAX_AGE_MS }?.let {
+                val e = it.episode
+                it.copy(
+                    episode = e.copy(
+                        positionMs = e.positionMs / CONTINUE_STEP_MS * CONTINUE_STEP_MS,
+                        pausedAt = null,
+                        lastPlayedAt = null
+                    )
+                )
+            }
+        }.distinctUntilChanged()
+    }.collectAsState(initial = null)
+    // Only which item is loaded: the player's state changes twice a second.
+    val nowState = container.engine.state.collectAsState()
+    val nowId by remember { derivedStateOf { nowState.value?.item?.id } }
+    var newOpen by rememberSaveable { mutableStateOf(false) }
+    var openEpisode by rememberSaveable { mutableStateOf<String?>(null) }
+
+    /** Plays an episode from here and shows the player, or pauses the one playing. */
+    fun play(id: String) {
+        container.appScope.launch {
+            if (container.engine.loadedId() == id) {
+                container.engine.togglePlay()
+            } else if (container.engine.load(id, play = true)) {
+                newOpen = false
+                onOpenPlayer()
+            }
+        }
+    }
 
     // In the app's scope, so leaving the tab never cuts a refresh short.
     LaunchedEffect(Unit) { container.appScope.launch { container.podcasts.refreshAll(REFRESH_EVERY_MS) } }
@@ -90,6 +136,7 @@ fun PodcastsScreen(onOpenPodcast: (String) -> Unit, onOpenPlayer: () -> Unit) {
     // The order shown, moved at once on drop so nothing jumps back while the database catches up.
     var shown by remember(list) { mutableStateOf(list) }
     val grid = rememberLazyGridState()
+    LaunchedEffect(toTop) { toTop.collect { grid.animateScrollToItem(0) } }
     val reorder = rememberGridReorder(grid) { ids ->
         shown = ids.mapNotNull { id -> shown.firstOrNull { it.podcast.id == id } }
         container.appScope.launch { container.podcasts.setOrder(ids) }
@@ -117,6 +164,31 @@ fun PodcastsScreen(onOpenPodcast: (String) -> Unit, onOpenPlayer: () -> Unit) {
                     modifier = Modifier.weight(1f)
                 )
                 IconAction(R.drawable.ic_plus, stringResource(R.string.add_podcast), { adding = true })
+            }
+        }
+        halfHeard?.takeIf { it.episode.id != nowId }?.let { row ->
+            item(key = "continue", span = full) {
+                val e = row.episode
+                val left = e.durationMs.takeIf { it > 0 }
+                    ?.let { stringResource(R.string.time_left, hoursMinutes(it - e.positionMs)) }
+                ContinueRow(
+                    artwork = row.artwork,
+                    title = e.title,
+                    detail = listOfNotNull(left, row.podcastTitle).joinToString(" · "),
+                    fraction = if (e.durationMs > 0) e.positionMs.toFloat() / e.durationMs else 0f,
+                    onOpen = { openEpisode = e.id },
+                    onPlay = { play(e.id) }
+                )
+            }
+        }
+        if (newEpisodes.isNotEmpty()) {
+            item(key = "new", span = full) {
+                NewEpisodesSection(
+                    newEpisodes,
+                    onOpen = { openEpisode = it },
+                    onPlay = ::play,
+                    onSeeAll = { newOpen = true }
+                )
             }
         }
         item(span = full) {
@@ -171,15 +243,28 @@ fun PodcastsScreen(onOpenPodcast: (String) -> Unit, onOpenPlayer: () -> Unit) {
                 PodcastTile(row, place, onClick = { onOpenPodcast(id) })
             }
         }
-        item {
-            val title = stringResource(R.string.add_podcast)
-            val hint = stringResource(R.string.add_podcast_hint)
-            if (perRow == 1) {
-                GhostRow(title, hint, { adding = true })
-            } else {
-                GhostTile(title, hint, { adding = true })
+        if (shown.isEmpty()) {
+            item {
+                val title = stringResource(R.string.add_podcast)
+                val hint = stringResource(R.string.add_podcast_hint)
+                if (perRow == 1) {
+                    GhostRow(title, hint, { adding = true })
+                } else {
+                    GhostTile(title, hint, { adding = true })
+                }
             }
         }
+    }
+
+    if (newOpen && openEpisode == null) {
+        NewEpisodesSheet(onOpen = { openEpisode = it }, onPlay = ::play, onDismiss = { newOpen = false })
+    }
+
+    openEpisode?.let { id ->
+        EpisodeSheet(id, onPlay = {
+            openEpisode = null
+            play(it.id)
+        }, onDismiss = { openEpisode = null })
     }
 
     if (upNextOpen) {

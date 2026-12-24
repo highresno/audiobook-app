@@ -1,6 +1,8 @@
 package no.highres.audiobook.ui.you
 
 import android.text.format.DateUtils
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -32,19 +34,24 @@ import no.highres.audiobook.ui.theme.Space
 import no.highres.audiobook.ui.theme.Theme
 
 /**
- * The You tab's Google Drive card: whether Drive is connected, when the library was last backed up, and any
- * problem that needs the listener (a full Drive), with Retry. Everything to change about Drive is in Settings.
+ * Google Drive on the You tab, only while it needs the listener: not connected, access expired, or a problem such as
+ * a full Drive. Everything else about Drive is in Settings.
  */
 @Composable
-fun DriveStatusSection() {
-    val drive by LocalContainer.current.settings.drive.collectAsState(initial = DriveSettings())
+fun DriveAttentionSection() {
+    val stored by LocalContainer.current.settings.drive.collectAsState(initial = null)
+    val drive = stored ?: return
     val connector = rememberDriveConnector()
+    // Stays while a connect started here has something to say, or its result would vanish with the section.
+    val telling = connector.state !is ConnectState.Idle
+    if (drive.connected && !drive.needsReconnect && drive.problem == null && !telling) return
     SectionTitle(stringResource(R.string.google_drive))
     Group { DriveStatusRows(drive, connector) }
     ConnectNotes(connector)
+    Spacer(Modifier.height(Space.s6))
 }
 
-/** Settings' Google Drive group: the status, Back up now, Disconnect and Upload on Wi-Fi only. */
+/** Settings' Google Drive group: the status, Back up now, Free up finished books, Wi-Fi only and Disconnect. */
 @Composable
 fun DriveSettingsSection() {
     val container = LocalContainer.current
@@ -63,12 +70,7 @@ fun DriveSettingsSection() {
                 icon = R.drawable.ic_refresh,
                 onClick = if (backingUp) null else ({ container.drive.scheduleBackup(now = true) })
             )
-            ListRow(
-                title = stringResource(R.string.disconnect_drive),
-                icon = R.drawable.ic_cloud_off,
-                titleColor = c.textMuted,
-                onClick = { confirmDisconnect = true }
-            )
+            FreeUpFinishedRow()
         }
         ToggleRow(
             title = stringResource(R.string.wifi_only),
@@ -76,6 +78,14 @@ fun DriveSettingsSection() {
             checked = drive.wifiOnly,
             icon = R.drawable.ic_wifi
         ) { v -> scope.launch { container.drive.setWifiOnly(v) } }
+        if (drive.connected && !drive.needsReconnect) {
+            ListRow(
+                title = stringResource(R.string.disconnect_drive),
+                icon = R.drawable.ic_cloud_off,
+                titleColor = c.textMuted,
+                onClick = { confirmDisconnect = true }
+            )
+        }
     }
     ConnectNotes(connector)
     Text(

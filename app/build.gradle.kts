@@ -1,3 +1,5 @@
+import java.time.Duration
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
@@ -84,6 +86,12 @@ android {
         textReport = true
         textOutput = file("build/reports/lint-results-debug.txt")
     }
+}
+
+tasks.withType<Test>().configureEach {
+    // A hanging test stops here, and on CI the log then ends with its name.
+    timeout.set(Duration.ofMinutes(10))
+    if (System.getenv("CI") != null) testLogging { events("started", "failed") }
 }
 
 kotlin {

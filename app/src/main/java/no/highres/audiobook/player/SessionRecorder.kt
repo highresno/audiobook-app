@@ -19,17 +19,33 @@ class SessionRecorder(
     private val clock: () -> Long = System::currentTimeMillis
 ) {
     private var itemId: String? = null
+    private var lastItem: String? = null
     private var startedAt = 0L
     private var fromMs = 0L
+    private var awakeMs: Long? = null
 
     /** The row of the open stretch, once a checkpoint has written it. */
     private var row: Deferred<Long>? = null
 
-    fun start(item: String, positionMs: Long) {
+    /**
+     * [sameStretch]: playing goes on after a sound from another app or a call, which says nothing about the listener
+     * being awake, so the last sign of that is carried over.
+     */
+    fun start(item: String, positionMs: Long, sameStretch: Boolean = false) {
+        awakeMs = if (sameStretch && item == lastItem) awakeMs ?: fromMs else null
         itemId = item
+        lastItem = item
         startedAt = clock()
         fromMs = positionMs
         row = null
+    }
+
+    /**
+     * The listener set or extended the sleep timer at [positionMs], so they were awake there. History's Go back
+     * after the timer stopped returns to this place, not to where the stretch began.
+     */
+    fun awakeAt(positionMs: Long) {
+        if (itemId != null) awakeMs = positionMs.coerceAtLeast(0)
     }
 
     /**
@@ -62,11 +78,13 @@ class SessionRecorder(
                 endedAt = now,
                 fromMs = fromMs,
                 toMs = toMs,
-                endReason = reason
+                endReason = reason,
+                awakeMs = awakeMs
             )
             row = scope.async { dao.insert(session) }
         } else {
-            scope.launch { dao.extend(written.await(), now, toMs, reason) }
+            val awake = awakeMs
+            scope.launch { dao.extend(written.await(), now, toMs, reason, awake) }
         }
     }
 

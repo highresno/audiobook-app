@@ -117,7 +117,7 @@ object CoverSize {
     val gridMin = 150.dp
 
     /** A podcast's page. */
-    val podcast = 168.dp
+    val podcast = 96.dp
 
     /** A book's page. */
     val book = 200.dp

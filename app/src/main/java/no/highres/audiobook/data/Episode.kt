@@ -1,5 +1,6 @@
 package no.highres.audiobook.data
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
@@ -38,7 +39,13 @@ data class Episode(
     val transcriptUrl: String? = null,
     val transcriptType: String? = null,
     /** When the listener marked it a favourite; null when it is not one. Newest favourite first in Favourites. */
-    val favouritedAt: Long? = null
+    val favouritedAt: Long? = null,
+    /** The download was made by "Download new episodes", so the app may take it away again by itself. */
+    @ColumnInfo(defaultValue = "0") val autoDownloaded: Boolean = false,
+    /** The listener removed or cancelled its download: "Download new episodes" leaves it alone from then on. */
+    @ColumnInfo(defaultValue = "0") val downloadDeclined: Boolean = false,
+    /** The start of the feed's own text about the episode, or "" when it has none. */
+    @ColumnInfo(defaultValue = "''") val description: String = ""
 ) {
     val isFavourite: Boolean get() = favouritedAt != null
 }

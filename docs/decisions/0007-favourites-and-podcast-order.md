@@ -10,7 +10,7 @@ the app update faster. The frozen prototype has no header buttons on You and sor
 ## Decision
 - **You:** a gear top right opens Settings. The Settings row at the bottom of You is gone (one way in).
 - **Settings:** the installed version with its Check / Download / Install row comes first. The channel and
-  auto-install switches stay under Updates further down.
+  auto-install switches follow right below it (ADR 0009; they were further down at first).
 - **Favourite episodes:** a heart in the episode sheet and in the player's More (`Episode.favouritedAt`). Rows show
   a small heart. Each podcast page gets an All / Favourites filter once it has a favourite. The Podcasts tab gets a
   Favourites row under Up next once there is one, newest favourite first. A favourite is never pruned when it
@@ -19,8 +19,8 @@ the app update faster. The frozen prototype has no header buttons on You and sor
   podcasts go last. The update keeps today's A to Z order as the starting order.
 - **Backup:** each podcast in `library.json` carries `sortOrder` and its `favourites` (guid, audio address, time).
   A restore marks them after the podcast's first feed refresh, matched like a refresh matches episodes.
-  `LibrarySnapshotJson.VERSION` stays 1: this is a small part of ADR 0005, which stays Proposed for the rest of the
-  episode state. An older app would drop the new keys at its next backup, which only matters with two phones on
+  `LibrarySnapshotJson.VERSION` stayed 1 here: this was a small part of ADR 0005, accepted later (version 2) for the
+  rest of the episode state. An older app would drop the new keys at its next backup, which only matters with two phones on
   different versions.
 
 ## Why

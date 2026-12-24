@@ -18,6 +18,8 @@ import java.io.IOException
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
@@ -29,11 +31,11 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import no.highres.audiobook.auto.CoverProvider
+import no.highres.audiobook.data.AppDatabase
 import no.highres.audiobook.data.DownloadState
 import no.highres.audiobook.data.Episode
 import no.highres.audiobook.data.ImageShrink
 import no.highres.audiobook.data.Podcast
-import no.highres.audiobook.data.PodcastDao
 import no.highres.audiobook.drive.Removals
 import no.highres.audiobook.drive.SnapshotRemoval
 import no.highres.audiobook.net.Http
@@ -61,7 +63,14 @@ data class FeedPreview(
  * Following podcasts: search, fetch and refresh feeds, follow and unsubscribe, names and images, and manual
  * episode downloads. Episodes stream unless downloaded, and never go to Drive.
  */
-class Podcasts(private val context: Context, private val dao: PodcastDao, private val scope: CoroutineScope) {
+class Podcasts(
+    private val context: Context,
+    private val db: AppDatabase,
+    private val scope: CoroutineScope,
+    /** The item in the player, whose file must stay. */
+    private val loadedItemId: () -> String? = { null }
+) {
+    private val dao = db.podcasts()
     val http: OkHttpClient = Http.base.newBuilder()
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(30, TimeUnit.SECONDS)
@@ -73,6 +82,7 @@ class Podcasts(private val context: Context, private val dao: PodcastDao, privat
     private val refreshLock = Mutex()
     private val validators = FeedValidators(context)
     val pendingFavourites = PendingFavourites(context)
+    val pendingListening = PendingListening(context)
     private var lastRefreshAllAt = 0L
 
     /** Fetches and reads a feed. Throws [FeedException]. [findCover] fills in a show image the feed lacks. */
@@ -170,7 +180,8 @@ class Podcasts(private val context: Context, private val dao: PodcastDao, privat
         if (preview == null) {
             // Not changed since the last refresh: nothing to read, only the time of the check moves.
             dao.updateFromFeed(id, p.title, p.author, p.description, p.imageUrl, System.currentTimeMillis())
-            restoreFavourites(id)
+            restoreFromBackup(id)
+            settleNew(id)
             autoDownload(id)
             return true
         }
@@ -211,7 +222,8 @@ class Podcasts(private val context: Context, private val dao: PodcastDao, privat
         }.onSuccess {
             // Kept only once the episodes are stored, so a "not changed" answer never hides episodes never saved.
             validators.put(id, p.feedUrl, preview.validators)
-            restoreFavourites(id)
+            restoreFromBackup(id)
+            settleNew(id)
             // Only episodes that are really new: the first fill of a podcast followed with an empty feed is not news.
             // Old episodes that only now reached the list (a longer feed, changed ids) are not news.
             val recent = fresh.filter { it.publishedAt >= System.currentTimeMillis() - NEW_EPISODE_MAX_AGE_MS }
@@ -228,17 +240,31 @@ class Podcasts(private val context: Context, private val dao: PodcastDao, privat
         if (System.currentTimeMillis() - lastRefreshAllAt < minIntervalMs) return@withLock
         // A few feeds at a time: a slow or dead host no longer holds up every podcast after it.
         val gate = Semaphore(PARALLEL_REFRESHES)
-        coroutineScope {
-            dao.all().forEach { p -> launch { gate.withPermit { refresh(p.id) } } }
+        val answered = coroutineScope {
+            dao.all().map { p -> async { gate.withPermit { refresh(p.id) } } }.awaitAll()
         }
-        // Counted from when it finished, so a refresh cut short never holds back the next one.
-        lastRefreshAllAt = System.currentTimeMillis()
+        // Counted from when it finished, so a refresh cut short never holds back the next one. One where no feed
+        // answered (offline) doesn't count, so the next visit tries again.
+        if (answered.any { it }) lastRefreshAllAt = System.currentTimeMillis()
     }
 
-    /** The listener has seen the episode list, so nothing there is new any more. */
+    /** "Mark all as seen": nothing in this podcast is new any more. */
     fun markSeen(id: String) {
         scope.launch { dao.clearNew(id) }
     }
+
+    /** "Mark all as seen" across every podcast. */
+    fun markAllSeen() {
+        scope.launch { dao.clearAllNew() }
+    }
+
+    /** The listener looked at this one episode. */
+    fun markEpisodeSeen(episodeId: String) {
+        scope.launch { dao.clearNewEpisode(episodeId) }
+    }
+
+    /** An episode nobody touched stops being new after a month, so the count never grows without end. */
+    private suspend fun settleNew(id: String) = dao.clearNewBefore(id, System.currentTimeMillis() - STAYS_NEW_MS)
 
     suspend fun setSkips(id: String, introSec: Int, outroSec: Int) = dao.setSkips(id, introSec, outroSec)
 
@@ -255,14 +281,30 @@ class Podcasts(private val context: Context, private val dao: PodcastDao, privat
 
     suspend fun setNotifyNew(id: String, on: Boolean) = dao.setNotifyNew(id, on)
 
-    /** Keeps the next [AutoDownload.KEEP] unplayed episodes of a podcast downloaded, when it asks for that. */
+    /**
+     * Keeps the next [AutoDownload.KEEP] unplayed episodes of a podcast downloaded, when it asks for that, and lets
+     * go of the app's own earlier downloads outside those.
+     */
     suspend fun autoDownload(id: String) {
         val p = dao.get(id) ?: return
         if (!p.autoDownload) return
+        val queued = db.queue().ids().toSet()
+        val loaded = withContext(Dispatchers.Main) { loadedItemId() }
         val candidates = dao.episodesOf(id).map {
-            AutoDownload.Candidate(it.id, it.played, it.publishedAt, it.download)
+            AutoDownload.Candidate(
+                it.id,
+                it.played,
+                it.publishedAt,
+                it.download,
+                automatic = it.autoDownloaded,
+                declined = it.downloadDeclined,
+                wanted = it.positionMs > 0 || it.lastPlayedAt != null || it.isFavourite || it.id in queued ||
+                    it.id == loaded
+            )
         }
-        AutoDownload.toDownload(candidates, p.oldestFirst).forEach { download(it, wifiOnly = true) }
+        val plan = AutoDownload.plan(candidates, p.oldestFirst)
+        plan.remove.forEach { dropDownload(it) }
+        plan.download.forEach { download(it, wifiOnly = true) }
     }
 
     suspend fun rename(id: String, title: String) {
@@ -308,19 +350,32 @@ class Podcasts(private val context: Context, private val dao: PodcastDao, privat
     /** The Podcasts tab in the listener's order, first to last. */
     suspend fun setOrder(ids: List<String>) = dao.setOrder(ids)
 
-    /** Marks the favourites a restore brought back, now that the feed's episodes are stored. Runs once. */
-    private suspend fun restoreFavourites(id: String) {
-        val pending = pendingFavourites.get(id)
-        if (pending.isEmpty()) return
+    /**
+     * Marks the favourites, places, played episodes and bookmarks a restore brought back, now that the feed's
+     * episodes are stored. Runs once.
+     */
+    private suspend fun restoreFromBackup(id: String) {
+        val favourites = pendingFavourites.get(id)
+        val listened = pendingListening.get(id)
+        if (favourites.isEmpty() && listened.isEmpty()) return
         val stored = dao.episodeAddresses(id).map { EpisodeMatch.Stored(it.id, it.audioUrl) }
-        FavouriteRestore.match(id, pending, stored).forEach { (episodeId, at) -> dao.setFavourite(episodeId, at) }
+        // A feed that answered without episodes says nothing about them: wait for one that has some.
+        if (stored.isEmpty()) return
+        FavouriteRestore.match(id, favourites, stored).forEach { (episodeId, at) -> dao.setFavourite(episodeId, at) }
+        ListeningRestore.apply(db, id, listened, stored)
         pendingFavourites.clear(id)
+        pendingListening.clear(id)
     }
 
+    /** Marking as unplayed on purpose starts the episode over; see [restorePlace] for Undo. */
     suspend fun setPlayed(episodeId: String, played: Boolean) {
         dao.setPlayed(episodeId, played)
         if (!played) dao.setPosition(episodeId, 0)
     }
+
+    /** Puts [before] back as it was before it was marked played or unplayed: its mark, its place and its dot. */
+    suspend fun restorePlace(before: Episode) =
+        dao.restorePlace(before.id, before.played, before.positionMs, before.isNew)
 
     /** Stops following and deletes downloaded episodes from the phone. Call [beforeDelete] to unload the player. */
     suspend fun unsubscribe(id: String, beforeDelete: suspend () -> Unit) = withContext(Dispatchers.IO) {
@@ -343,7 +398,7 @@ class Podcasts(private val context: Context, private val dao: PodcastDao, privat
     /** Downloads an episode. [wifiOnly] (automatic downloads) waits for an unmetered network. */
     fun download(episodeId: String, wifiOnly: Boolean = false) {
         scope.launch {
-            dao.setDownload(episodeId, DownloadState.QUEUED, null)
+            dao.queueDownload(episodeId, automatic = wifiOnly)
             val request = OneTimeWorkRequestBuilder<EpisodeDownloadWorker>()
                 .setInputData(workDataOf(KEY_EPISODE_ID to episodeId))
                 .setConstraints(
@@ -367,8 +422,17 @@ class Podcasts(private val context: Context, private val dao: PodcastDao, privat
         WorkManager.getInstance(context).getWorkInfosByTagFlow(DOWNLOAD_TAG).first()
             .any { it.state == WorkInfo.State.RUNNING }
 
-    /** Cancels a download, or deletes a downloaded episode from the phone (it streams again). */
-    suspend fun removeDownload(episodeId: String) = withContext(Dispatchers.IO) {
+    /**
+     * The listener cancels a download or removes a downloaded episode (it streams again). "Download new episodes"
+     * doesn't fetch it again.
+     */
+    suspend fun removeDownload(episodeId: String) {
+        dropDownload(episodeId)
+        dao.declineDownload(episodeId)
+    }
+
+    /** Takes a download off the phone, or out of the queue, without the listener having asked. */
+    suspend fun dropDownload(episodeId: String) = withContext(Dispatchers.IO) {
         WorkManager.getInstance(context).cancelUniqueWork(downloadName(episodeId))
         val e = dao.episode(episodeId) ?: return@withContext
         // The finished file and any partial one are both named after the episode.
@@ -392,7 +456,7 @@ class Podcasts(private val context: Context, private val dao: PodcastDao, privat
             val alive = runCatching { work.getWorkInfosForUniqueWork(downloadName(e.id)).get() }
                 .getOrDefault(emptyList())
                 .any { !it.state.isFinished }
-            if (!alive) download(e.id)
+            if (!alive) download(e.id, wifiOnly = e.autoDownloaded)
         }
     }
 
@@ -417,7 +481,8 @@ class Podcasts(private val context: Context, private val dao: PodcastDao, privat
         isNew = isNew,
         chaptersUrl = chaptersUrl,
         transcriptUrl = transcriptUrl,
-        transcriptType = transcriptType
+        transcriptType = transcriptType,
+        description = description
     )
 
     companion object {
@@ -430,6 +495,9 @@ class Podcasts(private val context: Context, private val dao: PodcastDao, privat
 
         /** Only episodes published this recently are announced as new. */
         private const val NEW_EPISODE_MAX_AGE_MS = 7L * 24 * 60 * 60 * 1000
+
+        /** How long an untouched episode counts as new. */
+        private const val STAYS_NEW_MS = 30L * 24 * 60 * 60 * 1000
 
         /** Feeds fetched at the same time when refreshing them all. */
         private const val PARALLEL_REFRESHES = 4

@@ -311,4 +311,15 @@ class FeedParserTest {
         assertEquals("https://x/real.mp3", f.items[1].audioUrl)
         assertEquals(7L, f.items[1].sizeBytes)
     }
+
+    @Test
+    fun anEpisodesDescriptionIsPlainAndShort() {
+        fun item(inner: String) = FeedParser.parse(
+            "<rss><channel><title>A</title><item><title>One</title><enclosure url=\"https://x/1.mp3\"/>$inner</item>" +
+                "</channel></rss>"
+        )!!.items.single().description
+        assertEquals("Rain & wind", item("<description>&lt;p&gt;Rain &amp;amp; wind&lt;/p&gt;</description>"))
+        assertEquals("", item(""))
+        assertTrue(item("<description>${"word ".repeat(400)}</description>").length <= 401)
+    }
 }

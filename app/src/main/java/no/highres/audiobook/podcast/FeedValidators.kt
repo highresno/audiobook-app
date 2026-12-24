@@ -36,8 +36,8 @@ class FeedValidators(context: Context) {
     }
 
     private companion object {
-        // Renamed when the app starts reading more from feeds (v2: chapters and transcripts), so every feed is read
+        // Renamed when the app starts reading more from feeds (v3: episode descriptions), so every feed is read
         // in full once instead of answering "not changed" and leaving known episodes without the new details.
-        const val PREFS = "feed_validators_v2"
+        const val PREFS = "feed_validators_v3"
     }
 }

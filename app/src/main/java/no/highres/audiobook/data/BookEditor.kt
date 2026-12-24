@@ -39,10 +39,11 @@ class BookEditor(private val context: Context, private val books: BookDao) {
         books.setCover(id, target.absolutePath)
     }
 
-    suspend fun setFinished(id: String, finished: Boolean) {
+    suspend fun setFinished(id: String, finished: Boolean, keepPlace: Boolean = false) {
         val b = books.get(id) ?: return
         // "Not finished" on a book that played to the end starts it over, or Play would end it again at once.
-        if (!finished && b.durationMs > 0 && b.positionMs >= b.durationMs - BOOK_NEAR_END_MS) books.setPosition(id, 0)
+        val nearEnd = b.durationMs > 0 && b.positionMs >= b.durationMs - BOOK_NEAR_END_MS
+        if (!finished && !keepPlace && nearEnd) books.setPosition(id, 0)
         books.setStatus(id, if (finished) BookStatus.FINISHED else statusWhenNotFinished(b.positionMs, b.durationMs))
     }
 

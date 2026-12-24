@@ -46,6 +46,9 @@ class MigrationTest {
     @Test
     fun versionNineUpgradesToTheCurrentSchemaAndKeepsItsBooksAndPodcasts() = upgradesFrom(9)
 
+    @Test
+    fun versionTenUpgradesToTheCurrentSchemaAndKeepsItsBooksAndPodcasts() = upgradesFrom(10)
+
     /**
      * Builds a database as version [from] left it (version 1 as that release made it, then the real migrations up
      * to [from]), with a book in it and, from version 3, a podcast, and lets Room upgrade the rest of the way.
@@ -140,6 +143,23 @@ class MigrationTest {
                 assertEquals(-18.5f, set.loudnessDb!!, 0.001f)
                 room.podcasts().setAmbience("p1", "wind", 10)
                 assertEquals("wind", room.podcasts().get("p1")!!.ambience)
+                // Version 11: who asked for a download, what an episode is about, and the last sign of being awake.
+                room.podcasts().queueDownload("e1", automatic = true)
+                assertEquals(true, room.podcasts().episode("e1")!!.autoDownloaded)
+                room.podcasts().updateEpisodeDescription("e1", "About rain")
+                assertEquals("About rain", room.podcasts().episode("e1")!!.description)
+                room.sessions().insert(
+                    ListenSession(
+                        itemId = "b1",
+                        startedAt = 1,
+                        endedAt = 2,
+                        fromMs = 0,
+                        toMs = 1,
+                        endReason = SessionEnd.SLEEP_TIMER,
+                        awakeMs = 1
+                    )
+                )
+                assertEquals(1L, room.sessions().observeRows(0).first().first { it.awakeMs != null }.awakeMs)
             }
         } finally {
             room.close()

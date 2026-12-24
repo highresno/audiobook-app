@@ -1,7 +1,6 @@
 package no.highres.audiobook.ui.podcasts
 
 import androidx.activity.compose.BackHandler
-import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -16,11 +15,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
@@ -36,11 +33,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
+import kotlin.math.abs
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOn
@@ -57,8 +51,6 @@ import no.highres.audiobook.ui.LocalContainer
 import no.highres.audiobook.ui.components.CoverImage
 import no.highres.audiobook.ui.components.IconAction
 import no.highres.audiobook.ui.components.NotFound
-import no.highres.audiobook.ui.components.PlayButton
-import no.highres.audiobook.ui.components.RoundAction
 import no.highres.audiobook.ui.components.SearchField
 import no.highres.audiobook.ui.components.Segmented
 import no.highres.audiobook.ui.components.TextAction
@@ -70,12 +62,10 @@ import no.highres.audiobook.ui.format.timeLeftMs
 import no.highres.audiobook.ui.library.LibrarySearch
 import no.highres.audiobook.ui.theme.CoverSize
 import no.highres.audiobook.ui.theme.IconSize
-import no.highres.audiobook.ui.theme.LineWidth
 import no.highres.audiobook.ui.theme.Mark
 import no.highres.audiobook.ui.theme.Radius
 import no.highres.audiobook.ui.theme.Space
 import no.highres.audiobook.ui.theme.Theme
-import no.highres.audiobook.ui.theme.TouchTarget
 
 private enum class PodcastSheet { SETTINGS, EDIT, UNSUBSCRIBE }
 
@@ -149,13 +139,6 @@ fun PodcastScreen(podcastId: String, onBack: () -> Unit, onOpenPlayer: () -> Uni
             refreshing = false
         }
     }
-    // Episodes stay marked new while the page is open, so the listener sees which ones arrived.
-    // A screen turn rebuilds the page but is not leaving it, so the dots stay.
-    val activity = LocalActivity.current
-    DisposableEffect(podcastId) {
-        onDispose { if (activity?.isChangingConfigurations != true) container.podcasts.markSeen(podcastId) }
-    }
-
     val found = lookup ?: return
     // The list waits for its episodes, so a scroll position kept from an earlier visit lands on the same row.
     if (loadedEpisodes == null) return
@@ -181,15 +164,25 @@ fun PodcastScreen(podcastId: String, onBack: () -> Unit, onOpenPlayer: () -> Uni
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 IconAction(R.drawable.ic_chevron_left, stringResource(R.string.back), onBack)
+                Spacer(Modifier.weight(1f))
+                IconAction(R.drawable.ic_settings, stringResource(R.string.podcast_settings), {
+                    sheet = PodcastSheet.SETTINGS
+                })
             }
         }
-        item { Header(p, onSettings = { sheet = PodcastSheet.SETTINGS }, onEdit = { sheet = PodcastSheet.EDIT }) }
+        item { Header(p) }
         item {
             EpisodesHeader(
                 searching,
                 query,
                 onQueryChange = { query = it },
                 onSearch = { searching = true },
+                // New ones keep their dot until they are played or looked at, so the page never forgets them by itself.
+                onMarkSeen = if (loadedEpisodes.orEmpty().any { it.isNew }) {
+                    { container.podcasts.markSeen(podcastId) }
+                } else {
+                    null
+                },
                 onCancel = {
                     searching = false
                     query = ""
@@ -279,58 +272,64 @@ fun PodcastScreen(podcastId: String, onBack: () -> Unit, onOpenPlayer: () -> Uni
         null -> Unit
     }
     openEpisode?.let { id ->
-        episodes.firstOrNull { it.id == id }?.let { e ->
-            EpisodeSheet(e, onPlay = {
-                openEpisode = null
-                play(e)
-            }, onDismiss = { openEpisode = null })
-        }
+        EpisodeSheet(id, onPlay = { e ->
+            openEpisode = null
+            play(e)
+        }, onDismiss = { openEpisode = null })
     }
 }
 
+/** The podcast's cover beside its name, so the episodes start near the top of the screen. */
 @Composable
-private fun Header(p: Podcast, onSettings: () -> Unit, onEdit: () -> Unit) {
+private fun Header(p: Podcast) {
     val c = Theme.colors
-    Column(
-        Modifier.fillMaxWidth().padding(horizontal = Space.s6),
-        horizontalAlignment = Alignment.CenterHorizontally
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = Space.s5),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(Space.s4)
     ) {
         CoverImage(p.artwork, p.shownTitle, Modifier.size(CoverSize.podcast), corner = Radius.lg)
-        Text(
-            p.shownTitle,
-            style = Theme.type.titleMd,
-            color = c.text,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.padding(top = Space.s5)
-        )
-        Text(publisherText(p), style = Theme.type.body, color = c.textMuted, textAlign = TextAlign.Center)
-        Text(
-            listOfNotNull(
-                speedLabel(p.speed),
+        Column(Modifier.weight(1f)) {
+            Text(
+                p.shownTitle,
+                style = Theme.type.titleMd,
+                color = c.text,
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                publisherText(p),
+                style = Theme.type.body,
+                color = c.textMuted,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+            // Only what differs from a plain podcast: normal speed and no skips say nothing.
+            val chosen = listOfNotNull(
+                p.speed.takeIf { abs(it - 1f) > SPEED_EPSILON }?.let { speedLabel(it) },
                 p.introSkipSec.takeIf { it > 0 }?.let { stringResource(R.string.skips_intro, it) },
                 p.outroSkipSec.takeIf { it > 0 }?.let { stringResource(R.string.skips_outro, it) }
-            ).joinToString(" · "),
-            style = Theme.type.caption,
-            color = c.textMuted,
-            modifier = Modifier.padding(top = Space.s1)
-        )
-        Row(
-            Modifier.fillMaxWidth().padding(top = Space.s4),
-            horizontalArrangement = Arrangement.SpaceEvenly
-        ) {
-            RoundAction(R.drawable.ic_settings, stringResource(R.string.podcast_settings), onSettings)
-            RoundAction(R.drawable.ic_pencil, stringResource(R.string.edit), onEdit)
+            )
+            if (chosen.isNotEmpty()) {
+                Text(
+                    chosen.joinToString(" · "),
+                    style = Theme.type.caption,
+                    color = c.textMuted,
+                    modifier = Modifier.padding(top = Space.s1)
+                )
+            }
         }
     }
 }
 
-/** "Episodes" with a search button; while searching, the search field takes its place. */
+/** "Episodes" with "Mark all as seen" while something is new, and a search button; while searching, the search field takes its place. */
 @Composable
 private fun EpisodesHeader(
     searching: Boolean,
     query: String,
     onQueryChange: (String) -> Unit,
     onSearch: () -> Unit,
+    onMarkSeen: (() -> Unit)?,
     onCancel: () -> Unit
 ) {
     Row(
@@ -353,12 +352,13 @@ private fun EpisodesHeader(
                 color = Theme.colors.text,
                 modifier = Modifier.weight(1f)
             )
+            if (onMarkSeen != null) TextAction(stringResource(R.string.mark_all_seen), onMarkSeen)
             IconAction(R.drawable.ic_search, stringResource(R.string.search_episodes), onSearch)
         }
     }
 }
 
-/** Date, title and what is left; download state and a small play button on the right. */
+/** Date, title, what is left and the download; Up next and play, both without a frame, on the right. */
 @Composable
 private fun EpisodeRow(
     e: Episode,
@@ -405,25 +405,24 @@ private fun EpisodeRow(
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
+            val status = when {
+                played -> stringResource(R.string.episode_played)
+
+                positionMs > 0 && e.durationMs > 0 ->
+                    stringResource(R.string.time_left, hoursMinutes(timeLeftMs(e.durationMs - positionMs, speed)))
+
+                e.durationMs > 0 -> hoursMinutes(e.durationMs)
+
+                else -> ""
+            }
             Text(
-                when {
-                    played -> stringResource(R.string.episode_played)
-
-                    positionMs > 0 && e.durationMs > 0 ->
-                        stringResource(R.string.time_left, hoursMinutes(timeLeftMs(e.durationMs - positionMs, speed)))
-
-                    e.durationMs > 0 -> hoursMinutes(e.durationMs)
-
-                    else -> ""
-                },
+                listOf(status, downloadStatus(e)).filter { it.isNotEmpty() }.joinToString(" · "),
                 style = Theme.type.caption,
                 color = if (playing) c.accent else c.textMuted
             )
         }
-        // The prototype's three actions sit close together as one quiet group, so the title gets the room and the
-        // eye reads one cluster instead of three separate buttons. Each keeps its full 48 dp touch area.
+        // The two that are used from the list; the rest is one tap away in the episode's sheet.
         Row(verticalAlignment = Alignment.CenterVertically) {
-            DownloadMark(e)
             IconAction(
                 if (queued) R.drawable.ic_playlist else R.drawable.ic_playlist_add,
                 stringResource(if (queued) R.string.remove_from_up_next else R.string.add_to_up_next),
@@ -431,67 +430,29 @@ private fun EpisodeRow(
                 size = IconSize.md,
                 tint = if (queued) c.accent else c.textMuted
             )
-            PlayButton(
-                playing,
+            IconAction(
+                if (playing) R.drawable.ic_player_pause_filled else R.drawable.ic_player_play_filled,
                 stringResource(if (playing) R.string.pause else R.string.play),
                 onPlay,
-                size = 40.dp
+                size = IconSize.md,
+                tint = if (playing) c.accent else c.text
             )
         }
     }
 }
 
-/** Nothing while streamed, a ring while downloading, a quiet check when on the phone. */
+/** Nothing while streamed; how far the download has come, or that the episode is on the phone. */
 @Composable
-private fun DownloadMark(e: Episode) {
-    val c = Theme.colors
-    val container = LocalContainer.current
-    when (e.download) {
-        DownloadState.NONE -> IconAction(
-            R.drawable.ic_download,
-            stringResource(R.string.download_episode),
-            { container.podcasts.download(e.id) },
-            size = IconSize.md,
-            tint = c.textMuted
-        )
+private fun downloadStatus(e: Episode): String = when (e.download) {
+    DownloadState.NONE -> ""
 
-        DownloadState.QUEUED, DownloadState.DOWNLOADING -> {
-            val progress by remember(e.id) { container.podcasts.downloadProgress(e.id) }.collectAsState(initial = null)
-            val label = progress?.let { stringResource(R.string.downloading_progress, (it * 100).toInt()) }
-                ?: stringResource(R.string.waiting_to_download_episode)
-            Box(
-                Modifier.size(TouchTarget).semantics {
-                    contentDescription = label
-                },
-                contentAlignment = Alignment.Center
-            ) {
-                val f = progress
-                if (f == null) {
-                    CircularProgressIndicator(
-                        color = c.textMuted,
-                        strokeWidth = LineWidth.bold,
-                        modifier = Modifier.size(IconSize.md)
-                    )
-                } else {
-                    CircularProgressIndicator(
-                        progress = { f },
-                        color = c.accent,
-                        trackColor = c.border,
-                        strokeWidth = LineWidth.bold,
-                        modifier = Modifier.size(IconSize.md)
-                    )
-                }
-            }
-        }
+    DownloadState.DONE -> stringResource(R.string.downloaded)
 
-        DownloadState.DONE -> Box(Modifier.size(TouchTarget), contentAlignment = Alignment.Center) {
-            Icon(
-                painterResource(R.drawable.ic_circle_check),
-                stringResource(R.string.downloaded),
-                tint = c.textMuted,
-                modifier = Modifier.size(IconSize.md)
-            )
-        }
+    DownloadState.QUEUED, DownloadState.DOWNLOADING -> {
+        val container = LocalContainer.current
+        val progress by remember(e.id) { container.podcasts.downloadProgress(e.id) }.collectAsState(initial = null)
+        progress?.let { stringResource(R.string.downloading_pct, (it * 100).toInt()) }
+            ?: stringResource(R.string.waiting_to_download)
     }
 }
 
@@ -508,6 +469,9 @@ private const val PAGE_REFRESH_MIN_MS = 5 * 60_000L
 
 /** Wraps the observed row so "still loading" (null) and "gone" (podcast == null) differ. */
 private class PodcastLookup(val podcast: Podcast?)
+
+/** Speeds closer than this are the same speed. */
+private const val SPEED_EPSILON = 0.01f
 
 /** Rows show time left in minutes, so their saved places only need to change a minute at a time. */
 private const val ROW_STEP_MS = 60_000L

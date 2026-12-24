@@ -71,12 +71,6 @@ fun AmbienceSection(
         // Music is fetched as soon as it is chosen, even while paused, so it is ready at Play.
         if (a?.kind == AmbienceKind.MUSIC) container.appScope.launch { container.ambienceLibrary.download(a) }
     }
-    Text(
-        stringResource(R.string.ambience),
-        style = Theme.type.caption,
-        color = c.textMuted,
-        modifier = Modifier.padding(start = Space.s5, end = Space.s5, top = Space.s4, bottom = Space.s1)
-    )
     FlowRow(
         Modifier.padding(horizontal = Space.s5).selectableGroup(),
         horizontalArrangement = Arrangement.spacedBy(Space.s2),

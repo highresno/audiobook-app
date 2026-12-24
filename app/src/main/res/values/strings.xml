@@ -29,7 +29,7 @@
     <string name="search_library_empty">No books match “%1$s”.</string>
     <string name="clear_search">Clear search</string>
     <string name="filter_title">Show</string>
-    <string name="filter_all">All books</string>
+    <string name="filter_unfinished">Unfinished</string>
     <string name="filter_in_progress">In progress</string>
     <string name="filter_not_started">Not started</string>
     <string name="filter_finished">Finished</string>
@@ -55,11 +55,12 @@
     <!-- Import -->
     <string name="import_audiobook">Import audiobook</string>
     <string name="import_hint">M4B or MP3 folder</string>
-    <string name="import_m4b">Choose a file</string>
-    <string name="import_m4b_hint">One M4B or MP3 file</string>
+    <string name="import_m4b">Choose files</string>
+    <string name="import_m4b_hint">One or more M4B or MP3 files</string>
     <string name="import_folder">Choose a folder</string>
-    <string name="import_folder_hint">A folder of MP3 files, one book</string>
+    <string name="import_folder_hint">MP3 files of one book, or several books</string>
     <string name="importing_title">Importing audiobook</string>
+    <string name="importing_n_of_pct">Importing %1$d of %2$d · %3$d%%</string>
     <string name="importing_pct">Importing audiobook · %1$d%%</string>
     <string name="finding_chapters_pct">Finding chapters · %1$d%%</string>
     <string name="already_in_library">This book is already in your library</string>
@@ -83,10 +84,17 @@
     <string name="no_note">No note</string>
     <string name="note">Note</string>
     <string name="bookmark_added">Bookmark added</string>
-    <string name="note_optional">Note (optional)</string>
+    <string name="bookmark_note">Bookmark note</string>
+    <string name="you_are_here">You are here</string>
+    <string name="add_note">Add note</string>
+    <string name="left_in_book">%1$s left in book</string>
+    <string name="left_in_episode">%1$s left in episode</string>
+    <string name="open_book">Open the book’s page</string>
+    <string name="open_podcast">Open the podcast</string>
+    <string name="mark_all_seen">Mark all as seen</string>
+    <string name="new_episodes_title">New episodes</string>
+    <string name="see_all_plain">See all</string>
     <string name="note_placeholder">What do you want to remember?</string>
-    <string name="skip">Skip</string>
-    <string name="save_note">Save note</string>
     <string name="edit_note">Edit note</string>
     <string name="delete_bookmark">Delete bookmark</string>
     <string name="add_bookmark">Add bookmark</string>
@@ -129,10 +137,10 @@
         <item quantity="one">Skip forward %1$d second</item>
         <item quantity="other">Skip forward %1$d seconds</item>
     </plurals>
-    <string name="chapter_pill">%1$s · %2$s / %3$s</string>
     <string name="time_left_short">−%1$s</string>
     <string name="scrubber_state">%1$s of %2$s</string>
     <string name="playback_offline">No connection. Press Play to try again.</string>
+    <string name="playback_waiting">No connection. Goes on when it’s back.</string>
     <string name="playback_error">This audio can’t be played. The file may be missing or damaged.</string>
     <string name="chapter_of">%1$d of %2$d</string>
     <string name="speed_title">Speed %1$s</string>
@@ -195,11 +203,11 @@
     <string name="upload_failed">Upload failed</string>
     <string name="toast_cover_failed">Couldn’t get that cover</string>
     <string name="drive_full">Google Drive is full</string>
-    <string name="drive_full_hint">Free some space in Google Drive, then retry. Your books stay on this phone.</string>
+    <string name="drive_full_hint">Free some space in Google Drive, then retry.</string>
     <string name="drive_no_access">Google Drive refused the upload</string>
-    <string name="drive_no_access_hint">Check that the Lydbøker folder in Drive is still yours, then retry.</string>
+    <string name="drive_no_access_hint">Check that the Lydbøker folder is still yours, then retry.</string>
     <string name="drive_library_unreadable">Can’t read the library backup in Drive</string>
-    <string name="drive_library_unreadable_hint">Backups are paused so nothing in Drive is replaced. Your books are safe on this phone.</string>
+    <string name="drive_library_unreadable_hint">Backups are paused. Your books are safe on this phone.</string>
     <string name="retry">Retry</string>
     <string name="uploading_pct">Uploading to Drive %1$d%%</string>
     <string name="waiting_to_upload">Waiting to upload</string>
@@ -209,6 +217,14 @@
     <string name="free_up_size">Free up %1$s</string>
     <string name="free_up_title">Free up space</string>
     <string name="free_up_body">Removes %1$s of audio from this phone. Your position, bookmarks and the copy in Google Drive stay, and you can download it again any time.</string>
+    <string name="free_up_finished">Free up finished books</string>
+    <plurals name="books_and_size">
+        <item quantity="one">%1$d book · %2$s</item>
+        <item quantity="other">%1$d books · %2$s</item>
+    </plurals>
+    <string name="free_up_finished_body">Removes %1$s of finished books from this phone. Each copy in Google Drive is checked first, and you can download them again any time.</string>
+    <string name="toast_freed_all">Freed up</string>
+    <string name="toast_freed_some">Some books stayed. Freed up</string>
     <string name="free_up_confirm">Remove from phone</string>
     <string name="free_up_not_backed_up">This book isn’t fully in Google Drive yet, so it stays on the phone.</string>
     <string name="free_up_changed_on_phone">This book’s files changed on the phone since they were backed up, so nothing was removed. The new copy is being uploaded; try again when it’s done.</string>
@@ -218,7 +234,6 @@
     <string name="uploading_book">Uploading “%1$s”</string>
     <string name="downloading_book">Downloading “%1$s”</string>
     <string name="channel_drive">Google Drive transfers</string>
-    <string name="updates">Updates</string>
     <string name="version_installed">Version %1$s</string>
     <string name="update_off">This build doesn’t update itself</string>
     <string name="update_tap_to_check">Tap to check for updates</string>
@@ -284,8 +299,6 @@
     <string name="yesterday">Yesterday</string>
     <string name="download_episode">Download episode</string>
     <string name="downloaded">Downloaded</string>
-    <string name="downloading_progress">Downloading, %1$d%%</string>
-    <string name="waiting_to_download_episode">Waiting to download</string>
     <string name="remove_download">Remove download</string>
     <string name="cancel_download">Cancel download</string>
     <string name="mark_played">Mark as played</string>
@@ -361,6 +374,7 @@
     <string name="history_back">Went back %1$s</string>
     <string name="history_sleep">Sleep timer stopped</string>
     <string name="history_when">%1$s at %2$s</string>
+    <string name="cant_go_back">Not on this phone</string>
     <string name="go_back">Go back</string>
     <string name="up_next_cant_play">That book is in Google Drive only. Download it from its page first.</string>
     <string name="waiting_for_wifi">Waiting for Wi‑Fi</string>
@@ -384,7 +398,7 @@
     <string name="mix_with_others_hint">Keep playing when music or another app plays sound</string>
     <string name="resume_device_hint">Resumes your last book</string>
     <string name="add_device">Add device</string>
-    <string name="add_device_hint">Your car or earbuds. Playback continues when they connect.</string>
+    <string name="add_device_hint">Playback continues when your car or earbuds connect</string>
     <string name="add_device_failed">Couldn’t add a device. Check that Bluetooth and Location are on.</string>
     <string name="bluetooth_device">Bluetooth device</string>
     <string name="appearance">Appearance</string>
@@ -417,6 +431,7 @@
     <!-- Toasts: a short note after an action, with Undo where it can be taken back. -->
     <string name="undo">Undo</string>
     <string name="toast_removed_from_up_next">Removed from Up next</string>
+    <string name="toast_jumped">Moved</string>
     <string name="toast_bookmark_deleted">Bookmark deleted</string>
     <string name="toast_bookmark_failed">Couldn’t add the bookmark</string>
     <string name="toast_marked_finished">Marked as finished</string>
@@ -427,11 +442,8 @@
     <string name="toast_removed_from_favourites">Removed from favourites</string>
     <string name="settings">Settings</string>
     <string name="devices">Devices</string>
-    <string name="about">About</string>
-    <string name="android_auto">Android Auto</string>
-    <string name="android_auto_hint">Library, podcasts and Up next in your car</string>
     <string name="night_sleep">Sleep timer at night</string>
-    <string name="night_sleep_hint">Starts by itself when you press play between %1$s and %2$s, with the length you chose last</string>
+    <string name="night_sleep_hint">Starts when you press play from %1$s to %2$s</string>
     <string name="night_sleep_from">From</string>
     <string name="night_sleep_until">Until</string>
     <string name="hour_clock">%1$02d:00</string>
@@ -476,7 +488,7 @@
     <string name="ambience_download_failed">Couldn’t download – Tap to retry</string>
     <string name="ambience_on_speed">%1$s, ambience on</string>
     <string name="automatic_ambience">Automatic ambience</string>
-    <string name="automatic_ambience_hint">Books you haven’t chosen ambience for get one that fits their genre</string>
+    <string name="automatic_ambience_hint">Picks one that fits the book’s genre, until you choose</string>
     <string name="downloaded_ambience">Downloaded ambience</string>
     <string name="downloaded_ambience_hint">Music moods kept on this phone. They download again when chosen.</string>
 </resources>

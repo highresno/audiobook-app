@@ -32,11 +32,11 @@ import no.highres.audiobook.update.UpdateChannel
 import no.highres.audiobook.update.UpdateState
 
 /**
- * The installed version and its update, first thing in Settings: check, download and install from here. Its
- * channel and auto-install switches sit lower down in [UpdatesSection], as they are set once.
+ * The installed version and its update, first thing in Settings: check, download and install from here, and
+ * below it which builds to take and whether they install by themselves.
  */
 @Composable
-fun UpdateCard() {
+fun UpdatesSection() {
     val updater = LocalContainer.current.updater
     val context = LocalContext.current
     val state by updater.state.collectAsState()
@@ -143,35 +143,30 @@ fun UpdateCard() {
                 }
             )
         }
+        if (s != UpdateState.Off) UpdateChoices()
     }
 }
 
 /** Which builds to take and whether they install by themselves. */
 @Composable
-fun UpdatesSection() {
+private fun UpdateChoices() {
     val updater = LocalContainer.current.updater
-    val state by updater.state.collectAsState()
     val prefs by LocalContainer.current.settings.updates.collectAsState(initial = UpdateSettings())
     val scope = rememberCoroutineScope()
     val channel = UpdateChannel.of(prefs.channel) ?: UpdateChannel.of(BuildConfig.UPDATE_CHANNEL)
-    if (state == UpdateState.Off) return
-
-    SectionTitle(stringResource(R.string.updates))
-    Group {
-        ToggleRow(
-            title = stringResource(R.string.experimental_builds),
-            hint = stringResource(R.string.experimental_builds_hint),
-            checked = channel == UpdateChannel.Experimental,
-            icon = R.drawable.ic_sparkles
-        ) { on ->
-            scope.launch { updater.setChannel(if (on) UpdateChannel.Experimental else UpdateChannel.Stable) }
-        }
-        ToggleRow(
-            title = stringResource(R.string.update_auto_install),
-            hint = stringResource(R.string.update_auto_install_hint),
-            checked = prefs.autoInstall,
-            icon = R.drawable.ic_download
-        ) { on -> updater.setAutoInstall(on) }
+    ToggleRow(
+        title = stringResource(R.string.update_auto_install),
+        hint = stringResource(R.string.update_auto_install_hint),
+        checked = prefs.autoInstall,
+        icon = R.drawable.ic_download
+    ) { on -> updater.setAutoInstall(on) }
+    ToggleRow(
+        title = stringResource(R.string.experimental_builds),
+        hint = stringResource(R.string.experimental_builds_hint),
+        checked = channel == UpdateChannel.Experimental,
+        icon = R.drawable.ic_sparkles
+    ) { on ->
+        scope.launch { updater.setChannel(if (on) UpdateChannel.Experimental else UpdateChannel.Stable) }
     }
 }
 

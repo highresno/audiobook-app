@@ -40,7 +40,9 @@ data class FeedItem(
     val chaptersUrl: String? = null,
     /** The best `podcast:transcript` the item offers ([Transcript.rank]) and its type. */
     val transcriptUrl: String? = null,
-    val transcriptType: String? = null
+    val transcriptType: String? = null,
+    /** The start of what the feed says about the episode, as plain text. */
+    val description: String = ""
 )
 
 /**
@@ -52,6 +54,9 @@ object FeedParser {
     private const val ATOM = "http://www.w3.org/2005/Atom"
     private const val MEDIA = "http://search.yahoo.com/mrss/"
     private const val MAX_DESCRIPTION = 600
+
+    /** Enough to choose an episode by; kept short, as every list of episodes carries it. */
+    private const val MAX_EPISODE_DESCRIPTION = 400
 
     /** Null when the text is not a feed: an RSS channel or an Atom feed. */
     fun parse(xml: String): Feed? = parse(xml.toByteArray(Charsets.UTF_8))
@@ -116,6 +121,8 @@ object FeedParser {
         return bytes
     }
 
+    /** Show notes can be very long; only their start is ever used, so only that is cleaned of tags. */
+    private const val MAX_RAW_DESCRIPTION = 4000
     private const val DOCTYPE_SEARCH_BYTES = 4096
 
     private fun parseOnce(bytes: ByteArray): Pair<Handler, Boolean> {
@@ -270,12 +277,23 @@ object FeedParser {
 
                 i != null && (parent == "item" || (atom && parent == "entry")) -> when (name) {
                     "title" -> if (i.title.isBlank()) i.title = value
+
                     "itunes:title" -> if (value.isNotBlank()) i.itunesTitle = value
+
                     "guid" -> i.guid = value
+
                     "id" -> if (atom) i.guid = value
+
                     "pubDate", "dc:date", "published" -> if (i.published == 0L) i.published = parseDate(value)
+
                     "updated" -> if (atom) i.updated = parseDate(value)
+
                     "itunes:duration" -> i.duration = parseDuration(value)
+
+                    "description", "itunes:summary" -> i.offerDescription(value)
+
+                    // Often the full show notes: used only when nothing shorter is there.
+                    "content:encoded", "summary", "content" -> if (i.notes.isBlank()) i.notes = value
                 }
 
                 parent == "channel" || (atom && parent == "feed") -> when (name) {
@@ -305,6 +323,8 @@ object FeedParser {
                 ITUNES -> "itunes:$local"
 
                 "http://purl.org/dc/elements/1.1/" -> "dc:$local"
+
+                "http://purl.org/rss/1.0/modules/content/" -> "content:$local"
 
                 MEDIA -> "media:$local"
 
@@ -359,6 +379,13 @@ object FeedParser {
         var chaptersUrl: String? = null
         var transcriptUrl: String? = null
         var transcriptType: String? = null
+        var description = ""
+        var notes = ""
+
+        /** The first text that says something; some feeds leave one of the tags empty. */
+        fun offerDescription(text: String) {
+            if (description.isBlank()) description = text
+        }
 
         fun build(): FeedItem? {
             val fromMedia = audioUrl == null
@@ -377,9 +404,21 @@ object FeedParser {
                 imageUrl = image.url,
                 chaptersUrl = chaptersUrl,
                 transcriptUrl = transcriptUrl,
-                transcriptType = transcriptType
+                transcriptType = transcriptType,
+                description = shortened(plainText(startOf(description.ifBlank { notes })))
             )
         }
+    }
+
+    /** The first part of long show notes, never ending inside a tag. */
+    private fun startOf(html: String): String =
+        if (html.length <= MAX_RAW_DESCRIPTION) html else html.take(MAX_RAW_DESCRIPTION).replace(Regex("<[^>]*$"), "")
+
+    /** Cut at a word, with an ellipsis, when longer than [MAX_EPISODE_DESCRIPTION]. */
+    private fun shortened(text: String): String = if (text.length <= MAX_EPISODE_DESCRIPTION) {
+        text
+    } else {
+        text.take(MAX_EPISODE_DESCRIPTION).substringBeforeLast(' ').trimEnd(',', '.', ' ') + "…"
     }
 
     /** "1:02:03", "62:03", "3723", "3723.5" → milliseconds. 0 when unknown. */

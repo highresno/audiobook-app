@@ -20,8 +20,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Icon
@@ -53,12 +53,16 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.launch
 import no.highres.audiobook.PlayerRequest
 import no.highres.audiobook.R
+import no.highres.audiobook.importer.ImportResult
 import no.highres.audiobook.importer.ImportSource
 import no.highres.audiobook.importer.ImportState
 import no.highres.audiobook.player.NowPlaying
+import no.highres.audiobook.player.PlayableItem
 import no.highres.audiobook.ui.book.BookScreen
 import no.highres.audiobook.ui.book.EditBookSheet
 import no.highres.audiobook.ui.components.ListRow
@@ -66,6 +70,7 @@ import no.highres.audiobook.ui.components.Sheet
 import no.highres.audiobook.ui.components.ToastHost
 import no.highres.audiobook.ui.library.ImportBanner
 import no.highres.audiobook.ui.library.LibraryScreen
+import no.highres.audiobook.ui.player.BookmarkNoteSheet
 import no.highres.audiobook.ui.player.MiniPlayer
 import no.highres.audiobook.ui.player.PlayerScreen
 import no.highres.audiobook.ui.podcasts.PodcastScreen
@@ -79,8 +84,8 @@ import no.highres.audiobook.update.UpdateState
 
 private const val NOTE_MS = 3_000L
 
-/** Where toasts sit over the full player, clear of its controls. */
-private val TOAST_OVER_PLAYER = 150.dp
+/** Where toasts sit over the full player: just below its top bar. */
+private val TOAST_UNDER_PLAYER_BAR = 56.dp
 
 enum class Tab(@param:StringRes val label: Int, @param:DrawableRes val icon: Int) {
     Library(R.string.tab_library, R.drawable.ic_books),
@@ -97,6 +102,7 @@ fun AppShell() {
     val nowState = container.engine.state.collectAsState()
     val hasItem by remember { derivedStateOf { nowState.value != null } }
     val importState by container.imports.state.collectAsState()
+    val importResults by container.imports.results.collectAsState()
     val updateState by container.updater.state.collectAsState()
     // A new version waiting gets a dot on the You tab, where the update row lives.
     val updateWaiting = updateState is UpdateState.Available || updateState is UpdateState.Ready
@@ -110,7 +116,27 @@ fun AppShell() {
     var confirmBook by rememberSaveable { mutableStateOf<String?>(null) }
     var alreadyInLibrary by remember { mutableStateOf(false) }
     val saveableScreens = rememberSaveableStateHolder()
+    // Tapping the tab you are on, at its first page, scrolls it to the top.
+    val toTop = remember { MutableSharedFlow<Tab>(extraBufferCapacity = 1) }
     val c = Theme.colors
+
+    /** A book's page belongs to the Library, wherever it was opened from. */
+    fun showBook(id: String) {
+        tab = Tab.Library
+        openBook = id
+    }
+
+    /** The page of what plays: its book, or its podcast. */
+    fun showItem(item: PlayableItem) {
+        playerOpen = false
+        val podcast = item.podcastId
+        if (podcast == null) {
+            showBook(item.id)
+        } else {
+            tab = Tab.Podcasts
+            openPodcast = podcast
+        }
+    }
 
     LaunchedEffect(Unit) {
         // Show the last book in the mini player after a restart, without playing.
@@ -139,24 +165,36 @@ fun AppShell() {
         if (request == PlayerRequest.PLAYER) container.playerRequest.value = null
     }
 
-    val pickFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) container.imports.start(ImportSource.SingleFile(uri))
+    val pickFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        if (uris.isNotEmpty()) container.imports.start(ImportSource.Files(uris))
     }
     val pickFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         if (uri != null) container.imports.start(ImportSource.Folder(uri))
     }
 
-    LaunchedEffect(importState) {
-        val s = importState
-        if (s is ImportState.Done) {
-            if (s.existing) {
-                openBook = s.bookId
-                alreadyInLibrary = true
-            } else {
-                confirmBook = s.bookId
-            }
-            container.imports.clear()
+    // Each finished import is shown in turn: the next one waits until this one's details are confirmed.
+    val importResult = importResults.firstOrNull()
+    LaunchedEffect(importResult, confirmBook) {
+        val r = importResult as? ImportResult.Done ?: return@LaunchedEffect
+        if (confirmBook != null) return@LaunchedEffect
+        if (r.existing) {
+            // With more on the way, only the note: the listener stays where they are.
+            if (importResults.size == 1 && !container.imports.isRunning()) showBook(r.bookId)
+            alreadyInLibrary = true
+        } else {
+            confirmBook = r.bookId
         }
+        container.imports.shown(r)
+    }
+
+    // The "new episodes" notification opens its podcast.
+    val podcastRequest by container.podcastRequest.collectAsState()
+    LaunchedEffect(podcastRequest) {
+        val id = podcastRequest ?: return@LaunchedEffect
+        playerOpen = false
+        tab = Tab.Podcasts
+        openPodcast = id
+        container.podcastRequest.value = null
     }
 
     LaunchedEffect(alreadyInLibrary) {
@@ -183,7 +221,7 @@ fun AppShell() {
     BackHandler(enabled = (playerOpen && hasItem) || openBook != null || tab != Tab.Library) {
         when {
             playerOpen && hasItem -> playerOpen = false
-            openBook != null -> openBook = null
+            tab == Tab.Library -> openBook = null
             tab == Tab.Podcasts && openPodcast != null -> openPodcast = null
             tab == Tab.You && openSettings -> openSettings = false
             else -> tab = Tab.Library
@@ -199,10 +237,7 @@ fun AppShell() {
                 Column(Modifier.onGloballyPositioned { bottomBarPx = it.size.height }) {
                     when (val s = importState) {
                         is ImportState.Copying -> ImportBanner(
-                            stringResource(
-                                if (s.findingChapters) R.string.finding_chapters_pct else R.string.importing_pct,
-                                (s.progress * 100).toInt()
-                            ),
+                            importText(s),
                             progress = s.progress,
                             action = stringResource(R.string.cancel),
                             onAction = { container.imports.cancel() }
@@ -214,16 +249,24 @@ fun AppShell() {
                     NavigationBar(containerColor = c.surface, tonalElevation = Theme.zero) {
                         Tab.entries.forEach { t ->
                             NavigationBarItem(
-                                // A book page belongs to the Library, wherever it was opened from.
-                                selected = if (openBook != null) t == Tab.Library else t == tab,
+                                selected = t == tab,
                                 onClick = {
-                                    // Tapping the tab you are on goes back to its top, as on iOS.
+                                    // Another tab comes back as it was left. Tapping the one you are on goes to its
+                                    // first page, and from there to the top, as on iOS.
                                     if (t == tab) {
-                                        openPodcast = null
-                                        openSettings = false
+                                        val atRoot = when (t) {
+                                            Tab.Library -> openBook == null
+                                            Tab.Podcasts -> openPodcast == null
+                                            Tab.You -> !openSettings
+                                        }
+                                        when (t) {
+                                            Tab.Library -> openBook = null
+                                            Tab.Podcasts -> openPodcast = null
+                                            Tab.You -> openSettings = false
+                                        }
+                                        if (atRoot) toTop.tryEmit(t)
                                     }
                                     tab = t
-                                    openBook = null
                                 },
                                 icon = {
                                     if (t == Tab.You && updateWaiting) {
@@ -252,7 +295,7 @@ fun AppShell() {
             }
         ) { inner ->
             val screen: Screen = when {
-                openBook != null -> Screen.BookPage(openBook.orEmpty())
+                tab == Tab.Library && openBook != null -> Screen.BookPage(openBook.orEmpty())
                 tab == Tab.Podcasts && openPodcast != null -> Screen.PodcastPage(openPodcast.orEmpty())
                 tab == Tab.You && openSettings -> Screen.SettingsPage
                 else -> Screen.TabRoot(tab)
@@ -292,6 +335,7 @@ fun AppShell() {
 
                         is Screen.TabRoot -> when (shown.tab) {
                             Tab.Library -> LibraryScreen(
+                                toTop = toTop.filter { it == Tab.Library },
                                 onImport = { importChooser = true },
                                 onOpenBook = { openBook = it },
                                 onPlay = { id ->
@@ -313,11 +357,13 @@ fun AppShell() {
                             )
 
                             Tab.Podcasts -> PodcastsScreen(
+                                toTop = toTop.filter { it == Tab.Podcasts },
                                 onOpenPodcast = { openPodcast = it },
                                 onOpenPlayer = { playerOpen = true }
                             )
 
                             else -> YouScreen(
+                                toTop = toTop.filter { it == Tab.You },
                                 onOpenPlayer = { playerOpen = true },
                                 onOpenSettings = { openSettings = true }
                             )
@@ -334,26 +380,28 @@ fun AppShell() {
         ) {
             // Opening again while the close animation still runs: the player must come back whole, not shifted.
             val opening = playerOpen && hasItem
-            nowState.value?.let { PlayerScreen(it, onClose = { playerOpen = false }, opening = opening) }
+            nowState.value?.let {
+                PlayerScreen(it, onClose = { playerOpen = false }, onOpenItem = ::showItem, opening = opening)
+            }
         }
         // Just above the import banner, mini player and tabs, as in the prototype, however tall they are now.
-        // Over the full player they sit clear of its controls.
+        // Over the full player they sit at the top, where they cover none of its controls.
         val density = LocalDensity.current
         ToastHost(
             container.toasts,
-            Modifier
-                .align(Alignment.BottomCenter)
-                .then(if (playerOpen && hasItem) Modifier.navigationBarsPadding() else Modifier)
-                .padding(horizontal = Space.s4)
-                .padding(
-                    bottom = if (playerOpen && hasItem) {
-                        TOAST_OVER_PLAYER
-                    } else {
-                        with(density) { bottomBarPx.toDp() } + Space.s2
-                    }
-                )
+            if (playerOpen && hasItem) {
+                Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = TOAST_UNDER_PLAYER_BAR)
+            } else {
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = with(density) { bottomBarPx.toDp() } + Space.s2)
+            }.padding(horizontal = Space.s4)
         )
     }
+
+    // "Add note" on a new bookmark's toast, over the player or wherever the listener went meanwhile.
+    val bookmarkNote by container.bookmarkNote.collectAsState()
+    bookmarkNote?.let { BookmarkNoteSheet(it, onDismiss = { container.bookmarkNote.value = null }) }
 
     if (importChooser) {
         Sheet(onDismiss = { importChooser = false }, title = stringResource(R.string.import_audiobook)) {
@@ -378,16 +426,16 @@ fun AppShell() {
         }
     }
 
-    when (val s = importState) {
-        is ImportState.Failed -> Sheet(onDismiss = {
-            container.imports.clear()
+    when (val s = importResult) {
+        is ImportResult.Failed -> Sheet(onDismiss = {
+            container.imports.shown(s)
         }, title = stringResource(R.string.import_failed)) {
             Text(
                 stringResource(
                     when (s.reason) {
-                        ImportState.Reason.NO_AUDIO -> R.string.import_no_audio
-                        ImportState.Reason.NO_SPACE -> R.string.import_no_space
-                        ImportState.Reason.ERROR -> R.string.import_error
+                        ImportResult.Reason.NO_AUDIO -> R.string.import_no_audio
+                        ImportResult.Reason.NO_SPACE -> R.string.import_no_space
+                        ImportResult.Reason.ERROR -> R.string.import_error
                     }
                 ),
                 style = Theme.type.body,
@@ -395,7 +443,7 @@ fun AppShell() {
                 modifier = Modifier.padding(horizontal = Space.s5, vertical = Space.s2)
             )
             ListRow(stringResource(R.string.try_again), onClick = {
-                container.imports.clear()
+                container.imports.shown(s)
                 importChooser = true
             })
         }
@@ -408,7 +456,8 @@ fun AppShell() {
         book?.let {
             EditBookSheet(it, onDismiss = {
                 confirmBook = null
-                openBook = id
+                // The last (or only) book opens its page; before that, the next one's details come up.
+                if (importResults.isEmpty() && !container.imports.isRunning()) showBook(id)
             }, title = stringResource(R.string.confirm_details), searchOnOpen = true)
         }
     }
@@ -471,6 +520,17 @@ private const val PAGE_NUDGE_DIVISOR = 4
 
 /** A tab rises from 1/24 of the screen's height below: just enough to read as moving up, not as a slide. */
 private const val TAB_RISE_DIVISOR = 24
+
+/** "Importing audiobook · 40%", or "Importing 1 of 3 · 40%" when more are waiting. */
+@Composable
+private fun importText(s: ImportState.Copying): String {
+    val percent = (s.progress * 100).toInt()
+    return when {
+        s.findingChapters -> stringResource(R.string.finding_chapters_pct, percent)
+        s.total > 1 -> stringResource(R.string.importing_n_of_pct, s.number, s.total, percent)
+        else -> stringResource(R.string.importing_pct, percent)
+    }
+}
 
 /** Reads the ticking player state in its own scope, so only the mini player redraws while something plays. */
 @Composable

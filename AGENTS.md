@@ -19,7 +19,7 @@ Android app (Kotlin, Jetpack Compose, Media3) for one person: audiobooks and pod
 - Commit first lines are plain English sentences a user would understand.
 
 ## Gotchas
-- Cloud sessions cannot download the Android SDK (dl.google.com is blocked). GitHub Actions is the only build check: push to `experimental` and wait for the Build workflow.
+- Cloud sessions can build: dl.google.com is reachable, so install the command-line tools and `platforms;android-36`. When Maven Central answers 429, use its mirror `https://maven-central.storage-download.googleapis.com/maven2/` in an init script, not in the repo.
 - When CI fails, read the job log with `gh api repos/highresno/audiobook-app/actions/jobs/<id>/logs`; the step "Show lint and test problems" prints lint errors and failing tests. Artifacts can't be downloaded from the cloud.
 - When a class uses Media3 APIs marked `@UnstableApi`, annotate the class with `@OptIn(UnstableApi::class)`, or lint fails.
 - Google Drive: never delete the local copy of a book before the Drive copy's MD5 matches the local file.

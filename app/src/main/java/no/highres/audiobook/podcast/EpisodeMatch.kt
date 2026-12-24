@@ -13,6 +13,19 @@ object EpisodeMatch {
     fun addressKey(url: String): String = url.substringBefore('#').substringBefore('?').lowercase()
         .removePrefix("https://").removePrefix("http://").trimEnd('/')
 
+    /**
+     * The stored episode library.json's [guid] and [audioUrl] point at, or null when the feed no longer lists it.
+     * [byAddress] is [stored] grouped by [addressKey], made once for a whole restore.
+     */
+    fun find(
+        podcastId: String,
+        guid: String,
+        audioUrl: String,
+        ids: Set<String>,
+        byAddress: Map<String, List<Stored>>
+    ): String? = PodcastIds.episodeId(podcastId, guid).takeIf { it in ids }
+        ?: byAddress[addressKey(audioUrl)]?.firstOrNull()?.id
+
     /** For each feed item, in order, the id of the stored episode it is, or null when it is new. */
     fun match(podcastId: String, items: List<FeedItem>, stored: List<Stored>): List<String?> {
         val ids = stored.map { it.id }.toSet()
