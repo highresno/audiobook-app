@@ -14,6 +14,7 @@ import androidx.media3.test.utils.robolectric.RobolectricUtil
 import androidx.room.Room
 import java.io.File
 import java.io.RandomAccessFile
+import java.time.Instant
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -464,9 +465,14 @@ class PlaybackEngineTest {
         return result!!.getOrThrow()
     }
 
-    private fun runUntil(condition: () -> Boolean) = RobolectricUtil.runMainLooperUntil({
-        condition()
-    }, TIMEOUT_MS, clock)
+    private fun runUntil(condition: () -> Boolean) {
+        // Instant reads the real clock; Robolectric fakes the others.
+        val deadline = Instant.now().plusSeconds(REAL_TIMEOUT_S)
+        RobolectricUtil.runMainLooperUntil({
+            check(Instant.now().isBefore(deadline)) { "Nothing happened in $REAL_TIMEOUT_S s: ${engine.state.value}" }
+            condition()
+        }, TIMEOUT_MS, clock)
+    }
 
     private fun idleMainLooper() {
         shadowOf(Looper.getMainLooper()).idle()
@@ -500,5 +506,8 @@ class PlaybackEngineTest {
     private companion object {
         /** On the fake clock, which runs ahead while the player's loader reads a file in real time: hence so long. */
         const val TIMEOUT_MS = 1_800_000L
+
+        /** In real time, so a wait that never ends fails its own test and not the whole build. */
+        const val REAL_TIMEOUT_S = 30L
     }
 }
